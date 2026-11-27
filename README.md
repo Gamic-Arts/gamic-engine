@@ -48,6 +48,22 @@ enable_testing()
 gamic_add_game_tests(GAMES mygame DETERMINISM some_scenario)
 ```
 
+Game code is one reflected struct whose methods are the callbacks:
+
+```cpp
+#include <gamic/gamic.h>
+using namespace gamic;
+
+struct MyGame {
+    int score = 0;
+    void init(Game& g) { g.load_start_scene("scenes/mygame.json"); }
+    void update(Game& g) { if (g.input.pressed("jump")) score++; }
+    void render(View& v) const { v.text({12, 12}, format("score %d", score)); }
+};
+GAMIC_STATE(MyGame, score)
+GAMIC_GAME(MyGame, "mygame")
+```
+
 Run tools from the game repo root (`gamic/tools/gamicctl.py`, `gamic/tools/asset_pipeline.py`);
 they treat the current directory as the project. The `arena` repo is the reference example.
 

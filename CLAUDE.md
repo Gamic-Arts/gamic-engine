@@ -49,7 +49,8 @@ With the MCP server (`.mcp.json`) you get `gamic_run_scenario`, `gamic_serve`, `
 
 ```
 engine/include/gamic/game_api.h   C ABI between engine and games (the ONLY contract)
-engine/include/gamic/game.h       C++ helpers: GAMIC_REFLECT, gamic::Ecs, Rng, debug draw, aliases
+engine/include/gamic/gamic.h      game-facing C++ layer: Game/View contexts, GAMIC_COMPONENT/STATE/GAME
+engine/include/gamic/game.h       lower-level helpers: GAMIC_REFLECT, Entity, gamic::Ecs, Rng, debug draw, aliases
 engine/include/gamic/math.h       Vec2/Vec3/Quat/Mat4 (RH, +Y up, -Z forward, depth 0..1)
 engine/include/gamic/ui.h         immediate-mode in-game UI (panels, labels, progress bars, buttons)
 engine/shaders/*.hlsl              HLSL shaders -> build/<preset>/shaders/*.msl|.spv via shadercross
@@ -73,21 +74,46 @@ docs/                  ARCHITECTURE, SCENES, SCENARIOS, DEBUG_SERVER, ROADMAP (p
 
 ## Writing game code
 
-- Game state = one reflected struct (`GAMIC_REFLECT`); everything else lives in ECS components.
-- Components are plain structs with default member initializers + `GAMIC_REFLECT(T, GAMIC_F(T, field), ...)`
-  in the same namespace, listed in the exports' `components` array. They are then usable from
-  scene JSON, visible in dumps, editable in the inspector/debug server.
-- Field macros: `GAMIC_F` (f32/i32/u32/u64/bool/Vec2/Vec3/Quat/GamicColor/GamicMesh/GamicTexture/GamicSound,
-  char[N], fixed arrays), `GAMIC_F_ENUM(T, f, "a|b|c")`, `GAMIC_F_ENTITY`, `GAMIC_F_BYTES` (opaque, e.g. Rng).
-- Access: `gamic::Ecs ecs{api}; ecs.get<Transform>(e)`, `ecs.each<Transform, Walker>([&](GamicEntity e, Transform& t, Walker& w){...})`.
+Include `<gamic/gamic.h>`. A game is one reflected state struct whose member functions are the
+callbacks (`games/testbed/src/testbed.cpp` is the reference):
+
+```cpp
+struct Walker { float move_speed = 4.0f; };       // component: plain struct + defaults
+GAMIC_COMPONENT(Walker, move_speed)
+
+struct MyGame {
+    int score = 0;                                   // state: plain fields
+    void init(Game& g) { g.load_start_scene("scenes/mygame.json"); }      // optional
+    void update(Game& g) {                                                // required
+        g.each<Walker, CharacterController>([&](Entity, Walker& w, CharacterController& cc) {
+            Vec2 move = g.input.axis("move") * w.move_speed;  // move_left/right/down/up actions
+            cc.velocity.x = move.x;
+            if (g.input.pressed("jump")) g.play_sound("sounds/jump.wav");
+        });
+    }
+    void render(View& v) const { v.text({12, 12}, format("score %d", score)); }  // optional
+};
+GAMIC_STATE(MyGame, score)
+GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then the game's components
+```
+
+- Game state = the one struct; everything else lives in ECS components (listed in `GAMIC_GAME`).
+  Reflected types are usable from scene JSON, visible in dumps, editable in the inspector/debug server.
+- `GAMIC_COMPONENT` / `GAMIC_STATE` list field names; kinds come from the C++ types: f32/int/u32/u64/bool,
+  Vec2/Vec3/Quat, GamicColor, GamicMesh/GamicTexture/GamicSound, `Entity`, `Rng`, char[N], fixed arrays.
+  Enum fields: use `GAMIC_REFLECT(T, GAMIC_F(T, a), GAMIC_F_ENUM(T, mode, "a|b|c"))` instead.
+- `Game` (init/update/on_reload): `tick`, `dt`, `input`, `get/has/add/remove/create/destroy/find/spawn`,
+  `each<Ts...>`, `touching(e)`, `contacts()`, `raycast()` (optional hit), `play_sound(path)`,
+  `texture/mesh/sound(path)`, `seed()`, `ui()`, `log(fmt, ...)`. `View` (render): read-only `get/each`,
+  `clear`, `text`, `rect`, `line`, `ui()`. Raw C API: `g.api()`; lower-level helpers live in `game.h`.
   Component pointers are invalidated by add/remove of that type or destroy — re-fetch after.
 - Built-ins the engine simulates/renders: Transform, MeshRenderer, Sprite, Camera, DirectionalLight,
   RigidBody (Jolt), CharacterController (Jolt CharacterVirtual), Animator (skinned glTF clips). Edit Transform/velocity to
-  teleport/push; read `api->contacts()` for collision/sensor events; `api->raycast(...)`.
+  teleport/push.
 - Prefer data in scenes/prefabs (tuning values in components) over constants in code.
-- In-game UI: write ONE layout function taking `const ui::Ui&`; call it from `update` with
-  `Ui::Mode::Input` (buttons return clicks) and from `render` with `Ui::Mode::Draw`. Pointer input is
-  per-tick and scriptable (`{"frame": N, "pointer": [x, y], "down": true}`), so UI is testable.
+- In-game UI: write ONE layout method taking `const ui::Ui&`; call it with `g.ui()` in update (buttons
+  return clicks) and `v.ui()` in render (draws). Pointer input is per-tick and scriptable
+  (`{"frame": N, "pointer": [x, y], "down": true}`), so UI is testable.
 
 ## Hot reload rules
 
@@ -97,7 +123,7 @@ The engine owns game state and the world and keeps them across reloads.
 - State/components must be trivially copyable: no `std::string`/`std::vector`/pointers/virtuals.
   Use fixed arrays, `GamicEntity`, and asset handles. No pointers into the dylib (string literals!).
 - No mutable globals/statics in game code — they reset on reload.
-- `update` must be deterministic: only `frame->dt`/`frame->time`, input via the API, `gamic::Rng`
+- `update` must be deterministic: only `g.dt`/`g.time`/`g.tick`, input via `g.input`, `gamic::Rng`
   stored in state. Never wall-clock time or `rand()`.
 - `render` must not mutate simulation state. Components render automatically; `render` is for HUD
   (`draw_text`, `draw_rect`) and `debug_line`.

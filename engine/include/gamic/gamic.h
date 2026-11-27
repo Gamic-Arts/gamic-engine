@@ -1,0 +1,254 @@
+// gamic.h — the game-facing C++ layer. Game code includes only this header.
+//
+// A game is one reflected state struct whose member functions are the callbacks:
+//
+//   struct MyGame {
+//       int score = 0;
+//       void init(gamic::Game& g);          // optional: first launch / reset / scenario start
+//       void update(gamic::Game& g);        // required: one fixed tick
+//       void render(gamic::View& v) const;  // optional: HUD and debug lines
+//       void on_reload(gamic::Game& g);     // optional: after a hot reload
+//   };
+//   GAMIC_STATE(MyGame, score)
+//   GAMIC_GAME(MyGame, "mygame", ComponentA, ComponentB)
+//
+// Game and View are created fresh for every call (never store them). Everything here is header-only
+// and talks to the engine through game_api.h, so the engine ABI is unaffected.
+#pragma once
+
+#include <gamic/game.h>
+#include <gamic/ui.h>
+
+#include <cstdarg>
+#include <cstdio>
+#include <optional>
+#include <type_traits>
+#include <vector>
+
+namespace gamic {
+
+// printf into a fixed buffer: ui.label_in(row, format("score %d", score)).
+struct Text {
+    char str[256];
+    operator const char*() const { return str; } // NOLINT(google-explicit-constructor)
+};
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((format(printf, 1, 2)))
+#endif
+inline Text format(const char* fmt, ...) {
+    Text t{};
+    va_list args;
+    va_start(args, fmt);
+    std::vsnprintf(t.str, sizeof(t.str), fmt, args);
+    va_end(args);
+    return t;
+}
+
+// Named actions from assets/config/input.json.
+class Input {
+public:
+    explicit Input(const GamicEngineAPI* api) : api_(api) {}
+
+    bool down(const char* action) const { return api_->action_down(action_id(action)); }
+    bool pressed(const char* action) const { return api_->action_pressed(action_id(action)); }
+    bool released(const char* action) const { return api_->action_released(action_id(action)); }
+
+    // 2D axis from the actions <name>_left, <name>_right, <name>_down, <name>_up.
+    // x = right, y = up, length <= 1 (diagonals are normalized).
+    Vec2 axis(const char* name) const {
+        auto held = [&](const char* dir) { return down(format("%s_%s", name, dir)) ? 1.0f : 0.0f; };
+        return normalize_or_zero(Vec2{held("right") - held("left"), held("up") - held("down")});
+    }
+
+    GamicPointer pointer() const {
+        GamicPointer p{};
+        api_->pointer(&p);
+        return p;
+    }
+
+private:
+    const GamicEngineAPI* api_;
+};
+
+namespace detail {
+// World access shared by Game (read/write) and View (read-only).
+template <bool Mutable> class WorldAccess {
+public:
+    template <class T> using Ref = std::conditional_t<Mutable, T, const T>;
+
+    explicit WorldAccess(const GamicEngineAPI* api) : api_(api) {}
+    const GamicEngineAPI* api() const { return api_; } // escape hatch to the raw C API
+
+    Entity find(const char* name) const { return api_->find_entity(name); }
+    bool alive(Entity e) const { return api_->is_alive(e); }
+    const char* name(Entity e) const { return api_->entity_name(e); }
+
+    // nullptr if e is dead or lacks T. Pointers die on add/remove of T or destroy; re-fetch after.
+    template <class T> Ref<T>* get(Entity e) const {
+        return static_cast<Ref<T>*>(api_->get_component(e, component_id<T>()));
+    }
+    template <class T> bool has(Entity e) const { return get<T>(e) != nullptr; }
+
+    // Entities having all of Ts, ascending by index (deterministic order).
+    template <class... Ts> std::vector<Entity> query() const {
+        std::vector<Entity> out;
+        for (GamicEntity e : Ecs{api_}.query<Ts...>()) out.emplace_back(e);
+        return out;
+    }
+    // f(Entity, T1&, T2&, ...) for every entity having all of Ts. f may add/remove/destroy.
+    template <class... Ts, class F> void each(F&& f) const {
+        for (Entity e : query<Ts...>()) {
+            if (!(has<Ts>(e) && ...)) continue;
+            f(e, *get<Ts>(e)...);
+        }
+    }
+
+#if defined(__clang__) || defined(__GNUC__)
+    __attribute__((format(printf, 2, 3)))
+#endif
+    void log(const char* fmt, ...) const {
+        char buf[1024];
+        va_list args;
+        va_start(args, fmt);
+        std::vsnprintf(buf, sizeof(buf), fmt, args);
+        va_end(args);
+        api_->log(GAMIC_LOG_INFO, buf);
+    }
+
+protected:
+    const GamicEngineAPI* api_;
+};
+} // namespace detail
+
+// Passed to init / update / on_reload: simulate, change the world, play sounds.
+class Game : public detail::WorldAccess<true> {
+public:
+    Game(const GamicEngineAPI* api, const GamicFrameInfo* frame, const GamicInitInfo* init = nullptr)
+        : WorldAccess(api), input(api), tick(frame ? frame->tick : 0), dt(frame ? static_cast<float>(frame->dt) : 0.0f),
+          time(frame ? frame->time : 0.0), width(frame ? frame->width : 0), height(frame ? frame->height : 0),
+          init_(init) {}
+
+    Input input;
+    uint64_t tick; // index of the tick being simulated
+    float dt;      // fixed timestep, seconds
+    double time;   // tick * dt
+    int32_t width, height; // virtual resolution (UI space)
+
+    // ---- world
+    Entity create(const char* name = nullptr) const { return api_->create_entity(name); }
+    void destroy(Entity e) const { api_->destroy_entity(e); }
+    template <class T> T* add(Entity e) const { return static_cast<T*>(api_->add_component(e, component_id<T>())); }
+    template <class T> bool remove(Entity e) const { return api_->remove_component(e, component_id<T>()); }
+    Entity spawn(const char* prefab, const char* name = nullptr) const { return api_->spawn_prefab(prefab, name); }
+    bool load_scene(const char* path) const { return api_->load_scene(path); }
+    // In init: loads the scene a scenario or --scene asked for, otherwise `default_path`.
+    bool load_start_scene(const char* default_path) const {
+        return load_scene(init_ && init_->scene ? init_->scene : default_path);
+    }
+    uint64_t seed() const { return init_ ? init_->seed : 0; } // init only: seed for gamic::Rng
+
+    // ---- assets (by path; repeated loads return the same handle)
+    GamicTexture texture(const char* path) const { return api_->load_texture(path); }
+    GamicMesh mesh(const char* path) const { return api_->load_mesh(path); }
+    GamicSound sound(const char* path) const { return api_->load_sound(path); }
+    void play_sound(const char* path, float volume = 1.0f) const { api_->play_sound(sound(path), volume); }
+
+    // ---- physics
+    std::optional<GamicRayHit> raycast(Vec3 origin, Vec3 direction, float max_distance) const {
+        GamicRayHit hit{};
+        if (api_->raycast(origin, direction, max_distance, &hit)) return hit;
+        return std::nullopt;
+    }
+    // Contacts that began during the previous tick.
+    std::vector<GamicContact> contacts() const {
+        std::vector<GamicContact> out(64);
+        uint32_t n = api_->contacts(out.data(), static_cast<uint32_t>(out.size()));
+        if (n > out.size()) {
+            out.resize(n);
+            n = api_->contacts(out.data(), n);
+        }
+        out.resize(n);
+        return out;
+    }
+    // Entities that started touching e during the previous tick.
+    std::vector<Entity> touching(Entity e) const {
+        std::vector<Entity> out;
+        for (const GamicContact& c : contacts()) {
+            if (c.a == e) out.emplace_back(c.b);
+            else if (c.b == e) out.emplace_back(c.a);
+        }
+        return out;
+    }
+    void apply_impulse(Entity e, Vec3 impulse) const { api_->apply_impulse(e, impulse); }
+
+    // UI in input mode: buttons return true on the tick they are clicked. Pair with View::ui().
+    ui::Ui ui(ui::Style style = {}) const { return ui::Ui{api_, width, height, ui::Ui::Mode::Input, style}; }
+
+private:
+    const GamicInitInfo* init_;
+};
+
+// Passed to render: read the world, draw HUD and debug lines. Cannot change components.
+class View : public detail::WorldAccess<false> {
+public:
+    View(const GamicEngineAPI* api, const GamicRenderInfo* info)
+        : WorldAccess(api), alpha(info->alpha), width(info->width), height(info->height) {}
+
+    float alpha;           // interpolation factor between the last two ticks
+    int32_t width, height; // virtual resolution (UI space)
+
+    void clear(GamicColor color) const { api_->set_clear_color(color); }
+    void text(Vec2 pos, const char* str, float scale = 1.5f, GamicColor color = kWhite) const {
+        api_->draw_text(pos, scale, color, str);
+    }
+    void rect(Vec2 pos, Vec2 size, GamicColor color) const { api_->draw_rect(pos, size, color, GamicTexture{0}); }
+    void line(Vec3 a, Vec3 b, GamicColor color) const { api_->debug_line(a, b, color); }
+
+    // UI in draw mode: the same layout function as in update, now drawing.
+    ui::Ui ui(ui::Style style = {}) const { return ui::Ui{api_, width, height, ui::Ui::Mode::Draw, style}; }
+};
+
+namespace detail {
+template <class S> void init_thunk(void* mem, const GamicEngineAPI* api, const GamicInitInfo* info) {
+    if constexpr (requires(S& s, Game& g) { s.init(g); }) {
+        Game g{api, nullptr, info};
+        static_cast<S*>(mem)->init(g);
+    }
+}
+template <class S> void reload_thunk(void* mem, const GamicEngineAPI* api) {
+    if constexpr (requires(S& s, Game& g) { s.on_reload(g); }) {
+        Game g{api, nullptr};
+        static_cast<S*>(mem)->on_reload(g);
+    }
+}
+template <class S> void update_thunk(void* mem, const GamicEngineAPI* api, const GamicFrameInfo* frame) {
+    Game g{api, frame};
+    static_cast<S*>(mem)->update(g);
+}
+template <class S> void render_thunk(const void* mem, const GamicEngineAPI* api, const GamicRenderInfo* info) {
+    if constexpr (requires(const S& s, View& v) { s.render(v); }) {
+        View v{api, info};
+        static_cast<const S*>(mem)->render(v);
+    }
+}
+
+template <class S, class... Components> const GamicGameExports* game_exports(const char* name) {
+    static_assert(requires(S& s, Game& g) { s.update(g); }, "game state needs `void update(gamic::Game& g)`");
+    static_assert(std::is_trivially_copyable_v<S>, "game state must be trivially copyable (see CLAUDE.md)");
+    static_assert((std::is_trivially_copyable_v<Components> && ...), "components must be trivially copyable");
+    static const GamicTypeDesc* const kComponents[] = {&type_desc<Components>()..., nullptr};
+    static const GamicGameExports kExports = {
+        GAMIC_ENGINE_API_VERSION, name, &type_desc<S>(), kComponents, static_cast<uint32_t>(sizeof...(Components)),
+        &init_thunk<S>, &reload_thunk<S>, &update_thunk<S>, &render_thunk<S>,
+    };
+    return &kExports;
+}
+} // namespace detail
+
+} // namespace gamic
+
+// Export the game: state struct, name (used by --game), then the game's own component types.
+#define GAMIC_GAME(State, NAME, ...)                                                                                \
+    extern "C" GAMIC_GAME_EXPORT const GamicGameExports* gamic_get_game_exports(void) {                            \
+        return ::gamic::detail::game_exports<State __VA_OPT__(, ) __VA_ARGS__>(NAME);                                \
+    }

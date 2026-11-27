@@ -17,6 +17,12 @@ gamic (executable)                                   libgame_<name>.dylib (hot r
 The only contract is `engine/include/gamic/game_api.h`: plain C structs and function pointers,
 versioned with `GAMIC_ENGINE_API_VERSION`. Games link nothing from the engine.
 
+Game code doesn't use that C API directly. `gamic/gamic.h` is a header-only C++ layer compiled into
+the game: `GAMIC_GAME` generates the exports from the state struct's `init`/`update`/`render`/
+`on_reload` methods (detected at compile time; missing optional ones become no-ops), and wraps each
+call in a `Game` or read-only `View` context over the API table. `game.h` holds the lower-level
+pieces it builds on (reflection macros, `Entity`, `Ecs`, `Rng`).
+
 ## Engine and game repos
 
 This repo builds the engine (`gamic` executable + `gamic_engine` library), its sample games and
@@ -29,7 +35,7 @@ the project's `assets/`. `GAMIC_ASSET_DIR` (default `${CMAKE_SOURCE_DIR}/assets`
 ## Reflection and the ECS
 
 Every piece of persistent data is described by a `GamicTypeDesc` (name, size, fields with type +
-offset, default instance). Games declare it with `GAMIC_REFLECT`; built-in components are declared
+offset, default instance). Games declare it with `GAMIC_COMPONENT`/`GAMIC_STATE` (field names only) or `GAMIC_REFLECT`; built-in components are declared
 the same way in `game.h`. The engine deep-copies descriptors into `TypeInfo` (dylib pointers die
 on unload) and uses them for:
 

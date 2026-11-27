@@ -27,6 +27,16 @@ constexpr GamicActionId action_id(const char* name) { return fnv1a(name); }
 constexpr GamicColor rgba(float r, float g, float b, float a = 1.0f) { return {r, g, b, a}; }
 constexpr GamicColor kWhite = rgba(1, 1, 1);
 
+// Entity handle with its own type, so reflection knows a field holds an entity (no GAMIC_F_ENTITY
+// needed). Same layout as GamicEntity and converts to/from it freely; 0 / default = no entity.
+struct Entity {
+    GamicEntity id = 0;
+    constexpr Entity() = default;
+    constexpr Entity(GamicEntity raw) : id(raw) {} // NOLINT(google-explicit-constructor)
+    constexpr operator GamicEntity() const { return id; } // NOLINT(google-explicit-constructor)
+};
+static_assert(sizeof(Entity) == sizeof(GamicEntity));
+
 // ---- Reflection -------------------------------------------------------------------------------
 namespace detail {
 template <class T> struct FieldTraits; // unsupported field type: use GAMIC_F_BYTES or a supported type
@@ -50,6 +60,7 @@ GAMIC_DETAIL_TRAIT(GamicColor, GAMIC_FIELD_COLOR)
 GAMIC_DETAIL_TRAIT(GamicMesh, GAMIC_FIELD_MESH)
 GAMIC_DETAIL_TRAIT(GamicTexture, GAMIC_FIELD_TEXTURE)
 GAMIC_DETAIL_TRAIT(GamicSound, GAMIC_FIELD_SOUND)
+GAMIC_DETAIL_TRAIT(Entity, GAMIC_FIELD_ENTITY)
 #undef GAMIC_DETAIL_TRAIT
 template <class T, size_t N> struct FieldTraits<T[N]> {
     static constexpr GamicFieldType type = FieldTraits<T>::type;
@@ -90,6 +101,24 @@ template <class F> constexpr GamicFieldDesc make_field_as(const char* name, size
         return kDesc;                                                                                              \
     }
 
+// Shorter form: list the field names once. Field kinds come from their C++ types (Entity => entity,
+// Rng => opaque bytes). Enum fields still need GAMIC_REFLECT + GAMIC_F_ENUM.
+//   struct Walker { float move_speed = 4; float jump_speed = 7; };
+//   GAMIC_COMPONENT(Walker, move_speed, jump_speed)
+#define GAMIC_COMPONENT(T, ...) GAMIC_REFLECT(T, GAMIC_DETAIL_FOR_EACH(GAMIC_F, T, __VA_ARGS__))
+#define GAMIC_STATE(T, ...) GAMIC_COMPONENT(T, __VA_ARGS__) // same thing, for the game's state struct
+
+// GAMIC_DETAIL_FOR_EACH(m, T, a, b, c) => m(T, a), m(T, b), m(T, c)   (up to 256 items)
+#define GAMIC_DETAIL_PARENS ()
+#define GAMIC_DETAIL_EXPAND(...) GAMIC_DETAIL_EXPAND3(GAMIC_DETAIL_EXPAND3(GAMIC_DETAIL_EXPAND3(GAMIC_DETAIL_EXPAND3(__VA_ARGS__))))
+#define GAMIC_DETAIL_EXPAND3(...) GAMIC_DETAIL_EXPAND2(GAMIC_DETAIL_EXPAND2(GAMIC_DETAIL_EXPAND2(GAMIC_DETAIL_EXPAND2(__VA_ARGS__))))
+#define GAMIC_DETAIL_EXPAND2(...) GAMIC_DETAIL_EXPAND1(GAMIC_DETAIL_EXPAND1(GAMIC_DETAIL_EXPAND1(GAMIC_DETAIL_EXPAND1(__VA_ARGS__))))
+#define GAMIC_DETAIL_EXPAND1(...) GAMIC_DETAIL_EXPAND0(GAMIC_DETAIL_EXPAND0(GAMIC_DETAIL_EXPAND0(GAMIC_DETAIL_EXPAND0(__VA_ARGS__))))
+#define GAMIC_DETAIL_EXPAND0(...) __VA_ARGS__
+#define GAMIC_DETAIL_FOR_EACH(m, T, ...) __VA_OPT__(GAMIC_DETAIL_EXPAND(GAMIC_DETAIL_FOR_EACH_1(m, T, __VA_ARGS__)))
+#define GAMIC_DETAIL_FOR_EACH_1(m, T, a, ...) m(T, a) __VA_OPT__(, GAMIC_DETAIL_FOR_EACH_AGAIN GAMIC_DETAIL_PARENS(m, T, __VA_ARGS__))
+#define GAMIC_DETAIL_FOR_EACH_AGAIN() GAMIC_DETAIL_FOR_EACH_1
+
 template <class T> const GamicTypeDesc& type_desc() { return gamic_reflect(static_cast<T*>(nullptr)); }
 template <class T> GamicComponentId component_id() {
     static const GamicComponentId id = fnv1a(type_desc<T>().name);
@@ -118,6 +147,13 @@ struct Rng {
     float next_float() { return static_cast<float>(next_u32() >> 8) * (1.0f / 16777216.0f); } // [0,1)
     float range(float lo, float hi) { return lo + (hi - lo) * next_float(); }
 };
+
+namespace detail {
+template <> struct FieldTraits<Rng> {
+    static constexpr GamicFieldType type = GAMIC_FIELD_BYTES;
+    static constexpr uint32_t count = 1;
+};
+} // namespace detail
 
 // ---- Logging ----------------------------------------------------------------------------------
 #if defined(__clang__) || defined(__GNUC__)

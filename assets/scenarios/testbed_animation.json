@@ -1,11 +1,11 @@
 {
   "description": "Skeletal animation: looping clip wraps, non-looping clip stops at its end; poses differ over time.",
-  "game": "arena",
-  "scene": "scenes/test_animation.json",
+  "game": "testbed",
+  "scene": "scenes/testbed_animation.json",
   "frames": 72,
   "screenshots": [
-    { "frame": 0,  "path": "out/arena_animation/t0.png" },
-    { "frame": 24, "path": "out/arena_animation/t24.png" }
+    { "frame": 0,  "path": "out/testbed_animation/t0.png" },
+    { "frame": 24, "path": "out/testbed_animation/t24.png" }
   ],
   "expect": [
     { "path": "/entities/plant_sway/Animator/time", "op": ">", "value": 1.19 },

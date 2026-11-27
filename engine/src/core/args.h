@@ -1,4 +1,4 @@
-// Command-line parsing. Run `vibe --help` for the user-facing description.
+// Command-line parsing. Run `gamic --help` for the user-facing description.
 #pragma once
 
 #include "scenario/scenario.h"
@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
 struct Args {
     bool help = false;
@@ -21,7 +21,7 @@ struct Args {
     bool physics_debug = false;
     bool audio = true;
     int port = -1; // -1 = default (7777 when windowed or serving), 0 = off
-    std::string game;   // name ("arena") or path to a .dylib
+    std::string game;   // name ("testbed") or path to a .dylib
     std::string scene;  // scene override passed to the game's init
     std::string record; // windowed: write a replayable scenario here on exit
     std::string scenario;
@@ -37,4 +37,4 @@ struct Args {
 bool parse_args(int argc, const char* const* argv, Args& out, std::string* error);
 const char* usage_text();
 
-} // namespace vibe
+} // namespace gamic

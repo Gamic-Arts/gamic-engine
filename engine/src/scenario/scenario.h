@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
 struct ScenarioInput {
     uint64_t frame = 0;
@@ -36,7 +36,7 @@ struct ScenarioExpect {
 
 struct Scenario {
     std::string description;
-    std::string game;  // optional: which game this scenario targets ("arena")
+    std::string game;  // optional: which game this scenario targets ("testbed")
     std::string scene; // optional: scene override passed to the game's init
     uint64_t frames = 60;
     uint64_t seed = 1;
@@ -53,4 +53,4 @@ bool load_scenario(const std::string& path, Scenario& out, std::string* error);
 std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>& expects,
                                                const nlohmann::json& state);
 
-} // namespace vibe
+} // namespace gamic

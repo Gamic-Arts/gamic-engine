@@ -16,7 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
 class Assets : public AssetResolver {
 public:
@@ -32,8 +32,8 @@ public:
     std::string full_path(const std::string& rel) const;
     const std::string& sound_full_path(uint32_t id) const;
 
-    uint32_t resolve(VibeFieldType kind, const std::string& path, std::string* error) override;
-    std::string path_of(VibeFieldType kind, uint32_t id) const override;
+    uint32_t resolve(GamicFieldType kind, const std::string& path, std::string* error) override;
+    std::string path_of(GamicFieldType kind, uint32_t id) const override;
 
     // Generates the CPU data for a builtin mesh (exposed for tests).
     static bool builtin_mesh(const std::string& name, MeshData& out);
@@ -54,4 +54,4 @@ private:
     std::map<uint32_t, std::unique_ptr<Skeleton>> skeletons_;
 };
 
-} // namespace vibe
+} // namespace gamic

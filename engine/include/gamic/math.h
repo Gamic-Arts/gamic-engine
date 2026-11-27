@@ -2,11 +2,11 @@
 // Conventions: right-handed, +Y up, cameras look down -Z, column-major matrices, clip depth 0..1.
 #pragma once
 
-#include <engine/game_api.h>
+#include <gamic/game_api.h>
 
 #include <cmath>
 
-namespace vibe {
+namespace gamic {
 
 constexpr float kPi = 3.14159265358979f;
 constexpr float deg_to_rad(float d) { return d * (kPi / 180.0f); }
@@ -19,8 +19,8 @@ struct Vec2 {
     float x = 0, y = 0;
     constexpr Vec2() = default;
     constexpr Vec2(float x_, float y_) : x(x_), y(y_) {}
-    constexpr Vec2(VibeVec2 v) : x(v.x), y(v.y) {}
-    constexpr operator VibeVec2() const { return {x, y}; }
+    constexpr Vec2(GamicVec2 v) : x(v.x), y(v.y) {}
+    constexpr operator GamicVec2() const { return {x, y}; }
     constexpr Vec2 operator+(Vec2 o) const { return {x + o.x, y + o.y}; }
     constexpr Vec2 operator-(Vec2 o) const { return {x - o.x, y - o.y}; }
     constexpr Vec2 operator*(float s) const { return {x * s, y * s}; }
@@ -41,8 +41,8 @@ struct Vec3 {
     float x = 0, y = 0, z = 0;
     constexpr Vec3() = default;
     constexpr Vec3(float x_, float y_, float z_) : x(x_), y(y_), z(z_) {}
-    constexpr Vec3(VibeVec3 v) : x(v.x), y(v.y), z(v.z) {}
-    constexpr operator VibeVec3() const { return {x, y, z}; }
+    constexpr Vec3(GamicVec3 v) : x(v.x), y(v.y), z(v.z) {}
+    constexpr operator GamicVec3() const { return {x, y, z}; }
     constexpr Vec3 operator+(Vec3 o) const { return {x + o.x, y + o.y, z + o.z}; }
     constexpr Vec3 operator-(Vec3 o) const { return {x - o.x, y - o.y, z - o.z}; }
     constexpr Vec3 operator-() const { return {-x, -y, -z}; }
@@ -66,8 +66,8 @@ struct Quat {
     float x = 0, y = 0, z = 0, w = 1;
     constexpr Quat() = default;
     constexpr Quat(float x_, float y_, float z_, float w_) : x(x_), y(y_), z(z_), w(w_) {}
-    constexpr Quat(VibeQuat q) : x(q.x), y(q.y), z(q.z), w(q.w) {}
-    constexpr operator VibeQuat() const { return {x, y, z, w}; }
+    constexpr Quat(GamicQuat q) : x(q.x), y(q.y), z(q.z), w(q.w) {}
+    constexpr operator GamicQuat() const { return {x, y, z, w}; }
     constexpr Quat operator*(Quat o) const {
         return {w * o.x + x * o.w + y * o.z - z * o.y, w * o.y - x * o.z + y * o.w + z * o.x,
                 w * o.z + x * o.y - y * o.x + z * o.w, w * o.w - x * o.x - y * o.y - z * o.z};
@@ -169,4 +169,4 @@ inline Mat4 mat4_view_from_transform(Vec3 position, Quat rotation) {
     return mat4_look_at(position, position + fwd, up);
 }
 
-} // namespace vibe
+} // namespace gamic

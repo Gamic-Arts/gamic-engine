@@ -1,11 +1,11 @@
 #include "world/types.h"
 
-#include <engine/game.h>
+#include <gamic/game.h>
 
 #include <algorithm>
 #include <cstring>
 
-namespace vibe {
+namespace gamic {
 
 const FieldInfo* TypeInfo::field(const std::string& field_name) const {
     for (const auto& f : fields)
@@ -19,28 +19,28 @@ std::string TypeInfo::field_names() const {
     return s;
 }
 
-const char* field_type_name(VibeFieldType type) {
+const char* field_type_name(GamicFieldType type) {
     switch (type) {
-    case VIBE_FIELD_F32: return "f32";
-    case VIBE_FIELD_I32: return "i32";
-    case VIBE_FIELD_U32: return "u32";
-    case VIBE_FIELD_U64: return "u64";
-    case VIBE_FIELD_BOOL: return "bool";
-    case VIBE_FIELD_VEC2: return "vec2";
-    case VIBE_FIELD_VEC3: return "vec3";
-    case VIBE_FIELD_QUAT: return "quat";
-    case VIBE_FIELD_COLOR: return "color";
-    case VIBE_FIELD_ENTITY: return "entity";
-    case VIBE_FIELD_MESH: return "mesh";
-    case VIBE_FIELD_TEXTURE: return "texture";
-    case VIBE_FIELD_SOUND: return "sound";
-    case VIBE_FIELD_STRING: return "string";
-    case VIBE_FIELD_BYTES: return "bytes";
+    case GAMIC_FIELD_F32: return "f32";
+    case GAMIC_FIELD_I32: return "i32";
+    case GAMIC_FIELD_U32: return "u32";
+    case GAMIC_FIELD_U64: return "u64";
+    case GAMIC_FIELD_BOOL: return "bool";
+    case GAMIC_FIELD_VEC2: return "vec2";
+    case GAMIC_FIELD_VEC3: return "vec3";
+    case GAMIC_FIELD_QUAT: return "quat";
+    case GAMIC_FIELD_COLOR: return "color";
+    case GAMIC_FIELD_ENTITY: return "entity";
+    case GAMIC_FIELD_MESH: return "mesh";
+    case GAMIC_FIELD_TEXTURE: return "texture";
+    case GAMIC_FIELD_SOUND: return "sound";
+    case GAMIC_FIELD_STRING: return "string";
+    case GAMIC_FIELD_BYTES: return "bytes";
     }
     return "?";
 }
 
-TypeInfo type_from_desc(const VibeTypeDesc& desc, bool builtin) {
+TypeInfo type_from_desc(const GamicTypeDesc& desc, bool builtin) {
     TypeInfo t;
     t.name = desc.name ? desc.name : "";
     t.id = fnv1a(t.name.c_str());
@@ -58,7 +58,7 @@ TypeInfo type_from_desc(const VibeTypeDesc& desc, bool builtin) {
     mix(t.name.data(), t.name.size());
     mix(&t.size, sizeof(t.size));
     for (uint32_t i = 0; i < desc.field_count; ++i) {
-        const VibeFieldDesc& fd = desc.fields[i];
+        const GamicFieldDesc& fd = desc.fields[i];
         FieldInfo f;
         f.name = fd.name ? fd.name : "";
         f.type = fd.type;
@@ -89,7 +89,7 @@ void migrate_instance(const TypeInfo& from, const uint8_t* src, const TypeInfo& 
     for (const FieldInfo& nf : to.fields) {
         const FieldInfo* of = from.field(nf.name);
         if (!of || of->type != nf.type) continue;
-        if (nf.type == VIBE_FIELD_STRING) {
+        if (nf.type == GAMIC_FIELD_STRING) {
             uint32_t n = std::min(of->size, nf.size);
             std::memcpy(dst + nf.offset, src + of->offset, n);
             if (nf.size) dst[nf.offset + nf.size - 1] = 0;
@@ -106,7 +106,7 @@ std::vector<std::string> describe_layout_change(const TypeInfo& from, const Type
     for (const FieldInfo& nf : to.fields) {
         const FieldInfo* of = from.field(nf.name);
         if (!of) notes.push_back("+" + nf.name + " (new, default value)");
-        else if (of->type != nf.type || (nf.type != VIBE_FIELD_STRING && of->element_size() != nf.element_size()))
+        else if (of->type != nf.type || (nf.type != GAMIC_FIELD_STRING && of->element_size() != nf.element_size()))
             notes.push_back("~" + nf.name + " (" + field_type_name(of->type) + " -> " + field_type_name(nf.type) +
                             ", reset to default)");
         else if (of->count != nf.count)
@@ -118,4 +118,4 @@ std::vector<std::string> describe_layout_change(const TypeInfo& from, const Type
     return notes;
 }
 
-} // namespace vibe
+} // namespace gamic

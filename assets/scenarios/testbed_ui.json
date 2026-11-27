@@ -1,0 +1,16 @@
+{
+  "description": "UI layer: clicking the Click button (bottom-right) counts once; clicking elsewhere does nothing.",
+  "game": "testbed",
+  "frames": 40,
+  "input": [
+    { "frame": 10, "pointer": [1179, 682], "down": true },
+    { "frame": 12, "pointer": [1179, 682], "down": false },
+    { "frame": 20, "pointer": [200, 300], "down": true },
+    { "frame": 22, "pointer": [200, 300], "down": false }
+  ],
+  "screenshots": [ { "frame": 11, "path": "out/testbed_ui/pressed.png" } ],
+  "expect": [
+    { "path": "/state/clicks", "op": "==", "value": 0, "frame": 9 },
+    { "path": "/state/clicks", "op": "==", "value": 1 }
+  ]
+}

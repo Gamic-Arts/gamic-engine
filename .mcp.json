@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "vibe": {
+    "gamic": {
       "command": "python3",
-      "args": ["tools/vibe_mcp.py"]
+      "args": ["tools/gamic_mcp.py"]
     }
   }
 }

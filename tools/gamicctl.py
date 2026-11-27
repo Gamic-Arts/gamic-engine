@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""vibectl — talk to a running engine's debug server (windowed `vibe`, or `vibe --serve`).
+"""gamicctl — talk to a running engine's debug server (windowed `gamic`, or `gamic --serve`).
 
 Examples:
-  tools/vibectl.py status
-  tools/vibectl.py step 60
-  tools/vibectl.py entities RigidBody
-  tools/vibectl.py get player
-  tools/vibectl.py set player Transform '{"position": [0, 3, 0]}'
-  tools/vibectl.py state
-  tools/vibectl.py input jump down        # hold;  `input jump up` to release
-  tools/vibectl.py screenshot out/now.png
-  tools/vibectl.py raw '{"cmd": "raycast", "origin": [0, 5, 0], "direction": [0, -1, 0]}'
-Options: --port N (default $VIBE_PORT or 7777). Exit code 1 if the engine answers ok=false.
+  tools/gamicctl.py status
+  tools/gamicctl.py step 60
+  tools/gamicctl.py entities RigidBody
+  tools/gamicctl.py get player
+  tools/gamicctl.py set player Transform '{"position": [0, 3, 0]}'
+  tools/gamicctl.py state
+  tools/gamicctl.py input jump down        # hold;  `input jump up` to release
+  tools/gamicctl.py screenshot out/now.png
+  tools/gamicctl.py raw '{"cmd": "raycast", "origin": [0, 5, 0], "direction": [0, -1, 0]}'
+Options: --port N (default $GAMIC_PORT or 7777). Exit code 1 if the engine answers ok=false.
 """
 import json
 import os
@@ -62,13 +62,13 @@ def build(argv):
 
 def main():
     argv = sys.argv[1:]
-    port = int(os.environ.get("VIBE_PORT", "7777"))
+    port = int(os.environ.get("GAMIC_PORT", "7777"))
     if len(argv) >= 2 and argv[0] == "--port":
         port, argv = int(argv[1]), argv[2:]
     try:
         resp = send(build(argv), port)
     except ConnectionRefusedError:
-        sys.exit(f"no engine on 127.0.0.1:{port} — start `build/dev/bin/vibe` or `vibe --serve`")
+        sys.exit(f"no engine on 127.0.0.1:{port} — start `build/dev/bin/gamic` or `gamic --serve`")
     if "help" in resp:
         print(resp["help"])
     else:

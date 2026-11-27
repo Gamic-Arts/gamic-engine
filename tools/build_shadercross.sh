@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Builds the SDL_shadercross CLI (HLSL -> SPIR-V/MSL via DXC + SPIRV-Cross) into
-# ~/.cache/vibe/toolchain. One-time, ~10-30 minutes (DXC is LLVM-based).
-# CMake finds the result automatically (cmake/Shaders.cmake); override with -DVIBE_SHADERCROSS=<path>.
+# ~/.cache/gamic/toolchain. One-time, ~10-30 minutes (DXC is LLVM-based).
+# CMake finds the result automatically (cmake/Shaders.cmake); override with -DGAMIC_SHADERCROSS=<path>.
 set -euo pipefail
 
-CACHE="${VIBE_TOOLCHAIN_CACHE:-$HOME/.cache/vibe}"
+CACHE="${GAMIC_TOOLCHAIN_CACHE:-$HOME/.cache/gamic}"
 PREFIX="$CACHE/toolchain"
 SDL_TAG="release-3.4.18"
 SHADERCROSS_COMMIT="1ff05bec573988a98ef9e0260b4da44f512b8367"

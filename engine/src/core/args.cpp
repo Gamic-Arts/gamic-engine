@@ -3,7 +3,11 @@
 #include <charconv>
 #include <cstring>
 
-namespace vibe {
+#ifndef GAMIC_DEFAULT_GAME
+#define GAMIC_DEFAULT_GAME "testbed"
+#endif
+
+namespace gamic {
 namespace {
 
 bool parse_u64(const char* s, uint64_t& out) {
@@ -14,9 +18,9 @@ bool parse_u64(const char* s, uint64_t& out) {
 } // namespace
 
 const char* usage_text() {
-    return R"(vibe — LLM-friendly game engine
+    return R"(gamic — LLM-friendly game engine
 
-Usage: vibe [options]
+Usage: gamic [options]
 
 Modes:
   (default)                 Open a window and run the game with hot reload + debug server.
@@ -33,9 +37,9 @@ Headless options:
   --no-gpu                  Simulation only; skip all rendering.
 
 General:
-  --game <name|path>        Game to run: "arena", "orbs", or a .dylib path. default: arena
+  --game <name|path>        Game name (libgame_<name>.dylib next to gamic) or a .dylib path. default: )" GAMIC_DEFAULT_GAME R"(
   --scene <path>            Scene override passed to the game (relative to assets/).
-  --assets <dir>            Assets directory.                 default: <repo>/assets
+  --assets <dir>            Assets directory.                 default: <project>/assets
   --port <n>                Debug server port (0 = off).      default: 7777 (windowed/serve)
   --record <file.json>      Windowed: save your play session as a replayable scenario.
   --debug-physics           Draw collider wireframes (F3 toggles).
@@ -137,4 +141,4 @@ bool parse_args(int argc, const char* const* argv, Args& out, std::string* error
     return true;
 }
 
-} // namespace vibe
+} // namespace gamic

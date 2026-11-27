@@ -1,0 +1,24 @@
+{
+  "description": "Character controller: walk right across the sensor pad (contact counted), jump, land; raycast probes the floor.",
+  "game": "testbed",
+  "frames": 180,
+  "input": [
+    { "frame": 0,  "action": "move_right", "down": true },
+    { "frame": 60, "action": "move_right", "down": false },
+    { "frame": 80, "action": "jump", "down": true },
+    { "frame": 82, "action": "jump", "down": false }
+  ],
+  "screenshots": [ { "frame": 95, "path": "out/testbed_character/airborne.png" } ],
+  "expect": [
+    { "path": "/entities/walker/CharacterController/on_ground", "op": "==", "value": true, "frame": 30 },
+    { "path": "/state/probe_distance", "op": "<", "value": 0.1, "frame": 30 },
+    { "path": "/entities/walker/Transform/position/0", "op": ">", "value": 3.8, "frame": 61 },
+    { "path": "/state/sensor_hits", "op": ">=", "value": 1, "frame": 61 },
+    { "path": "/entities/sensor_pad/Counter/hits", "op": ">=", "value": 1 },
+    { "path": "/entities/walker/Transform/position/1", "op": ">", "value": 1.8, "frame": 95 },
+    { "path": "/entities/walker/CharacterController/on_ground", "op": "==", "value": false, "frame": 95 },
+    { "path": "/state/probe_distance", "op": ">", "value": 0.5, "frame": 95 },
+    { "path": "/state/jumps", "op": "==", "value": 1 },
+    { "path": "/entities/walker/CharacterController/on_ground", "op": "==", "value": true }
+  ]
+}

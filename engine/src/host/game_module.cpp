@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace vibe {
+namespace gamic {
 namespace fs = std::filesystem;
 
 // ---- Crash guard ------------------------------------------------------------------------------
@@ -32,7 +32,7 @@ volatile sig_atomic_t g_guard_signal = 0;
 } // namespace
 
 void install_crash_guard() {
-#ifndef VIBE_SANITIZE
+#ifndef GAMIC_SANITIZE
     static bool installed = false;
     if (installed) return;
     installed = true;
@@ -65,7 +65,7 @@ bool GameModule::guarded(const char* what, const std::function<void()>& fn) {
     faulted_ = true;
     fault_message_ = std::string("game crashed in ") + what + " (signal " + std::to_string(g_guard_signal) + ": " +
                      strsignal(g_guard_signal) + ")";
-    VIBE_ERROR("host", "%s — fix the code and rebuild the game target; the engine will hot reload",
+    GAMIC_ERROR("host", "%s — fix the code and rebuild the game target; the engine will hot reload",
                fault_message_.c_str());
     return false;
 }
@@ -73,12 +73,12 @@ bool GameModule::guarded(const char* what, const std::function<void()>& fn) {
 // ---- Loading ----------------------------------------------------------------------------------
 GameModule::~GameModule() { close_current(); }
 
-bool GameModule::open_copy(void** handle, const VibeGameExports** exports, std::string* copy_path,
+bool GameModule::open_copy(void** handle, const GamicGameExports** exports, std::string* copy_path,
                            std::string* error) {
     // dlopen a uniquely-named copy: avoids dyld caching the old image and lets the linker
     // overwrite the original while we run.
     std::error_code ec;
-    fs::path dir = fs::temp_directory_path(ec) / "vibe-hot-reload";
+    fs::path dir = fs::temp_directory_path(ec) / "gamic-hot-reload";
     fs::create_directories(dir, ec);
     fs::path copy = dir / (fs::path(path_).stem().string() + "_" + std::to_string(getpid()) + "_" +
                            std::to_string(generation_ + 1) + ".dylib");
@@ -93,18 +93,18 @@ bool GameModule::open_copy(void** handle, const VibeGameExports** exports, std::
         fs::remove(copy, ec);
         return false;
     }
-    auto get = reinterpret_cast<VibeGetGameExportsFn>(dlsym(h, VIBE_GAME_ENTRY_SYMBOL));
-    const VibeGameExports* ex = get ? get() : nullptr;
+    auto get = reinterpret_cast<GamicGetGameExportsFn>(dlsym(h, GAMIC_GAME_ENTRY_SYMBOL));
+    const GamicGameExports* ex = get ? get() : nullptr;
     if (!ex) {
-        if (error) *error = std::string("missing entry point ") + VIBE_GAME_ENTRY_SYMBOL + " in " + path_;
+        if (error) *error = std::string("missing entry point ") + GAMIC_GAME_ENTRY_SYMBOL + " in " + path_;
         dlclose(h);
         fs::remove(copy, ec);
         return false;
     }
-    if (ex->api_version != VIBE_ENGINE_API_VERSION) {
+    if (ex->api_version != GAMIC_ENGINE_API_VERSION) {
         if (error)
             *error = "game built against engine API v" + std::to_string(ex->api_version) + ", engine is v" +
-                     std::to_string(VIBE_ENGINE_API_VERSION) + " — rebuild everything";
+                     std::to_string(GAMIC_ENGINE_API_VERSION) + " — rebuild everything";
         dlclose(h);
         fs::remove(copy, ec);
         return false;
@@ -145,7 +145,7 @@ bool GameModule::reload(std::string* error) {
     std::error_code ec;
     auto mtime = fs::last_write_time(path_, ec);
     void* h = nullptr;
-    const VibeGameExports* ex = nullptr;
+    const GamicGameExports* ex = nullptr;
     std::string copy;
     if (!open_copy(&h, &ex, &copy, error)) {
         loaded_mtime_ = mtime; // don't retry the same broken file every poll
@@ -175,4 +175,4 @@ bool GameModule::poll_reload(std::string* error) {
     return reload(error);
 }
 
-} // namespace vibe
+} // namespace gamic

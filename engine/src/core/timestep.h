@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-namespace vibe {
+namespace gamic {
 
 struct FixedTimestep {
     double step = 1.0 / 60.0;
@@ -28,4 +28,4 @@ struct FixedTimestep {
     float alpha() const { return static_cast<float>(accumulator / step); }
 };
 
-} // namespace vibe
+} // namespace gamic

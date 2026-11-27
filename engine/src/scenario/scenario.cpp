@@ -4,7 +4,7 @@
 #include <cmath>
 #include <fstream>
 
-namespace vibe {
+namespace gamic {
 namespace {
 
 bool fail(std::string* error, const std::string& msg) {
@@ -129,4 +129,4 @@ std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>
     return failures;
 }
 
-} // namespace vibe
+} // namespace gamic

@@ -5,7 +5,7 @@
 
 #include "world/serialize.h"
 
-#include <engine/game_api.h>
+#include <gamic/game_api.h>
 
 #include <functional>
 #include <string>
@@ -16,7 +16,7 @@ struct SDL_GPUDevice;
 struct SDL_GPUCommandBuffer;
 struct SDL_GPUTexture;
 
-namespace vibe {
+namespace gamic {
 
 struct InspectorContext {
     World* world = nullptr;
@@ -42,8 +42,8 @@ public:
     void toggle() { visible_ = !visible_; }
     void set_visible(bool v) { visible_ = v; }
     bool visible() const { return visible_; }
-    VibeEntity selected() const { return selected_; }
-    void select(VibeEntity e) { selected_ = e; }
+    GamicEntity selected() const { return selected_; }
+    void select(GamicEntity e) { selected_ = e; }
 
     void build(InspectorContext& ctx); // call once per frame (between game render and end_frame)
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain);
@@ -53,8 +53,8 @@ private:
     bool ready_ = false;
     bool visible_ = false;
     bool frame_built_ = false;
-    VibeEntity selected_ = 0;
+    GamicEntity selected_ = 0;
     char filter_[64] = {};
 };
 
-} // namespace vibe
+} // namespace gamic

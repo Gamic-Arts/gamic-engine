@@ -4,18 +4,18 @@
 
 #include "world/types.h"
 
-#include <engine/game_api.h>
+#include <gamic/game_api.h>
 
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
-inline uint32_t entity_index(VibeEntity e) { return static_cast<uint32_t>(e & 0xffffffffu) - 1u; }
-inline uint32_t entity_generation(VibeEntity e) { return static_cast<uint32_t>(e >> 32); }
-inline VibeEntity make_entity(uint32_t index, uint32_t generation) {
+inline uint32_t entity_index(GamicEntity e) { return static_cast<uint32_t>(e & 0xffffffffu) - 1u; }
+inline uint32_t entity_generation(GamicEntity e) { return static_cast<uint32_t>(e >> 32); }
+inline GamicEntity make_entity(uint32_t index, uint32_t generation) {
     return (static_cast<uint64_t>(generation) << 32) | (static_cast<uint64_t>(index) + 1u);
 }
 
@@ -25,32 +25,32 @@ public:
     // Registers or replaces a type. If a pool exists with a different layout, every instance is
     // migrated field-by-field and `notes` (optional) receives a description of the change.
     bool register_type(const TypeInfo& info, std::vector<std::string>* notes, std::string* error);
-    const TypeInfo* type(VibeComponentId id) const;
+    const TypeInfo* type(GamicComponentId id) const;
     const TypeInfo* type_by_name(const std::string& name) const;
     std::vector<const TypeInfo*> types_sorted() const; // by name
     std::string type_names() const;
 
     // ---- entities
-    VibeEntity create(const std::string& name = {});
-    void destroy(VibeEntity e);
-    bool alive(VibeEntity e) const;
-    VibeEntity find(const std::string& name) const;
-    const std::string& name(VibeEntity e) const;
-    void set_name(VibeEntity e, const std::string& name);
-    VibeEntity entity_at(uint32_t index) const; // alive entity with this index, or 0
-    std::vector<VibeEntity> entities() const;   // alive, ascending index
+    GamicEntity create(const std::string& name = {});
+    void destroy(GamicEntity e);
+    bool alive(GamicEntity e) const;
+    GamicEntity find(const std::string& name) const;
+    const std::string& name(GamicEntity e) const;
+    void set_name(GamicEntity e, const std::string& name);
+    GamicEntity entity_at(uint32_t index) const; // alive entity with this index, or 0
+    std::vector<GamicEntity> entities() const;   // alive, ascending index
     size_t entity_count() const { return alive_count_; }
     void clear();
 
     // ---- components
-    void* add(VibeEntity e, VibeComponentId id); // default-initialized; returns existing if present
-    void* get(VibeEntity e, VibeComponentId id);
-    const void* get(VibeEntity e, VibeComponentId id) const;
-    bool remove(VibeEntity e, VibeComponentId id);
-    std::vector<VibeEntity> query(const VibeComponentId* ids, uint32_t count) const;
-    std::vector<VibeComponentId> components_of(VibeEntity e) const; // sorted by type name
+    void* add(GamicEntity e, GamicComponentId id); // default-initialized; returns existing if present
+    void* get(GamicEntity e, GamicComponentId id);
+    const void* get(GamicEntity e, GamicComponentId id) const;
+    bool remove(GamicEntity e, GamicComponentId id);
+    std::vector<GamicEntity> query(const GamicComponentId* ids, uint32_t count) const;
+    std::vector<GamicComponentId> components_of(GamicEntity e) const; // sorted by type name
 
-    template <class F> void each(VibeComponentId id, F&& f) {
+    template <class F> void each(GamicComponentId id, F&& f) {
         auto it = pools_.find(id);
         if (it == pools_.end()) return;
         Pool& p = it->second;
@@ -67,8 +67,8 @@ private:
         int32_t find(uint32_t index) const { return index < sparse.size() ? sparse[index] : -1; }
     };
 
-    std::unordered_map<VibeComponentId, std::unique_ptr<TypeInfo>> types_;
-    std::unordered_map<VibeComponentId, Pool> pools_;
+    std::unordered_map<GamicComponentId, std::unique_ptr<TypeInfo>> types_;
+    std::unordered_map<GamicComponentId, Pool> pools_;
     std::vector<uint32_t> generations_;
     std::vector<uint8_t> alive_;
     std::vector<std::string> names_;
@@ -76,4 +76,4 @@ private:
     size_t alive_count_ = 0;
 };
 
-} // namespace vibe
+} // namespace gamic

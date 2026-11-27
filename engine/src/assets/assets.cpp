@@ -8,7 +8,7 @@
 #include <cmath>
 #include <filesystem>
 
-namespace vibe {
+namespace gamic {
 namespace fs = std::filesystem;
 
 namespace {
@@ -176,7 +176,7 @@ uint32_t Assets::texture(const std::string& path, std::string* error) {
     stbi_uc* pixels = stbi_load(full_path(path).c_str(), &w, &h, &n, 4);
     if (!pixels) {
         std::string msg = "texture \"" + path + "\": " + stbi_failure_reason() + " (looked at " + full_path(path) + ")";
-        VIBE_ERROR("assets", "%s", msg.c_str());
+        GAMIC_ERROR("assets", "%s", msg.c_str());
         textures_.failures[path] = msg;
         if (error) *error = msg;
         return 0;
@@ -186,7 +186,7 @@ uint32_t Assets::texture(const std::string& path, std::string* error) {
     textures_.ids[path] = id;
     renderer_.set_texture(id, pixels, w, h);
     stbi_image_free(pixels);
-    VIBE_DEBUG("assets", "texture %u = %s (%dx%d)", id, path.c_str(), w, h);
+    GAMIC_DEBUG("assets", "texture %u = %s (%dx%d)", id, path.c_str(), w, h);
     return id;
 }
 
@@ -202,7 +202,7 @@ uint32_t Assets::mesh(const std::string& path, std::string* error) {
         auto sk = std::make_unique<Skeleton>();
         bool is_skinned = false;
         if (!load_gltf_skinned(full_path(path), skinned, *sk, &is_skinned, &err)) {
-            VIBE_ERROR("assets", "mesh: %s", err.c_str());
+            GAMIC_ERROR("assets", "mesh: %s", err.c_str());
             meshes_.failures[path] = err;
             if (error) *error = err;
             return 0;
@@ -212,7 +212,7 @@ uint32_t Assets::mesh(const std::string& path, std::string* error) {
             meshes_.paths.push_back(path);
             meshes_.ids[path] = id;
             renderer_.set_skinned_mesh(id, skinned);
-            VIBE_DEBUG("assets", "skinned mesh %u = %s (%zu verts, %zu joints, clips: %s)", id, path.c_str(),
+            GAMIC_DEBUG("assets", "skinned mesh %u = %s (%zu verts, %zu joints, clips: %s)", id, path.c_str(),
                        skinned.vertices.size(), sk->joints.size(), sk->clip_names().c_str());
             skeletons_[id] = std::move(sk);
             return id;
@@ -225,7 +225,7 @@ uint32_t Assets::mesh(const std::string& path, std::string* error) {
         ok = load_gltf(full_path(path), data, &err);
     }
     if (!ok) {
-        VIBE_ERROR("assets", "mesh: %s", err.c_str());
+        GAMIC_ERROR("assets", "mesh: %s", err.c_str());
         meshes_.failures[path] = err;
         if (error) *error = err;
         return 0;
@@ -234,7 +234,7 @@ uint32_t Assets::mesh(const std::string& path, std::string* error) {
     meshes_.paths.push_back(path);
     meshes_.ids[path] = id;
     renderer_.set_mesh(id, data);
-    VIBE_DEBUG("assets", "mesh %u = %s (%zu verts, %zu tris)", id, path.c_str(), data.vertices.size(),
+    GAMIC_DEBUG("assets", "mesh %u = %s (%zu verts, %zu tris)", id, path.c_str(), data.vertices.size(),
                data.indices.size() / 3);
     return id;
 }
@@ -246,7 +246,7 @@ uint32_t Assets::sound(const std::string& path, std::string* error) {
     std::error_code ec;
     if (!fs::exists(full_path(path), ec)) {
         std::string msg = "sound \"" + path + "\" not found (looked at " + full_path(path) + ")";
-        VIBE_ERROR("assets", "%s", msg.c_str());
+        GAMIC_ERROR("assets", "%s", msg.c_str());
         sounds_.failures[path] = msg;
         if (error) *error = msg;
         return 0;
@@ -267,20 +267,20 @@ const std::string& Assets::sound_full_path(uint32_t id) const {
     return id < sound_full_paths_.size() ? sound_full_paths_[id] : sound_full_paths_[0];
 }
 
-uint32_t Assets::resolve(VibeFieldType kind, const std::string& path, std::string* error) {
+uint32_t Assets::resolve(GamicFieldType kind, const std::string& path, std::string* error) {
     switch (kind) {
-    case VIBE_FIELD_TEXTURE: return texture(path, error);
-    case VIBE_FIELD_MESH: return mesh(path, error);
-    case VIBE_FIELD_SOUND: return sound(path, error);
+    case GAMIC_FIELD_TEXTURE: return texture(path, error);
+    case GAMIC_FIELD_MESH: return mesh(path, error);
+    case GAMIC_FIELD_SOUND: return sound(path, error);
     default:
         if (error) *error = "not an asset field";
         return 0;
     }
 }
 
-std::string Assets::path_of(VibeFieldType kind, uint32_t id) const {
-    const Table* t = kind == VIBE_FIELD_TEXTURE ? &textures_ : kind == VIBE_FIELD_MESH ? &meshes_ : &sounds_;
+std::string Assets::path_of(GamicFieldType kind, uint32_t id) const {
+    const Table* t = kind == GAMIC_FIELD_TEXTURE ? &textures_ : kind == GAMIC_FIELD_MESH ? &meshes_ : &sounds_;
     return id < t->paths.size() ? t->paths[id] : "<invalid " + std::to_string(id) + ">";
 }
 
-} // namespace vibe
+} // namespace gamic

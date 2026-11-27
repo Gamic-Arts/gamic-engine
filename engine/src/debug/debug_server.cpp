@@ -12,7 +12,7 @@
 #include <cerrno>
 #include <cstring>
 
-namespace vibe {
+namespace gamic {
 
 DebugServer::~DebugServer() { stop(); }
 
@@ -37,7 +37,7 @@ bool DebugServer::start(int port, std::string* error) {
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
     listen_fd_ = fd;
     port_ = port;
-    VIBE_INFO("debug", "debug server listening on 127.0.0.1:%d (tools/vibectl.py, docs/DEBUG_SERVER.md)", port);
+    GAMIC_INFO("debug", "debug server listening on 127.0.0.1:%d (tools/gamicctl.py, docs/DEBUG_SERVER.md)", port);
     return true;
 }
 
@@ -106,4 +106,4 @@ void DebugServer::reply(int client, const nlohmann::json& response) {
     }
 }
 
-} // namespace vibe
+} // namespace gamic

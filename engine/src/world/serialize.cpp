@@ -1,12 +1,12 @@
 #include "world/serialize.h"
 
-#include <engine/math.h>
+#include <gamic/math.h>
 
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 
-namespace vibe {
+namespace gamic {
 using nlohmann::json;
 
 namespace {
@@ -46,40 +46,40 @@ int hexval(char c) {
 json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const {
     auto element = [&](const uint8_t* p) -> json {
         switch (f.type) {
-        case VIBE_FIELD_F32: { float v; std::memcpy(&v, p, 4); return v; }
-        case VIBE_FIELD_I32: { int32_t v; std::memcpy(&v, p, 4); return v; }
-        case VIBE_FIELD_U32: {
+        case GAMIC_FIELD_F32: { float v; std::memcpy(&v, p, 4); return v; }
+        case GAMIC_FIELD_I32: { int32_t v; std::memcpy(&v, p, 4); return v; }
+        case GAMIC_FIELD_U32: {
             uint32_t v;
             std::memcpy(&v, p, 4);
             if (!f.enum_names.empty() && v < f.enum_names.size()) return f.enum_names[v];
             return v;
         }
-        case VIBE_FIELD_U64: { uint64_t v; std::memcpy(&v, p, 8); return v; }
-        case VIBE_FIELD_BOOL: return *p != 0;
-        case VIBE_FIELD_VEC2: { float v[2]; std::memcpy(v, p, 8); return floats(v, 2); }
-        case VIBE_FIELD_VEC3: { float v[3]; std::memcpy(v, p, 12); return floats(v, 3); }
-        case VIBE_FIELD_QUAT:
-        case VIBE_FIELD_COLOR: { float v[4]; std::memcpy(v, p, 16); return floats(v, 4); }
-        case VIBE_FIELD_ENTITY: {
-            VibeEntity e;
+        case GAMIC_FIELD_U64: { uint64_t v; std::memcpy(&v, p, 8); return v; }
+        case GAMIC_FIELD_BOOL: return *p != 0;
+        case GAMIC_FIELD_VEC2: { float v[2]; std::memcpy(v, p, 8); return floats(v, 2); }
+        case GAMIC_FIELD_VEC3: { float v[3]; std::memcpy(v, p, 12); return floats(v, 3); }
+        case GAMIC_FIELD_QUAT:
+        case GAMIC_FIELD_COLOR: { float v[4]; std::memcpy(v, p, 16); return floats(v, 4); }
+        case GAMIC_FIELD_ENTITY: {
+            GamicEntity e;
             std::memcpy(&e, p, 8);
             if (e == 0) return nullptr;
             if (!world_.alive(e)) return e; // dangling: keep raw id visible
             return entity_key(e);
         }
-        case VIBE_FIELD_MESH:
-        case VIBE_FIELD_TEXTURE:
-        case VIBE_FIELD_SOUND: {
+        case GAMIC_FIELD_MESH:
+        case GAMIC_FIELD_TEXTURE:
+        case GAMIC_FIELD_SOUND: {
             uint32_t id;
             std::memcpy(&id, p, 4);
             if (id == 0) return nullptr;
             return assets_.path_of(f.type, id);
         }
-        case VIBE_FIELD_STRING: {
+        case GAMIC_FIELD_STRING: {
             const char* s = reinterpret_cast<const char*>(p);
             return std::string(s, strnlen(s, f.size));
         }
-        case VIBE_FIELD_BYTES: {
+        case GAMIC_FIELD_BYTES: {
             static const char* hex = "0123456789abcdef";
             std::string s;
             for (uint32_t i = 0; i < f.size; ++i) s += hex[p[i] >> 4], s += hex[p[i] & 15];
@@ -89,7 +89,7 @@ json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const {
         return nullptr;
     };
     const uint8_t* p = base + f.offset;
-    if (f.count <= 1 || f.type == VIBE_FIELD_STRING || f.type == VIBE_FIELD_BYTES) return element(p);
+    if (f.count <= 1 || f.type == GAMIC_FIELD_STRING || f.type == GAMIC_FIELD_BYTES) return element(p);
     json arr = json::array();
     for (uint32_t i = 0; i < f.count; ++i) arr.push_back(element(p + i * f.element_size()));
     return arr;
@@ -98,19 +98,19 @@ json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const {
 bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* base, std::string* error) const {
     auto element = [&](const json& j, uint8_t* p) -> bool {
         switch (f.type) {
-        case VIBE_FIELD_F32: {
+        case GAMIC_FIELD_F32: {
             if (!j.is_number()) return fail(error, "expected a number, got " + j.dump());
             float x = j.get<float>();
             std::memcpy(p, &x, 4);
             return true;
         }
-        case VIBE_FIELD_I32: {
+        case GAMIC_FIELD_I32: {
             if (!j.is_number_integer()) return fail(error, "expected an integer, got " + j.dump());
             int32_t x = j.get<int32_t>();
             std::memcpy(p, &x, 4);
             return true;
         }
-        case VIBE_FIELD_U32: {
+        case GAMIC_FIELD_U32: {
             uint32_t x = 0;
             if (j.is_string() && !f.enum_names.empty()) {
                 auto s = j.get<std::string>();
@@ -131,31 +131,31 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
             std::memcpy(p, &x, 4);
             return true;
         }
-        case VIBE_FIELD_U64: {
+        case GAMIC_FIELD_U64: {
             if (!j.is_number_unsigned() && !(j.is_number_integer() && j.get<int64_t>() >= 0))
                 return fail(error, "expected a non-negative integer, got " + j.dump());
             uint64_t x = j.get<uint64_t>();
             std::memcpy(p, &x, 8);
             return true;
         }
-        case VIBE_FIELD_BOOL:
+        case GAMIC_FIELD_BOOL:
             if (!j.is_boolean()) return fail(error, "expected true/false, got " + j.dump());
             *p = j.get<bool>() ? 1 : 0;
             return true;
-        case VIBE_FIELD_VEC2: {
+        case GAMIC_FIELD_VEC2: {
             float x[2];
             if (!read_floats(j, x, 2, error, "vec2")) return false;
             std::memcpy(p, x, 8);
             return true;
         }
-        case VIBE_FIELD_VEC3: {
+        case GAMIC_FIELD_VEC3: {
             float x[3];
             if (j.is_number()) x[0] = x[1] = x[2] = j.get<float>();
             else if (!read_floats(j, x, 3, error, "vec3")) return false;
             std::memcpy(p, x, 12);
             return true;
         }
-        case VIBE_FIELD_QUAT: {
+        case GAMIC_FIELD_QUAT: {
             Quat q;
             if (j.is_object() && j.contains("euler")) {
                 float e[3];
@@ -175,7 +175,7 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
             std::memcpy(p, out, 16);
             return true;
         }
-        case VIBE_FIELD_COLOR: {
+        case GAMIC_FIELD_COLOR: {
             float c[4] = {0, 0, 0, 1};
             if (j.is_string()) {
                 auto s = j.get<std::string>();
@@ -193,8 +193,8 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
             std::memcpy(p, c, 16);
             return true;
         }
-        case VIBE_FIELD_ENTITY: {
-            VibeEntity e = 0;
+        case GAMIC_FIELD_ENTITY: {
+            GamicEntity e = 0;
             if (!j.is_null()) {
                 e = resolve_entity_ref(j);
                 if (e == 0) return fail(error, "no entity matches " + j.dump());
@@ -202,9 +202,9 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
             std::memcpy(p, &e, 8);
             return true;
         }
-        case VIBE_FIELD_MESH:
-        case VIBE_FIELD_TEXTURE:
-        case VIBE_FIELD_SOUND: {
+        case GAMIC_FIELD_MESH:
+        case GAMIC_FIELD_TEXTURE:
+        case GAMIC_FIELD_SOUND: {
             uint32_t id = 0;
             if (j.is_string() && !j.get<std::string>().empty()) {
                 id = assets_.resolve(f.type, j.get<std::string>(), error);
@@ -215,7 +215,7 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
             std::memcpy(p, &id, 4);
             return true;
         }
-        case VIBE_FIELD_STRING: {
+        case GAMIC_FIELD_STRING: {
             if (!j.is_string()) return fail(error, "expected a string, got " + j.dump());
             auto s = j.get<std::string>();
             if (s.size() >= f.size)
@@ -224,7 +224,7 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
             std::memcpy(p, s.data(), s.size());
             return true;
         }
-        case VIBE_FIELD_BYTES: {
+        case GAMIC_FIELD_BYTES: {
             if (!j.is_string() || j.get<std::string>().size() != f.size * 2)
                 return fail(error, "expected a hex string of " + std::to_string(f.size * 2) + " chars");
             auto s = j.get<std::string>();
@@ -240,7 +240,7 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
     };
 
     uint8_t* p = base + f.offset;
-    if (f.count <= 1 || f.type == VIBE_FIELD_STRING || f.type == VIBE_FIELD_BYTES) return element(v, p);
+    if (f.count <= 1 || f.type == GAMIC_FIELD_STRING || f.type == GAMIC_FIELD_BYTES) return element(v, p);
     if (!v.is_array() || v.size() != f.count)
         return fail(error, "expected an array of " + std::to_string(f.count) + " elements, got " + v.dump());
     for (uint32_t i = 0; i < f.count; ++i)
@@ -268,19 +268,19 @@ bool Serializer::instance_from_json(const TypeInfo& t, const json& obj, void* da
 }
 
 // ---- Entities ---------------------------------------------------------------------------------
-std::string Serializer::entity_key(VibeEntity e) const {
+std::string Serializer::entity_key(GamicEntity e) const {
     const std::string& n = world_.name(e);
     if (!n.empty() && world_.find(n) == e) {
         // unique if no other alive entity shares the name
         bool dup = false;
-        for (VibeEntity o : world_.entities())
+        for (GamicEntity o : world_.entities())
             if (o != e && world_.name(o) == n) dup = true;
         if (!dup) return n;
     }
     return (n.empty() ? std::string("entity") : n) + "#" + std::to_string(entity_index(e));
 }
 
-VibeEntity Serializer::resolve_entity_ref(const json& ref) const {
+GamicEntity Serializer::resolve_entity_ref(const json& ref) const {
     if (ref.is_number_unsigned() || ref.is_number_integer()) {
         auto id = ref.get<uint64_t>();
         if (world_.alive(id)) return id;
@@ -300,11 +300,11 @@ VibeEntity Serializer::resolve_entity_ref(const json& ref) const {
     return world_.find(s);
 }
 
-json Serializer::entity_to_json(VibeEntity e) const {
+json Serializer::entity_to_json(GamicEntity e) const {
     json j;
     j["id"] = e;
     j["name"] = world_.name(e);
-    for (VibeComponentId id : world_.components_of(e)) {
+    for (GamicComponentId id : world_.components_of(e)) {
         const TypeInfo* t = world_.type(id);
         j[t->name] = instance_to_json(*t, world_.get(e, id));
     }
@@ -313,11 +313,11 @@ json Serializer::entity_to_json(VibeEntity e) const {
 
 json Serializer::world_to_json() const {
     json out = json::object();
-    for (VibeEntity e : world_.entities()) out[entity_key(e)] = entity_to_json(e);
+    for (GamicEntity e : world_.entities()) out[entity_key(e)] = entity_to_json(e);
     return out;
 }
 
-bool Serializer::apply_components(VibeEntity e, const json& components, std::string* error) {
+bool Serializer::apply_components(GamicEntity e, const json& components, std::string* error) {
     if (!components.is_object()) return fail(error, "\"components\" must be an object, got " + components.dump());
     for (const auto& [type_name, fields] : components.items()) {
         const TypeInfo* t = world_.type_by_name(type_name);
@@ -372,11 +372,11 @@ bool Serializer::resolve_entity_desc(const json& desc, json& components, std::st
     return true;
 }
 
-bool Serializer::load_scene(const json& scene, std::string* error, std::vector<VibeEntity>* created) {
+bool Serializer::load_scene(const json& scene, std::string* error, std::vector<GamicEntity>* created) {
     if (!scene.is_object() || !scene.contains("entities") || !scene["entities"].is_array())
         return fail(error, "scene must be an object with an \"entities\" array");
     struct Pending {
-        VibeEntity e;
+        GamicEntity e;
         json components;
     };
     std::vector<Pending> pending;
@@ -409,12 +409,12 @@ bool Serializer::load_scene_file(const std::string& rel_path, std::string* error
     return true;
 }
 
-VibeEntity Serializer::spawn_prefab(const std::string& rel_path, const std::string& name, std::string* error) {
+GamicEntity Serializer::spawn_prefab(const std::string& rel_path, const std::string& name, std::string* error) {
     json components = json::object();
     std::string prefab_name;
     json desc = {{"prefab", rel_path}};
     if (!resolve_entity_desc(desc, components, prefab_name, error, 0)) return 0;
-    VibeEntity e = world_.create(name.empty() ? prefab_name : name);
+    GamicEntity e = world_.create(name.empty() ? prefab_name : name);
     if (!apply_components(e, components, error)) {
         world_.destroy(e);
         return 0;
@@ -422,4 +422,4 @@ VibeEntity Serializer::spawn_prefab(const std::string& rel_path, const std::stri
     return e;
 }
 
-} // namespace vibe
+} // namespace gamic

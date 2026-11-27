@@ -1,0 +1,7 @@
+{
+  "description": "Rendering smoke test: lit, shadowed testbed scene with meshes, glTF, skinned plant and UI.",
+  "game": "testbed",
+  "frames": 30,
+  "screenshots": [ { "frame": 30, "path": "out/testbed_overview/scene.png" } ],
+  "expect": [ { "path": "/tick", "op": "==", "value": 30 } ]
+}

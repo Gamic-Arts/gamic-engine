@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <list>
 
-namespace vibe {
+namespace gamic {
 
 struct Audio::Impl {
     ma_engine engine{};
@@ -21,11 +21,11 @@ Audio::~Audio() { shutdown(); }
 bool Audio::init(bool enabled) {
     if (!enabled) return true;
     if (ma_engine_init(nullptr, &impl_->engine) != MA_SUCCESS) {
-        VIBE_WARN("audio", "no audio device; sounds disabled");
+        GAMIC_WARN("audio", "no audio device; sounds disabled");
         return false;
     }
     impl_->ready = true;
-    VIBE_INFO("audio", "audio device: %s (%u Hz)", device_name().c_str(), ma_engine_get_sample_rate(&impl_->engine));
+    GAMIC_INFO("audio", "audio device: %s (%u Hz)", device_name().c_str(), ma_engine_get_sample_rate(&impl_->engine));
     return true;
 }
 
@@ -39,12 +39,12 @@ void Audio::shutdown() {
 
 void Audio::play(const std::string& full_path, float volume) {
     ++plays_;
-    VIBE_DEBUG("audio", "play %s (volume %.2f)", full_path.c_str(), static_cast<double>(volume));
+    GAMIC_DEBUG("audio", "play %s (volume %.2f)", full_path.c_str(), static_cast<double>(volume));
     if (!impl_->ready || full_path.empty()) return;
     impl_->voices.emplace_back();
     ma_sound& s = impl_->voices.back();
     if (ma_sound_init_from_file(&impl_->engine, full_path.c_str(), MA_SOUND_FLAG_DECODE, nullptr, nullptr, &s) != MA_SUCCESS) {
-        VIBE_ERROR("audio", "cannot play %s", full_path.c_str());
+        GAMIC_ERROR("audio", "cannot play %s", full_path.c_str());
         impl_->voices.pop_back();
         return;
     }
@@ -78,4 +78,4 @@ void Audio::update() {
     }
 }
 
-} // namespace vibe
+} // namespace gamic

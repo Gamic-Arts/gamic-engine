@@ -1,18 +1,18 @@
-// Engine-owned copies of reflection data (the game's VibeTypeDesc pointers die on dylib unload),
+// Engine-owned copies of reflection data (the game's GamicTypeDesc pointers die on dylib unload),
 // plus layout hashing and field-by-field migration between two versions of a type.
 #pragma once
 
-#include <engine/game_api.h>
+#include <gamic/game_api.h>
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
 struct FieldInfo {
     std::string name;
-    VibeFieldType type;
+    GamicFieldType type;
     uint32_t offset = 0;
     uint32_t size = 0;  // total bytes
     uint32_t count = 1; // array length
@@ -22,7 +22,7 @@ struct FieldInfo {
 
 struct TypeInfo {
     std::string name;
-    VibeComponentId id = 0;
+    GamicComponentId id = 0;
     uint32_t size = 0;
     uint32_t align = 1;
     std::vector<FieldInfo> fields;
@@ -34,12 +34,12 @@ struct TypeInfo {
     std::string field_names() const; // "a, b, c" for error messages
 };
 
-TypeInfo type_from_desc(const VibeTypeDesc& desc, bool builtin);
-const char* field_type_name(VibeFieldType type);
+TypeInfo type_from_desc(const GamicTypeDesc& desc, bool builtin);
+const char* field_type_name(GamicFieldType type);
 
 // Copy fields that exist in both versions with the same name, type and element size.
 // `dst` must already hold `to.defaults`. Appends human-readable notes about dropped/new fields.
 void migrate_instance(const TypeInfo& from, const uint8_t* src, const TypeInfo& to, uint8_t* dst);
 std::vector<std::string> describe_layout_change(const TypeInfo& from, const TypeInfo& to);
 
-} // namespace vibe
+} // namespace gamic

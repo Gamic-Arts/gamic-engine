@@ -1,8 +1,8 @@
 # Runs a scenario twice (simulation only) and asserts the state dumps are byte-identical.
-# Usage: cmake -DVIBE=<exe> -DSCENARIO=<json> -DOUT=<dir> -P determinism.cmake
+# Usage: cmake -DGAMIC=<exe> -DSCENARIO=<json> -DOUT=<dir> -P determinism.cmake
 foreach(run a b)
     execute_process(
-        COMMAND ${VIBE} --scenario ${SCENARIO} --no-gpu --dump-state ${OUT}/determinism_${run}.json
+        COMMAND ${GAMIC} --scenario ${SCENARIO} --no-gpu --dump-state ${OUT}/determinism_${run}.json
         RESULT_VARIABLE rc
         OUTPUT_QUIET
     )

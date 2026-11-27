@@ -2,14 +2,14 @@
 // assets/config/input.json. Headless scenarios drive the same actions directly.
 #pragma once
 
-#include <engine/game_api.h>
+#include <gamic/game_api.h>
 
 #include <nlohmann/json_fwd.hpp>
 
 #include <string>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
 class ActionMap {
 public:
@@ -18,14 +18,14 @@ public:
     bool load_file(const std::string& path, std::string* error);
 
     int count() const { return static_cast<int>(names_.size()); }
-    int index_of(VibeActionId id) const;
+    int index_of(GamicActionId id) const;
     int index_of_name(const std::string& name) const;
     const std::string& name(int index) const { return names_[index]; }
     const std::vector<int>& scancodes(int index) const { return scancodes_[index]; }
 
 private:
     std::vector<std::string> names_;
-    std::vector<VibeActionId> ids_;
+    std::vector<GamicActionId> ids_;
     std::vector<std::vector<int>> scancodes_;
 };
 
@@ -44,4 +44,4 @@ private:
     std::vector<uint8_t> cur_, prev_;
 };
 
-} // namespace vibe
+} // namespace gamic

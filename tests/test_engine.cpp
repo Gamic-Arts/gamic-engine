@@ -6,7 +6,7 @@
 #include "input/input.h"
 #include "scenario/scenario.h"
 
-#include <engine/game.h>
+#include <gamic/game.h>
 
 #include <nlohmann/json.hpp>
 
@@ -15,7 +15,7 @@
 using nlohmann::json;
 
 TEST_CASE("fixed timestep produces whole ticks and caps backlog") {
-    vibe::FixedTimestep ts;
+    gamic::FixedTimestep ts;
     ts.step = 0.01;
     CHECK(ts.advance(0.005) == 0);
     CHECK(ts.advance(0.006) == 1);
@@ -26,17 +26,17 @@ TEST_CASE("fixed timestep produces whole ticks and caps backlog") {
 }
 
 TEST_CASE("action ids are stable FNV-1a hashes") {
-    static_assert(vibe::action_id("move_left") == vibe::fnv1a("move_left"));
-    CHECK(vibe::action_id("a") == 0xe40c292cu);
-    CHECK(vibe::action_id("move_left") != vibe::action_id("move_right"));
+    static_assert(gamic::action_id("move_left") == gamic::fnv1a("move_left"));
+    CHECK(gamic::action_id("a") == 0xe40c292cu);
+    CHECK(gamic::action_id("move_left") != gamic::action_id("move_right"));
 }
 
 TEST_CASE("action map loads and rejects bad configs") {
-    vibe::ActionMap map;
+    gamic::ActionMap map;
     std::string err;
     REQUIRE(map.load_json(json::parse(R"({"actions":{"jump":["Space"],"left":["A","Left"]}})"), &err));
     CHECK(map.count() == 2);
-    CHECK(map.index_of(vibe::action_id("jump")) >= 0);
+    CHECK(map.index_of(gamic::action_id("jump")) >= 0);
     CHECK(map.index_of_name("left") >= 0);
     CHECK(map.index_of_name("nope") == -1);
 
@@ -46,7 +46,7 @@ TEST_CASE("action map loads and rejects bad configs") {
 }
 
 TEST_CASE("action state edge detection") {
-    vibe::ActionState s;
+    gamic::ActionState s;
     s.resize(1);
     s.step({1});
     CHECK(s.down(0));
@@ -61,9 +61,9 @@ TEST_CASE("action state edge detection") {
 }
 
 TEST_CASE("scenario parsing") {
-    vibe::Scenario sc;
+    gamic::Scenario sc;
     std::string err;
-    REQUIRE(vibe::parse_scenario(json::parse(R"({
+    REQUIRE(gamic::parse_scenario(json::parse(R"({
         "frames": 10, "seed": 7,
         "input": [{"frame": 2, "action": "jump"}],
         "screenshots": [{"frame": 10, "path": "a.png"}],
@@ -74,19 +74,19 @@ TEST_CASE("scenario parsing") {
     CHECK(sc.input.at(0).down); // default true
     CHECK(sc.expect.at(0).op == ">");
 
-    CHECK_FALSE(vibe::parse_scenario(json::parse(R"({"frames": 5, "screenshots": [{"frame": 6, "path": "x.png"}]})"),
+    CHECK_FALSE(gamic::parse_scenario(json::parse(R"({"frames": 5, "screenshots": [{"frame": 6, "path": "x.png"}]})"),
                                      sc, &err));
-    CHECK_FALSE(vibe::parse_scenario(json::parse(R"({"expect": [{"path": "/x", "op": "~=", "value": 1}]})"), sc, &err));
-    CHECK_FALSE(vibe::parse_scenario(json::parse(R"({"input": [{"action": "jump"}]})"), sc, &err)); // missing frame
+    CHECK_FALSE(gamic::parse_scenario(json::parse(R"({"expect": [{"path": "/x", "op": "~=", "value": 1}]})"), sc, &err));
+    CHECK_FALSE(gamic::parse_scenario(json::parse(R"({"input": [{"action": "jump"}]})"), sc, &err)); // missing frame
 }
 
 TEST_CASE("expectation evaluation") {
     json state = json::parse(R"({"tick": 5, "player": {"x": 2.5, "name": "bob"}})");
     auto eval = [&](const char* expects) {
-        vibe::Scenario sc;
+        gamic::Scenario sc;
         std::string err;
-        REQUIRE(vibe::parse_scenario(json::parse(expects), sc, &err));
-        return vibe::evaluate_expectations(sc.expect, state);
+        REQUIRE(gamic::parse_scenario(json::parse(expects), sc, &err));
+        return gamic::evaluate_expectations(sc.expect, state);
     };
     CHECK(eval(R"({"expect":[{"path":"/tick","op":"==","value":5}]})").empty());
     CHECK(eval(R"({"expect":[{"path":"/tick","op":"==","value":5.0}]})").empty());
@@ -99,25 +99,25 @@ TEST_CASE("expectation evaluation") {
 }
 
 TEST_CASE("command line parsing") {
-    vibe::Args a;
+    gamic::Args a;
     std::string err;
-    const char* argv1[] = {"vibe", "--scenario", "s.json", "--frames", "30", "--screenshot", "10:out/a.png",
+    const char* argv1[] = {"gamic", "--scenario", "s.json", "--frames", "30", "--screenshot", "10:out/a.png",
                            "--size", "640x360"};
-    REQUIRE(vibe::parse_args(9, argv1, a, &err));
+    REQUIRE(gamic::parse_args(9, argv1, a, &err));
     CHECK(a.headless);
     CHECK(a.frames.value() == 30);
     CHECK(a.screenshots.at(0).frame == 10);
     CHECK(a.screenshots.at(0).path == "out/a.png");
     CHECK(a.width == 640);
 
-    const char* argv2[] = {"vibe", "--frames", "-3"};
-    CHECK_FALSE(vibe::parse_args(3, argv2, a, &err));
-    const char* argv3[] = {"vibe", "--bogus"};
-    CHECK_FALSE(vibe::parse_args(2, argv3, a, &err));
+    const char* argv2[] = {"gamic", "--frames", "-3"};
+    CHECK_FALSE(gamic::parse_args(3, argv2, a, &err));
+    const char* argv3[] = {"gamic", "--bogus"};
+    CHECK_FALSE(gamic::parse_args(2, argv3, a, &err));
 }
 
 TEST_CASE("rng is deterministic per seed") {
-    vibe::Rng a, b, c;
+    gamic::Rng a, b, c;
     a.seed(42);
     b.seed(42);
     c.seed(43);
@@ -136,24 +136,24 @@ TEST_CASE("rng is deterministic per seed") {
 }
 
 // ---- UI layer --------------------------------------------------------------------------------
-#include <engine/ui.h>
+#include <gamic/ui.h>
 
 namespace {
-VibePointer g_ptr{};
-void fake_pointer(VibePointer* p) { *p = g_ptr; }
-VibeVec2 fake_measure(const char* t, float s) { return {static_cast<float>(std::strlen(t)) * 6 * s, 12 * s}; }
+GamicPointer g_ptr{};
+void fake_pointer(GamicPointer* p) { *p = g_ptr; }
+GamicVec2 fake_measure(const char* t, float s) { return {static_cast<float>(std::strlen(t)) * 6 * s, 12 * s}; }
 int g_rects = 0;
-void fake_rect(VibeVec2, VibeVec2, VibeColor, VibeTexture) { ++g_rects; }
-void fake_text(VibeVec2, float, VibeColor, const char*) {}
+void fake_rect(GamicVec2, GamicVec2, GamicColor, GamicTexture) { ++g_rects; }
+void fake_text(GamicVec2, float, GamicColor, const char*) {}
 } // namespace
 
 TEST_CASE("ui: anchors, buttons click only in input mode on press") {
-    VibeEngineAPI api{};
+    GamicEngineAPI api{};
     api.pointer = fake_pointer;
     api.measure_text = fake_measure;
     api.draw_rect = fake_rect;
     api.draw_text = fake_text;
-    using namespace vibe::ui;
+    using namespace gamic::ui;
     Ui in{&api, 1280, 720, Ui::Mode::Input};
     Rect r = in.anchor(Anchor::BottomRight, {170, 44});
     CHECK(r.x == 1094);

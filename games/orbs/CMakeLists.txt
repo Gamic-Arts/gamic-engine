@@ -1,1 +1,1 @@
-vibe_add_game(orbs src/orbs.cpp)
+gamic_add_game(orbs src/orbs.cpp)

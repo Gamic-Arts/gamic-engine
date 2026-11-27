@@ -20,40 +20,40 @@ CPMAddPackage(
     URL https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz
     DOWNLOAD_ONLY YES
 )
-add_library(vibe_json INTERFACE)
-target_include_directories(vibe_json SYSTEM INTERFACE ${nlohmann_json_SOURCE_DIR}/single_include)
+add_library(gamic_json INTERFACE)
+target_include_directories(gamic_json SYSTEM INTERFACE ${nlohmann_json_SOURCE_DIR}/single_include)
 
 CPMAddPackage(
     NAME stb
     URL https://github.com/nothings/stb/archive/6b5799bae8a1fe3792691ef4b72ae26434c3e799.tar.gz
     DOWNLOAD_ONLY YES
 )
-add_library(vibe_stb INTERFACE)
-target_include_directories(vibe_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
+add_library(gamic_stb INTERFACE)
+target_include_directories(gamic_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
 CPMAddPackage(
     NAME doctest
     URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.12.tar.gz
     DOWNLOAD_ONLY YES
 )
-add_library(vibe_doctest INTERFACE)
-target_include_directories(vibe_doctest SYSTEM INTERFACE ${doctest_SOURCE_DIR})
+add_library(gamic_doctest INTERFACE)
+target_include_directories(gamic_doctest SYSTEM INTERFACE ${doctest_SOURCE_DIR})
 
 CPMAddPackage(
     NAME cgltf
     URL https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.15.tar.gz
     DOWNLOAD_ONLY YES
 )
-add_library(vibe_cgltf INTERFACE)
-target_include_directories(vibe_cgltf SYSTEM INTERFACE ${cgltf_SOURCE_DIR})
+add_library(gamic_cgltf INTERFACE)
+target_include_directories(gamic_cgltf SYSTEM INTERFACE ${cgltf_SOURCE_DIR})
 
 CPMAddPackage(
     NAME miniaudio
     URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.25.tar.gz
     DOWNLOAD_ONLY YES
 )
-add_library(vibe_miniaudio INTERFACE)
-target_include_directories(vibe_miniaudio SYSTEM INTERFACE ${miniaudio_SOURCE_DIR})
+add_library(gamic_miniaudio INTERFACE)
+target_include_directories(gamic_miniaudio SYSTEM INTERFACE ${miniaudio_SOURCE_DIR})
 
 # Dear ImGui (inspector) with the SDL3 platform + SDL GPU renderer backends.
 CPMAddPackage(
@@ -61,7 +61,7 @@ CPMAddPackage(
     URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.0.tar.gz
     DOWNLOAD_ONLY YES
 )
-add_library(vibe_imgui STATIC
+add_library(gamic_imgui STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
@@ -70,9 +70,9 @@ add_library(vibe_imgui STATIC
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp
 )
-target_include_directories(vibe_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_link_libraries(vibe_imgui PUBLIC SDL3::SDL3-static)
-target_compile_options(vibe_imgui PRIVATE -w)
+target_include_directories(gamic_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_link_libraries(gamic_imgui PUBLIC SDL3::SDL3-static)
+target_compile_options(gamic_imgui PRIVATE -w)
 
 # Jolt Physics. Single-threaded job system + cross-platform determinism for replayable runs.
 CPMAddPackage(

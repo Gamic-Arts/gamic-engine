@@ -7,7 +7,7 @@
 """
 import base64, math, os, struct, sys, wave, zlib
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+ROOT = os.path.join(os.environ.get("GAMIC_PROJECT_ROOT") or os.getcwd(), "assets")
 
 
 def write_png(rel, w, h, pixel):
@@ -255,7 +255,5 @@ write_png("textures/checker.png", 32, 18, checker)
 write_png("textures/crate.png", 32, 32, crate)
 write_gem("models/gem.gltf")
 write_skinned_plant("models/plant.gltf")
-write_wav("sounds/pickup.wav", 0.18, lambda t: sweep(880, 1760, 0.18)(t) * 0.8 + sweep(1320, 2640, 0.18)(t) * 0.2)
 write_wav("sounds/jump.wav", 0.22, sweep(220, 520, 0.22, square=True))
-write_wav("sounds/pad.wav", 0.45, sweep(160, 1200, 0.45))
 print("wrote assets under", os.path.normpath(ROOT), file=sys.stderr)

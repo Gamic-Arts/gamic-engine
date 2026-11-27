@@ -1,17 +1,17 @@
-# Debug server, vibectl and MCP
+# Debug server, gamicctl and MCP
 
-Every windowed run (and `vibe --serve`) listens on `127.0.0.1:7777` (`--port N`, `--port 0` off).
+Every windowed run (and `gamic --serve`) listens on `127.0.0.1:7777` (`--port N`, `--port 0` off).
 The protocol is one JSON object per line in each direction.
 
 ```bash
-./build/dev/bin/vibe --serve --game arena          # headless + paused; or just run the game windowed
-tools/vibectl.py status
-tools/vibectl.py input move_up down && tools/vibectl.py step 60 && tools/vibectl.py input move_up up
-tools/vibectl.py get player
-tools/vibectl.py set player Transform '{"position": [0, 6, 0]}'
-tools/vibectl.py screenshot out/now.png
-tools/vibectl.py raw '{"cmd": "raycast", "origin": [0, 10, 0], "direction": [0, -1, 0]}'
-tools/vibectl.py help
+./build/dev/bin/gamic --serve --game testbed          # headless + paused; or just run the game windowed
+tools/gamicctl.py status
+tools/gamicctl.py input move_up down && tools/gamicctl.py step 60 && tools/gamicctl.py input move_up up
+tools/gamicctl.py get player
+tools/gamicctl.py set player Transform '{"position": [0, 6, 0]}'
+tools/gamicctl.py screenshot out/now.png
+tools/gamicctl.py raw '{"cmd": "raycast", "origin": [0, 10, 0], "direction": [0, -1, 0]}'
+tools/gamicctl.py help
 ```
 
 | cmd | args | result |
@@ -36,17 +36,17 @@ Errors come back as `{"ok": false, "error": "..."}` with the valid options liste
 
 ## MCP
 
-`.mcp.json` registers `tools/vibe_mcp.py` (stdlib only). Claude Code asks you to approve it on
+`.mcp.json` registers `tools/gamic_mcp.py` (stdlib only). Claude Code asks you to approve it on
 first use. Its tools:
 
-- `vibe_run_scenario {scenario, extra_args?}`: runs headless and returns the summary plus every
+- `gamic_run_scenario {scenario, extra_args?}`: runs headless and returns the summary plus every
   screenshot as an image
-- `vibe_serve {game?, scene?, port?}`: starts `vibe --serve`, or reuses a running engine
-- `vibe_command {command}`: any command from the table above
-- `vibe_screenshot {path?}`: returns the current frame as an image
+- `gamic_serve {game?, scene?, port?}`: starts `gamic --serve`, or reuses a running engine
+- `gamic_command {command}`: any command from the table above
+- `gamic_screenshot {path?}`: returns the current frame as an image
 
 ## Recording
 
-`vibe --record out/rec/my_session.json` writes your play session as a scenario on exit (seed,
+`gamic --record out/rec/my_session.json` writes your play session as a scenario on exit (seed,
 frames, input transitions, an end screenshot, and a `/tick` expectation). Replay it with
 `--scenario`, add `expect` entries, and move it into `assets/scenarios/` to make it a regression test.

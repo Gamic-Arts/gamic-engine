@@ -20,8 +20,8 @@
 #include "world/serialize.h"
 #include "world/world.h"
 
-#include <engine/game_api.h>
-#include <engine/math.h>
+#include <gamic/game_api.h>
+#include <gamic/math.h>
 
 #include <cstdint>
 #include <memory>
@@ -30,7 +30,7 @@
 
 struct SDL_Window;
 
-namespace vibe {
+namespace gamic {
 
 enum ExitCode : int { kExitOk = 0, kExitExpectFailed = 1, kExitSetup = 2, kExitGameCrash = 3 };
 
@@ -47,8 +47,8 @@ public:
     Renderer& renderer() { return renderer_; }
     PhysicsWorld& physics() { return *physics_; }
     Audio& audio() { return audio_; }
-    bool api_action(VibeActionId id, int kind) const;
-    VibePointer api_pointer() const;
+    bool api_action(GamicActionId id, int kind) const;
+    GamicPointer api_pointer() const;
     bool in_render() const { return in_render_; }
 
 private:
@@ -73,7 +73,7 @@ private:
 
     // app_render.cpp
     void snapshot_transforms();
-    VibeTransform interpolated(VibeEntity e, const VibeTransform& cur, float alpha) const;
+    GamicTransform interpolated(GamicEntity e, const GamicTransform& cur, float alpha) const;
     bool render_frame(float alpha, const std::string& screenshot_path = {});
     void draw_engine_overlay();
     void update_fly_camera(float dt);
@@ -110,7 +110,7 @@ private:
     bool pointer_raw_ = false, pointer_latched_ = false, pointer_down_ = false, pointer_prev_ = false;
 
     GameModule game_;
-    VibeEngineAPI api_{};
+    GamicEngineAPI api_{};
     TypeInfo state_type_;
     std::vector<uint8_t> state_;
     uint64_t seed_ = 1;
@@ -119,8 +119,8 @@ private:
     FixedTimestep timestep_;
     bool in_render_ = false;
 
-    std::vector<VibeTransform> prev_transforms_; // by entity index
-    std::vector<VibeEntity> prev_owner_;
+    std::vector<GamicTransform> prev_transforms_; // by entity index
+    std::vector<GamicEntity> prev_owner_;
 
     bool paused_ = false;
     bool step_once_ = false;
@@ -142,4 +142,4 @@ private:
     std::vector<uint8_t> record_prev_;
 };
 
-} // namespace vibe
+} // namespace gamic

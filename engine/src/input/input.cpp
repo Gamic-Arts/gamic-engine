@@ -1,13 +1,13 @@
 #include "input/input.h"
 
-#include <engine/game.h>
+#include <gamic/game.h>
 
 #include <SDL3/SDL_keyboard.h>
 #include <nlohmann/json.hpp>
 
 #include <fstream>
 
-namespace vibe {
+namespace gamic {
 
 bool ActionMap::load_json(const nlohmann::json& doc, std::string* error) {
     names_.clear();
@@ -37,7 +37,7 @@ bool ActionMap::load_json(const nlohmann::json& doc, std::string* error) {
             }
             codes.push_back(static_cast<int>(sc));
         }
-        VibeActionId id = action_id(name.c_str());
+        GamicActionId id = action_id(name.c_str());
         if (index_of(id) >= 0) {
             if (error) *error = "action \"" + name + "\" hash collides with another action";
             return false;
@@ -63,7 +63,7 @@ bool ActionMap::load_file(const std::string& path, std::string* error) {
     return load_json(doc, error);
 }
 
-int ActionMap::index_of(VibeActionId id) const {
+int ActionMap::index_of(GamicActionId id) const {
     for (size_t i = 0; i < ids_.size(); ++i)
         if (ids_[i] == id) return static_cast<int>(i);
     return -1;
@@ -81,4 +81,4 @@ void ActionState::step(const std::vector<uint8_t>& raw_down) {
     for (size_t i = 0; i < cur_.size(); ++i) cur_[i] = i < raw_down.size() && raw_down[i] ? 1 : 0;
 }
 
-} // namespace vibe
+} // namespace gamic

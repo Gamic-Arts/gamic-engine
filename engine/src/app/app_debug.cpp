@@ -3,13 +3,13 @@
 
 #include "core/log.h"
 
-#include <engine/game.h>
+#include <gamic/game.h>
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 
-namespace vibe {
+namespace gamic {
 namespace fs = std::filesystem;
 using nlohmann::json;
 
@@ -29,7 +29,7 @@ const char* kHelp = R"(commands (send one JSON object per line):
   {"cmd":"raycast","origin":[0,5,0],"direction":[0,-1,0],"max_distance":100}
   {"cmd":"physics_debug","enabled":true}           collider wireframes (also in screenshots)
   {"cmd":"inspector","visible":true,"select":"player"}  windowed only
-  {"cmd":"load_scene","path":"scenes/arena.json"} | {"cmd":"reset","seed":1} | {"cmd":"reload"} | {"cmd":"quit"})";
+  {"cmd":"load_scene","path":"scenes/testbed.json"} | {"cmd":"reset","seed":1} | {"cmd":"reload"} | {"cmd":"quit"})";
 
 json err(const std::string& msg) { return {{"ok", false}, {"error", msg}}; }
 
@@ -54,7 +54,7 @@ void App::poll_debug_server() {
 
 json App::handle_command(const json& req, int client, bool* deferred) {
     const std::string cmd = req.value("cmd", "");
-    auto entity_arg = [&](VibeEntity* out) -> std::string {
+    auto entity_arg = [&](GamicEntity* out) -> std::string {
         if (!req.contains("entity")) return "missing \"entity\" (name, key like \"crate#7\", or id)";
         *out = serializer_->resolve_entity_ref(req["entity"]);
         return *out ? "" : "no entity matches " + req["entity"].dump();
@@ -103,21 +103,21 @@ json App::handle_command(const json& req, int client, bool* deferred) {
             filter = world_.type_by_name(req["component"].get<std::string>());
             if (!filter) return err("unknown component (known: " + world_.type_names() + ")");
         }
-        for (VibeEntity e : world_.entities()) {
+        for (GamicEntity e : world_.entities()) {
             if (filter && !world_.get(e, filter->id)) continue;
             json comps = json::array();
-            for (VibeComponentId id : world_.components_of(e)) comps.push_back(world_.type(id)->name);
+            for (GamicComponentId id : world_.components_of(e)) comps.push_back(world_.type(id)->name);
             list.push_back({{"key", serializer_->entity_key(e)}, {"id", e}, {"components", comps}});
         }
         return {{"ok", true}, {"entities", list}};
     }
     if (cmd == "get") {
-        VibeEntity e = 0;
+        GamicEntity e = 0;
         if (auto m = entity_arg(&e); !m.empty()) return err(m);
         return {{"ok", true}, {"key", serializer_->entity_key(e)}, {"entity", serializer_->entity_to_json(e)}};
     }
     if (cmd == "set") {
-        VibeEntity e = 0;
+        GamicEntity e = 0;
         if (auto m = entity_arg(&e); !m.empty()) return err(m);
         json comps = req.value("components", json::object());
         if (req.contains("component")) comps[req["component"].get<std::string>()] = req.value("values", json::object());
@@ -128,7 +128,7 @@ json App::handle_command(const json& req, int client, bool* deferred) {
     if (cmd == "spawn") {
         std::string e2;
         std::string name = req.value("name", "");
-        VibeEntity e = req.contains("prefab") ? serializer_->spawn_prefab(req["prefab"].get<std::string>(), name, &e2)
+        GamicEntity e = req.contains("prefab") ? serializer_->spawn_prefab(req["prefab"].get<std::string>(), name, &e2)
                                               : world_.create(name);
         if (!e) return err(e2);
         if (req.contains("components") && !serializer_->apply_components(e, req["components"], &e2)) {
@@ -138,7 +138,7 @@ json App::handle_command(const json& req, int client, bool* deferred) {
         return {{"ok", true}, {"key", serializer_->entity_key(e)}, {"entity", serializer_->entity_to_json(e)}};
     }
     if (cmd == "destroy") {
-        VibeEntity e = 0;
+        GamicEntity e = 0;
         if (auto m = entity_arg(&e); !m.empty()) return err(m);
         world_.destroy(e);
         return {{"ok", true}};
@@ -177,7 +177,7 @@ json App::handle_command(const json& req, int client, bool* deferred) {
         return {};
     }
     if (cmd == "raycast") {
-        VibeRayHit hit{};
+        GamicRayHit hit{};
         bool h = physics_->raycast(vec3_of(req.value("origin", json()), {0, 10, 0}),
                                    vec3_of(req.value("direction", json()), {0, -1, 0}), req.value("max_distance", 1000.0f),
                                    &hit);
@@ -269,7 +269,7 @@ int App::run_validate() {
 
     json summary = {{"game", game_name}, {"checked", checked}, {"problems", problems},
                     {"result", problems.empty() ? "pass" : "fail"}};
-    for (const auto& p : problems) VIBE_ERROR("validate", "%s", p.c_str());
+    for (const auto& p : problems) GAMIC_ERROR("validate", "%s", p.c_str());
     std::printf("%s\n", summary.dump().c_str());
     return problems.empty() ? kExitOk : kExitSetup;
 }
@@ -303,8 +303,8 @@ void App::write_recording() {
     auto parent = fs::path(args_.record).parent_path();
     if (!parent.empty()) fs::create_directories(parent, ec);
     std::ofstream(args_.record) << doc.dump(2) << "\n";
-    VIBE_INFO("record", "wrote %s (%zu input events, %llu ticks) — replay with --scenario", args_.record.c_str(),
+    GAMIC_INFO("record", "wrote %s (%zu input events, %llu ticks) — replay with --scenario", args_.record.c_str(),
               recording_.size(), static_cast<unsigned long long>(tick_));
 }
 
-} // namespace vibe
+} // namespace gamic

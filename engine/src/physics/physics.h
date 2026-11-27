@@ -7,14 +7,14 @@
 
 #include "world/world.h"
 
-#include <engine/game_api.h>
-#include <engine/math.h>
+#include <gamic/game_api.h>
+#include <gamic/math.h>
 
 #include <functional>
 #include <memory>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
 class PhysicsWorld {
 public:
@@ -26,12 +26,12 @@ public:
     void reset(); // remove every body/character (call when the world is cleared)
     void step(World& world, float dt);
 
-    bool raycast(Vec3 origin, Vec3 direction, float max_distance, VibeRayHit* hit) const;
-    const std::vector<VibeContact>& contacts() const;
-    void apply_impulse(VibeEntity e, Vec3 impulse);
+    bool raycast(Vec3 origin, Vec3 direction, float max_distance, GamicRayHit* hit) const;
+    const std::vector<GamicContact>& contacts() const;
+    void apply_impulse(GamicEntity e, Vec3 impulse);
     size_t body_count() const;
 
-    using LineFn = std::function<void(Vec3, Vec3, VibeColor)>;
+    using LineFn = std::function<void(Vec3, Vec3, GamicColor)>;
     void debug_draw(World& world, const LineFn& line) const; // collider wireframes from components
 
 private:
@@ -39,4 +39,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-} // namespace vibe
+} // namespace gamic

@@ -1,6 +1,6 @@
 // Local debug command server: newline-delimited JSON over TCP on 127.0.0.1.
 // Request:  {"cmd": "get", "entity": "player"}\n      Response: {"ok": true, ...}\n
-// Used by tools/vibectl.py and the MCP bridge (tools/vibe_mcp.py). See docs/DEBUG_SERVER.md.
+// Used by tools/gamicctl.py and the MCP bridge (tools/gamic_mcp.py). See docs/DEBUG_SERVER.md.
 #pragma once
 
 #include <nlohmann/json.hpp>
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
 class DebugServer {
 public:
@@ -38,4 +38,4 @@ private:
     std::vector<Client> clients_;
 };
 
-} // namespace vibe
+} // namespace gamic

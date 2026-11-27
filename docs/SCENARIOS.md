@@ -5,7 +5,7 @@ screenshots, a JSON state dump, and assertions on that dump. Every file in `asse
 registered as a ctest (`scenario.<name>`).
 
 ```bash
-./build/dev/bin/vibe --scenario assets/scenarios/arena_walk.json
+./build/dev/bin/gamic --scenario assets/scenarios/testbed_character.json
 ```
 
 ## Format
@@ -13,8 +13,8 @@ registered as a ctest (`scenario.<name>`).
 ```json
 {
   "description": "what this proves",
-  "game": "arena",
-  "scene": "scenes/test_collect.json",
+  "game": "testbed",
+  "scene": "scenes/testbed.json",
   "frames": 240,
   "seed": 42,
   "input": [
@@ -33,7 +33,7 @@ registered as a ctest (`scenario.<name>`).
 
 | Field | Meaning |
 |---|---|
-| `game` | Which game dylib to load (`arena`, `orbs`). CLI `--game` overrides. |
+| `game` | Which game dylib to load (`libgame_<name>.dylib`, e.g. `testbed`). CLI `--game` overrides. |
 | `scene` | Scene override passed to the game's `init` (small focused test scenes). |
 | `frames` | Ticks to simulate (60 ticks = 1 second). Default 60. |
 | `seed` | Passed to the game's `init`. Default 1. |
@@ -57,7 +57,7 @@ CLI flags override/extend a scenario: `--frames`, `--seed`, `--dump-state`, `--s
 Logs go to stderr. The last stdout line is a JSON summary:
 
 ```json
-{"result":"pass","game":"arena","ticks":240,"seed":42,"renderer":"gpu","expectations":4,"failures":[],
+{"result":"pass","game":"testbed","ticks":240,"seed":42,"renderer":"gpu","expectations":4,"failures":[],
  "screenshots":["out/example/end.png"],"dump_state":"out/example/state.json","sounds_played":2}
 ```
 

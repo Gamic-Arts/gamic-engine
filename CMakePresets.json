@@ -23,11 +23,11 @@
       "displayName": "Debug + ASan/UBSan",
       "inherits": "dev",
       "binaryDir": "${sourceDir}/build/asan",
-      "cacheVariables": { "VIBE_SANITIZE": "ON" }
+      "cacheVariables": { "GAMIC_SANITIZE": "ON" }
     },
     {
       "name": "xcode",
-      "displayName": "Xcode project (build/xcode/vibe.xcodeproj)",
+      "displayName": "Xcode project (build/xcode/gamic.xcodeproj)",
       "inherits": "dev",
       "generator": "Xcode",
       "binaryDir": "${sourceDir}/build/xcode"

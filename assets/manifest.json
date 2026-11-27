@@ -27,22 +27,6 @@
       "sha1": "22ed1cb09fcedb723333c9047c48818f9973f1db",
       "type": "sound"
     },
-    "sounds/pad.wav": {
-      "bytes": 19888,
-      "channels": 1,
-      "rate": 22050,
-      "seconds": 0.45,
-      "sha1": "c1b6a5a65b19a3cdf85afc7657a0608a7f06c3b6",
-      "type": "sound"
-    },
-    "sounds/pickup.wav": {
-      "bytes": 7982,
-      "channels": 1,
-      "rate": 22050,
-      "seconds": 0.18,
-      "sha1": "e2a9ae8ddbafb7b2994650542f1c2e2f0507f165",
-      "type": "sound"
-    },
     "textures/checker.png": {
       "bytes": 103,
       "channels": 4,

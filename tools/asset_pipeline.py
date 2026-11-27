@@ -27,7 +27,9 @@ import struct
 import sys
 import wave
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+# Project root (holds assets/ and games/): $GAMIC_PROJECT_ROOT or the current directory.
+ROOT = os.path.abspath(os.environ.get("GAMIC_PROJECT_ROOT") or os.getcwd())
+TOOLS = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(ROOT, "assets")
 MANIFEST = os.path.join(ASSETS, "manifest.json")
 ASSET_EXT = {".png": "texture", ".gltf": "mesh", ".glb": "mesh", ".wav": "sound"}
@@ -225,7 +227,7 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
     if cmd == "build":
         import subprocess
-        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_placeholder_art.py")], check=True)
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_placeholder_art.py") if os.path.exists(os.path.join(ROOT, "tools", "gen_placeholder_art.py")) else os.path.join(TOOLS, "gen_placeholder_art.py")], check=True)
     rep, manifest = run_checks()
     stale = False
     if cmd in ("manifest", "build"):

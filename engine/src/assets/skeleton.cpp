@@ -6,7 +6,7 @@
 #include <cmath>
 #include <functional>
 
-namespace vibe {
+namespace gamic {
 namespace {
 
 Mat4 mat_from(const float* m16) {
@@ -226,4 +226,4 @@ bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton&
     return true;
 }
 
-} // namespace vibe
+} // namespace gamic

@@ -8,13 +8,13 @@
 // (scenario {"frame": N, "pointer": [x, y], "down": true}).
 #pragma once
 
-#include <engine/game_api.h>
-#include <engine/math.h>
+#include <gamic/game_api.h>
+#include <gamic/math.h>
 
 #include <algorithm>
 #include <cstdio>
 
-namespace vibe::ui {
+namespace gamic::ui {
 
 struct Rect {
     float x = 0, y = 0, w = 0, h = 0;
@@ -29,15 +29,15 @@ enum class Anchor { TopLeft, TopCenter, TopRight, Left, Center, Right, BottomLef
 enum class Align { Left, Center, Right };
 
 struct Style {
-    VibeColor panel{0.02f, 0.03f, 0.06f, 0.55f};
-    VibeColor border{1, 1, 1, 0.12f};
-    VibeColor text{1, 1, 1, 1};
-    VibeColor muted{0.75f, 0.8f, 0.9f, 1};
-    VibeColor accent{0.3f, 0.8f, 1.0f, 1};
-    VibeColor track{1, 1, 1, 0.12f};
-    VibeColor button{0.16f, 0.2f, 0.28f, 0.92f};
-    VibeColor button_hover{0.24f, 0.32f, 0.45f, 0.95f};
-    VibeColor button_down{0.1f, 0.13f, 0.18f, 1};
+    GamicColor panel{0.02f, 0.03f, 0.06f, 0.55f};
+    GamicColor border{1, 1, 1, 0.12f};
+    GamicColor text{1, 1, 1, 1};
+    GamicColor muted{0.75f, 0.8f, 0.9f, 1};
+    GamicColor accent{0.3f, 0.8f, 1.0f, 1};
+    GamicColor track{1, 1, 1, 0.12f};
+    GamicColor button{0.16f, 0.2f, 0.28f, 0.92f};
+    GamicColor button_hover{0.24f, 0.32f, 0.45f, 0.95f};
+    GamicColor button_down{0.1f, 0.13f, 0.18f, 1};
     float text_scale = 1.6f;
     float padding = 10;
     float border_width = 1;
@@ -47,7 +47,7 @@ class Ui {
 public:
     enum class Mode { Input, Draw };
 
-    Ui(const VibeEngineAPI* api, int32_t width, int32_t height, Mode mode, Style style = {})
+    Ui(const GamicEngineAPI* api, int32_t width, int32_t height, Mode mode, Style style = {})
         : api_(api), w_(static_cast<float>(width)), h_(static_cast<float>(height)), mode_(mode), style_(style) {
         api_->pointer(&pointer_);
     }
@@ -55,7 +55,7 @@ public:
     const Style& style() const { return style_; }
     bool drawing() const { return mode_ == Mode::Draw; }
     Rect screen() const { return {0, 0, w_, h_}; }
-    const VibePointer& pointer() const { return pointer_; }
+    const GamicPointer& pointer() const { return pointer_; }
     bool hovered(Rect r) const { return r.contains(pointer_.position); }
 
     // A rect of `size` placed at an anchor of the screen with `margin` from the edges.
@@ -71,8 +71,8 @@ public:
     }
 
     // ---- widgets (no-ops for drawing in Input mode)
-    void rect(Rect r, VibeColor c) const {
-        if (drawing()) api_->draw_rect(r.pos(), r.size(), c, VibeTexture{0});
+    void rect(Rect r, GamicColor c) const {
+        if (drawing()) api_->draw_rect(r.pos(), r.size(), c, GamicTexture{0});
     }
     void panel(Rect r) const {
         if (!drawing()) return;
@@ -83,17 +83,17 @@ public:
         rect({r.x, r.y, b, r.h}, style_.border);
         rect({r.x + r.w - b, r.y, b, r.h}, style_.border);
     }
-    void label(Vec2 pos, const char* text, float scale = 0, const VibeColor* color = nullptr) const {
+    void label(Vec2 pos, const char* text, float scale = 0, const GamicColor* color = nullptr) const {
         if (drawing()) api_->draw_text(pos, scale > 0 ? scale : style_.text_scale, color ? *color : style_.text, text);
     }
     // Text vertically centered in r, aligned horizontally.
     void label_in(Rect r, const char* text, Align align = Align::Left, float scale = 0,
-                  const VibeColor* color = nullptr) const {
+                  const GamicColor* color = nullptr) const {
         Vec2 sz = measure(text, scale);
         float x = align == Align::Left ? r.x : align == Align::Center ? r.x + (r.w - sz.x) * 0.5f : r.x + r.w - sz.x;
         label({x, r.y + (r.h - sz.y) * 0.5f + 1}, text, scale, color);
     }
-    void progress(Rect r, float t, const VibeColor* fill = nullptr) const {
+    void progress(Rect r, float t, const GamicColor* fill = nullptr) const {
         rect(r, style_.track);
         rect({r.x, r.y, r.w * clampf(t, 0.0f, 1.0f), r.h}, fill ? *fill : style_.accent);
     }
@@ -126,11 +126,11 @@ public:
     }
 
 private:
-    const VibeEngineAPI* api_;
+    const GamicEngineAPI* api_;
     float w_, h_;
     Mode mode_;
     Style style_;
-    VibePointer pointer_{};
+    GamicPointer pointer_{};
 };
 
-} // namespace vibe::ui
+} // namespace gamic::ui

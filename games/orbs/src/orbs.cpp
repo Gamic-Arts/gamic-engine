@@ -1,11 +1,11 @@
 // "orbs" — 2D sandbox on the ECS: move the player square, collect bouncing orbs.
 // Scene: assets/scenes/orbs.json. Hot reloaded; see CLAUDE.md "Hot reload rules".
-#include <engine/game.h>
+#include <gamic/game.h>
 
 #include <cstdio>
 
 namespace {
-using namespace vibe;
+using namespace gamic;
 
 constexpr float kArenaHalfW = 16.0f;
 constexpr float kArenaHalfH = 9.0f;
@@ -14,27 +14,27 @@ constexpr float kPlayerSpeed = 8.0f;
 constexpr float kOrbSize = 0.6f;
 constexpr int kOrbCount = 12;
 
-const VibeActionId kLeft = action_id("move_left");
-const VibeActionId kRight = action_id("move_right");
-const VibeActionId kUp = action_id("move_up");
-const VibeActionId kDown = action_id("move_down");
+const GamicActionId kLeft = action_id("move_left");
+const GamicActionId kRight = action_id("move_right");
+const GamicActionId kUp = action_id("move_up");
+const GamicActionId kDown = action_id("move_down");
 
 // ---- Game state (engine-owned, reflected => dumped, editable, migrated on reload) -------------
 struct OrbsState {
     uint64_t tick = 0;
     int32_t score = 0;
-    VibeEntity player = 0;
-    VibeTexture orb_texture{};
+    GamicEntity player = 0;
+    GamicTexture orb_texture{};
     Rng rng;
 };
-VIBE_REFLECT(OrbsState, VIBE_F(OrbsState, tick), VIBE_F(OrbsState, score), VIBE_F_ENTITY(OrbsState, player),
-             VIBE_F(OrbsState, orb_texture), VIBE_F_BYTES(OrbsState, rng))
+GAMIC_REFLECT(OrbsState, GAMIC_F(OrbsState, tick), GAMIC_F(OrbsState, score), GAMIC_F_ENTITY(OrbsState, player),
+             GAMIC_F(OrbsState, orb_texture), GAMIC_F_BYTES(OrbsState, rng))
 
 // ---- Components -------------------------------------------------------------------------------
 struct Orb {
     Vec2 velocity;
 };
-VIBE_REFLECT(Orb, VIBE_F(Orb, velocity))
+GAMIC_REFLECT(Orb, GAMIC_F(Orb, velocity))
 
 void respawn_orb(OrbsState& s, Transform& t, Orb& o) {
     t.position = Vec3{s.rng.range(-kArenaHalfW + 1, kArenaHalfW - 1), s.rng.range(-kArenaHalfH + 1, kArenaHalfH - 1), 0};
@@ -42,7 +42,7 @@ void respawn_orb(OrbsState& s, Transform& t, Orb& o) {
     o.velocity = Vec2{std::cos(angle), std::sin(angle)} * speed;
 }
 
-void game_init(void* mem, const VibeEngineAPI* api, const VibeInitInfo* info) {
+void game_init(void* mem, const GamicEngineAPI* api, const GamicInitInfo* info) {
     auto& s = *static_cast<OrbsState*>(mem);
     s.rng.seed(info->seed);
     api->load_scene(info->scene ? info->scene : "scenes/orbs.json");
@@ -50,7 +50,7 @@ void game_init(void* mem, const VibeEngineAPI* api, const VibeInitInfo* info) {
     s.player = ecs.find("player");
     s.orb_texture = api->load_texture("textures/orb.png");
     for (int i = 0; i < kOrbCount; ++i) {
-        VibeEntity e = ecs.create("orb");
+        GamicEntity e = ecs.create("orb");
         auto* t = ecs.add<Transform>(e);
         auto* o = ecs.add<Orb>(e);
         respawn_orb(s, *t, *o);
@@ -59,12 +59,12 @@ void game_init(void* mem, const VibeEngineAPI* api, const VibeInitInfo* info) {
         spr->size = {kOrbSize, kOrbSize};
         spr->color = rgba(1.0f, 0.85f, 0.3f);
     }
-    logf(api, VIBE_LOG_INFO, "orbs init (seed %llu)", static_cast<unsigned long long>(info->seed));
+    logf(api, GAMIC_LOG_INFO, "orbs init (seed %llu)", static_cast<unsigned long long>(info->seed));
 }
 
-void game_on_reload(void*, const VibeEngineAPI*) {}
+void game_on_reload(void*, const GamicEngineAPI*) {}
 
-void game_update(void* mem, const VibeEngineAPI* api, const VibeFrameInfo* frame) {
+void game_update(void* mem, const GamicEngineAPI* api, const GamicFrameInfo* frame) {
     auto& s = *static_cast<OrbsState*>(mem);
     Ecs ecs{api};
     const auto dt = static_cast<float>(frame->dt);
@@ -83,7 +83,7 @@ void game_update(void* mem, const VibeEngineAPI* api, const VibeFrameInfo* frame
         player_pos = pt->position;
     }
 
-    ecs.each<Transform, Orb>([&](VibeEntity, Transform& t, Orb& o) {
+    ecs.each<Transform, Orb>([&](GamicEntity, Transform& t, Orb& o) {
         t.position.x += o.velocity.x * dt;
         t.position.y += o.velocity.y * dt;
         const float lx = kArenaHalfW - kOrbSize / 2, ly = kArenaHalfH - kOrbSize / 2;
@@ -99,7 +99,7 @@ void game_update(void* mem, const VibeEngineAPI* api, const VibeFrameInfo* frame
     s.tick = frame->tick + 1;
 }
 
-void game_render(const void* mem, const VibeEngineAPI* api, const VibeRenderInfo*) {
+void game_render(const void* mem, const GamicEngineAPI* api, const GamicRenderInfo*) {
     const auto& s = *static_cast<const OrbsState*>(mem);
     api->set_clear_color(rgba(0.05f, 0.05f, 0.08f));
     char hud[128];
@@ -108,13 +108,13 @@ void game_render(const void* mem, const VibeEngineAPI* api, const VibeRenderInfo
     api->draw_text({12, 40}, 1.25f, rgba(0.7f, 0.7f, 0.75f), "WASD / arrows to move");
 }
 
-const VibeTypeDesc* const kComponents[] = {&type_desc<Orb>()};
+const GamicTypeDesc* const kComponents[] = {&type_desc<Orb>()};
 
 } // namespace
 
-extern "C" VIBE_GAME_EXPORT const VibeGameExports* vibe_get_game_exports(void) {
-    static const VibeGameExports exports = {
-        VIBE_ENGINE_API_VERSION, "orbs", &type_desc<OrbsState>(), kComponents, 1,
+extern "C" GAMIC_GAME_EXPORT const GamicGameExports* gamic_get_game_exports(void) {
+    static const GamicGameExports exports = {
+        GAMIC_ENGINE_API_VERSION, "orbs", &type_desc<OrbsState>(), kComponents, 1,
         game_init, game_on_reload, game_update, game_render,
     };
     return &exports;

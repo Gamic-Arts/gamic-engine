@@ -1,11 +1,11 @@
 # Scenes and prefabs
 
 Scenes (`assets/scenes/*.json`) and prefabs (`assets/prefabs/*.json`) are plain JSON. A game loads
-one with `api->load_scene("scenes/arena.json")`; a scenario or `--scene` can override it.
+one with `api->load_scene("scenes/testbed.json")`; a scenario or `--scene` can override it.
 
 ```json
 {
-  "game": "arena",
+  "game": "testbed",
   "description": "optional",
   "entities": [
     { "name": "sun", "components": { "DirectionalLight": { "direction": [-0.4, -1, -0.3] } } },
@@ -15,7 +15,7 @@ one with `api->load_scene("scenes/arena.json")`; a scenario or `--scene` can ove
 }
 ```
 
-- `game` (optional) scopes the file for `vibe --validate --game <name>`.
+- `game` (optional) scopes the file for `gamic --validate --game <name>`.
 - Each entity: optional `name`, optional `prefab` (merged first), `components` (merged per field,
   so you only list what differs). Entities are created before any component is applied, so
   entity fields may reference names defined later in the file.
@@ -50,4 +50,4 @@ Unknown components/fields and bad values fail with a message that lists the vali
 | Animator | clip "" (glTF clip name), time 0, speed 1, loop true, playing true (engine advances time; MeshRenderer must be a skinned glTF) |
 
 Physics shapes are not scaled by `Transform.scale` — set `half_extents`/`radius` explicitly.
-Game components (e.g. arena's `Player`, `Collectible`, `JumpPad`) work exactly the same way.
+Game components (e.g. testbed's `Walker` and `Counter`) work exactly the same way.

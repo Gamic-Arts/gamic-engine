@@ -1,4 +1,4 @@
-// The VibeEngineAPI function table: C trampolines forwarding to the single App instance.
+// The GamicEngineAPI function table: C trampolines forwarding to the single App instance.
 #include "app/app.h"
 
 #include "core/log.h"
@@ -6,41 +6,41 @@
 #include <algorithm>
 #include <cstring>
 
-namespace vibe {
+namespace gamic {
 namespace {
 App* g_app = nullptr;
 
-void api_log(VibeLogLevel level, const char* message) {
+void api_log(GamicLogLevel level, const char* message) {
     log_message(static_cast<LogLevel>(std::clamp(static_cast<int>(level), 0, 3)), "game", message ? message : "");
 }
-bool api_action_down(VibeActionId id) { return g_app->api_action(id, 0); }
-bool api_action_pressed(VibeActionId id) { return g_app->api_action(id, 1); }
-bool api_action_released(VibeActionId id) { return g_app->api_action(id, 2); }
+bool api_action_down(GamicActionId id) { return g_app->api_action(id, 0); }
+bool api_action_pressed(GamicActionId id) { return g_app->api_action(id, 1); }
+bool api_action_released(GamicActionId id) { return g_app->api_action(id, 2); }
 
-VibeTexture api_load_texture(const char* path) { return {path ? g_app->assets().texture(path) : 0u}; }
-VibeMesh api_load_mesh(const char* path) { return {path ? g_app->assets().mesh(path) : 0u}; }
-VibeSound api_load_sound(const char* path) { return {path ? g_app->assets().sound(path) : 0u}; }
+GamicTexture api_load_texture(const char* path) { return {path ? g_app->assets().texture(path) : 0u}; }
+GamicMesh api_load_mesh(const char* path) { return {path ? g_app->assets().mesh(path) : 0u}; }
+GamicSound api_load_sound(const char* path) { return {path ? g_app->assets().sound(path) : 0u}; }
 
-VibeEntity api_create_entity(const char* name) { return g_app->world().create(name ? name : ""); }
-void api_destroy_entity(VibeEntity e) { g_app->world().destroy(e); }
-bool api_is_alive(VibeEntity e) { return g_app->world().alive(e); }
-VibeEntity api_find_entity(const char* name) { return name ? g_app->world().find(name) : 0; }
-const char* api_entity_name(VibeEntity e) { return g_app->world().name(e).c_str(); }
+GamicEntity api_create_entity(const char* name) { return g_app->world().create(name ? name : ""); }
+void api_destroy_entity(GamicEntity e) { g_app->world().destroy(e); }
+bool api_is_alive(GamicEntity e) { return g_app->world().alive(e); }
+GamicEntity api_find_entity(const char* name) { return name ? g_app->world().find(name) : 0; }
+const char* api_entity_name(GamicEntity e) { return g_app->world().name(e).c_str(); }
 
-void* api_add_component(VibeEntity e, VibeComponentId id) {
+void* api_add_component(GamicEntity e, GamicComponentId id) {
     void* p = g_app->world().add(e, id);
     if (!p && g_app->world().alive(e) && !g_app->world().type(id))
-        VIBE_ERROR("world", "add_component: unknown component id 0x%08x (registered: %s)", id,
+        GAMIC_ERROR("world", "add_component: unknown component id 0x%08x (registered: %s)", id,
                    g_app->world().type_names().c_str());
     return p;
 }
-void* api_get_component(VibeEntity e, VibeComponentId id) { return g_app->world().get(e, id); }
-bool api_remove_component(VibeEntity e, VibeComponentId id) { return g_app->world().remove(e, id); }
+void* api_get_component(GamicEntity e, GamicComponentId id) { return g_app->world().get(e, id); }
+bool api_remove_component(GamicEntity e, GamicComponentId id) { return g_app->world().remove(e, id); }
 
-uint32_t api_query(const VibeComponentId* ids, uint32_t count, VibeEntity* out, uint32_t cap) {
-    std::vector<VibeEntity> r = g_app->world().query(ids, count);
+uint32_t api_query(const GamicComponentId* ids, uint32_t count, GamicEntity* out, uint32_t cap) {
+    std::vector<GamicEntity> r = g_app->world().query(ids, count);
     uint32_t n = static_cast<uint32_t>(r.size());
-    if (out) std::memcpy(out, r.data(), std::min(n, cap) * sizeof(VibeEntity));
+    if (out) std::memcpy(out, r.data(), std::min(n, cap) * sizeof(GamicEntity));
     return n;
 }
 
@@ -50,61 +50,61 @@ bool api_load_scene(const char* path) {
     g_app->physics().reset();
     std::string err;
     if (!g_app->serializer().load_scene_file(path, &err)) {
-        VIBE_ERROR("scene", "%s", err.c_str());
+        GAMIC_ERROR("scene", "%s", err.c_str());
         return false;
     }
-    VIBE_INFO("scene", "loaded %s (%zu entities)", path, g_app->world().entity_count());
+    GAMIC_INFO("scene", "loaded %s (%zu entities)", path, g_app->world().entity_count());
     return true;
 }
 
-VibeEntity api_spawn_prefab(const char* path, const char* name) {
+GamicEntity api_spawn_prefab(const char* path, const char* name) {
     if (!path) return 0;
     std::string err;
-    VibeEntity e = g_app->serializer().spawn_prefab(path, name ? name : "", &err);
-    if (!e) VIBE_ERROR("scene", "spawn_prefab(%s): %s", path, err.c_str());
+    GamicEntity e = g_app->serializer().spawn_prefab(path, name ? name : "", &err);
+    if (!e) GAMIC_ERROR("scene", "spawn_prefab(%s): %s", path, err.c_str());
     return e;
 }
 
-bool api_raycast(VibeVec3 origin, VibeVec3 dir, float max_distance, VibeRayHit* hit) {
+bool api_raycast(GamicVec3 origin, GamicVec3 dir, float max_distance, GamicRayHit* hit) {
     return g_app->physics().raycast(origin, dir, max_distance, hit);
 }
-uint32_t api_contacts(VibeContact* out, uint32_t cap) {
+uint32_t api_contacts(GamicContact* out, uint32_t cap) {
     const auto& c = g_app->physics().contacts();
     auto n = static_cast<uint32_t>(c.size());
-    if (out) std::memcpy(out, c.data(), std::min(n, cap) * sizeof(VibeContact));
+    if (out) std::memcpy(out, c.data(), std::min(n, cap) * sizeof(GamicContact));
     return n;
 }
-void api_apply_impulse(VibeEntity e, VibeVec3 impulse) { g_app->physics().apply_impulse(e, impulse); }
+void api_apply_impulse(GamicEntity e, GamicVec3 impulse) { g_app->physics().apply_impulse(e, impulse); }
 
-void api_play_sound(VibeSound s, float volume) {
+void api_play_sound(GamicSound s, float volume) {
     if (s.id) g_app->audio().play(g_app->assets().sound_full_path(s.id), volume);
 }
 
-float api_animation_duration(VibeMesh mesh, const char* clip) {
+float api_animation_duration(GamicMesh mesh, const char* clip) {
     const Skeleton* sk = g_app->assets().skeleton(mesh.id);
     const AnimClip* c = sk && clip ? sk->clip(clip) : nullptr;
     return c ? c->duration : -1.0f;
 }
-void api_get_pointer(VibePointer* out) {
+void api_get_pointer(GamicPointer* out) {
     if (out) *out = g_app->api_pointer();
 }
-VibeVec2 api_measure_text(const char* text, float scale) { return g_app->renderer().measure_text(text, scale); }
+GamicVec2 api_measure_text(const char* text, float scale) { return g_app->renderer().measure_text(text, scale); }
 
-void api_set_clear_color(VibeColor c) { g_app->renderer().set_clear_color(c); }
-void api_draw_text(VibeVec2 p, float scale, VibeColor c, const char* text) {
+void api_set_clear_color(GamicColor c) { g_app->renderer().set_clear_color(c); }
+void api_draw_text(GamicVec2 p, float scale, GamicColor c, const char* text) {
     if (g_app->in_render()) g_app->renderer().draw_text(p, scale, c, text);
 }
-void api_draw_rect(VibeVec2 p, VibeVec2 size, VibeColor c, VibeTexture t) {
+void api_draw_rect(GamicVec2 p, GamicVec2 size, GamicColor c, GamicTexture t) {
     if (g_app->in_render()) g_app->renderer().draw_rect(p, size, c, t.id);
 }
-void api_debug_line(VibeVec3 a, VibeVec3 b, VibeColor c) {
+void api_debug_line(GamicVec3 a, GamicVec3 b, GamicColor c) {
     if (g_app->in_render()) g_app->renderer().debug_line(a, b, c);
 }
 } // namespace
 
 void App::build_api() {
     g_app = this;
-    api_.api_version = VIBE_ENGINE_API_VERSION;
+    api_.api_version = GAMIC_ENGINE_API_VERSION;
     api_.log = api_log;
     api_.action_down = api_action_down;
     api_.action_pressed = api_action_pressed;
@@ -136,4 +136,4 @@ void App::build_api() {
     api_.debug_line = api_debug_line;
 }
 
-} // namespace vibe
+} // namespace gamic

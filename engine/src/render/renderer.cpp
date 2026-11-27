@@ -21,7 +21,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace vibe {
+namespace gamic {
 namespace {
 
 constexpr uint32_t kMaxQuads = 65536;
@@ -29,7 +29,7 @@ constexpr uint32_t kShadowSize = 2048;
 constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr SDL_GPUTextureFormat kDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 
-uint32_t pack_color(VibeColor c) {
+uint32_t pack_color(GamicColor c) {
     auto to8 = [](float v) { return static_cast<uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
     return to8(c.r) | (to8(c.g) << 8) | (to8(c.b) << 16) | (to8(c.a) << 24);
 }
@@ -84,7 +84,7 @@ bool Renderer::init(const RendererDesc& desc, std::string* error) {
     window_ = desc.window;
     shader_dir_ = desc.shader_dir;
     if (!desc.use_gpu) {
-        VIBE_INFO("render", "null renderer (no GPU): draw calls are discarded");
+        GAMIC_INFO("render", "null renderer (no GPU): draw calls are discarded");
         return true;
     }
     device_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV, desc.debug_gpu, nullptr);
@@ -94,7 +94,7 @@ bool Renderer::init(const RendererDesc& desc, std::string* error) {
     }
     shader_format_ = (SDL_GetGPUShaderFormats(device_) & SDL_GPU_SHADERFORMAT_MSL) ? SDL_GPU_SHADERFORMAT_MSL
                                                                                     : SDL_GPU_SHADERFORMAT_SPIRV;
-    VIBE_INFO("render", "GPU device: %s (%s shaders), virtual resolution %dx%d", SDL_GetGPUDeviceDriver(device_),
+    GAMIC_INFO("render", "GPU device: %s (%s shaders), virtual resolution %dx%d", SDL_GetGPUDeviceDriver(device_),
               shader_format_ == SDL_GPU_SHADERFORMAT_MSL ? "MSL" : "SPIR-V", width_, height_);
     if (window_) {
         if (!SDL_ClaimWindowForGPUDevice(device_, window_)) {
@@ -358,9 +358,9 @@ void Renderer::poll_shader_reload() {
     SDL_WaitForGPUIdle(device_);
     std::string err;
     if (build_pipelines(&err)) {
-        VIBE_INFO("render", "shaders reloaded");
+        GAMIC_INFO("render", "shaders reloaded");
     } else {
-        VIBE_ERROR("render", "shader reload failed (keeping previous shaders): %s", err.c_str());
+        GAMIC_ERROR("render", "shader reload failed (keeping previous shaders): %s", err.c_str());
         for (auto& f : shader_files_) { // don't retry until the files change again
             std::error_code ec;
             f.mtime = std::filesystem::last_write_time(std::filesystem::path(shader_dir_) / f.name, ec);
@@ -493,7 +493,7 @@ void Renderer::set_skinned_mesh(uint32_t id, const SkinnedMeshData& mesh) {
     g.skinned = true;
 }
 
-void Renderer::draw_mesh(uint32_t mesh, const Mat4& model, VibeColor color, uint32_t texture, float emissive,
+void Renderer::draw_mesh(uint32_t mesh, const Mat4& model, GamicColor color, uint32_t texture, float emissive,
                          bool cast_shadows, const std::vector<Mat4>* joints) {
     if (mesh == 0) return;
     int32_t slot = -1;
@@ -539,7 +539,7 @@ void Renderer::draw_mesh_list(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmd
     }
 }
 
-void Renderer::draw_sprite(const Mat4& model, Vec2 size, VibeColor color, uint32_t texture, Vec2 uv0, Vec2 uv1,
+void Renderer::draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint32_t texture, Vec2 uv0, Vec2 uv1,
                            int order) {
     if (uv0.x == uv1.x && uv0.y == uv1.y) uv0 = {0, 0}, uv1 = {1, 1};
     const float hw = size.x * 0.5f, hh = size.y * 0.5f;
@@ -555,7 +555,7 @@ void Renderer::draw_sprite(const Mat4& model, Vec2 size, VibeColor color, uint32
     sprite_cmds_.push_back(cmd);
 }
 
-void Renderer::debug_line(Vec3 a, Vec3 b, VibeColor color) {
+void Renderer::debug_line(Vec3 a, Vec3 b, GamicColor color) {
     uint32_t rgba = pack_color(color);
     lines_.push_back({a.x, a.y, a.z, rgba});
     lines_.push_back({b.x, b.y, b.z, rgba});
@@ -563,7 +563,7 @@ void Renderer::debug_line(Vec3 a, Vec3 b, VibeColor color) {
 
 void Renderer::push_screen_quad(uint32_t texture, const SpriteVertex q[4]) {
     if (screen_vertices_.size() / 4 >= kMaxQuads) {
-        if (!warned_limit_) VIBE_WARN("render", "screen quad limit (%u) reached; extra quads dropped", kMaxQuads);
+        if (!warned_limit_) GAMIC_WARN("render", "screen quad limit (%u) reached; extra quads dropped", kMaxQuads);
         warned_limit_ = true;
         return;
     }
@@ -573,7 +573,7 @@ void Renderer::push_screen_quad(uint32_t texture, const SpriteVertex q[4]) {
     screen_vertices_.insert(screen_vertices_.end(), q, q + 4);
 }
 
-void Renderer::draw_rect(Vec2 pos, Vec2 size, VibeColor color, uint32_t texture) {
+void Renderer::draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture) {
     uint32_t c = pack_color(color);
     SpriteVertex q[4] = {{pos.x, pos.y, 0, 0, 0, c},
                          {pos.x + size.x, pos.y, 0, 1, 0, c},
@@ -582,7 +582,7 @@ void Renderer::draw_rect(Vec2 pos, Vec2 size, VibeColor color, uint32_t texture)
     push_screen_quad(texture, q);
 }
 
-void Renderer::draw_text(Vec2 pos, float scale, VibeColor color, const char* text) {
+void Renderer::draw_text(Vec2 pos, float scale, GamicColor color, const char* text) {
     if (!text || !*text) return;
     static char buffer[64 * 1024]; // stb_easy_font: 4 verts/quad of {float x,y,z; uint8 rgba[4]}
     unsigned char col[4] = {255, 255, 255, 255};
@@ -613,7 +613,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
     stats_.lines = static_cast<uint32_t>(lines_.size() / 2);
     if (!device_) {
         if (!screenshot_path.empty())
-            VIBE_WARN("render", "screenshot \"%s\" skipped: no GPU (null renderer)", screenshot_path.c_str());
+            GAMIC_WARN("render", "screenshot \"%s\" skipped: no GPU (null renderer)", screenshot_path.c_str());
         return true;
     }
 
@@ -640,7 +640,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
 
     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device_);
     if (!cmd) {
-        VIBE_ERROR("render", "SDL_AcquireGPUCommandBuffer failed: %s", SDL_GetError());
+        GAMIC_ERROR("render", "SDL_AcquireGPUCommandBuffer failed: %s", SDL_GetError());
         return false;
     }
     if (total > 0 && ensure_dynamic_capacity(total)) {
@@ -855,12 +855,12 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
                 if (!parent.empty()) std::filesystem::create_directories(parent, ec);
                 bool wrote = stbi_write_png(window_capture_path.c_str(), static_cast<int>(cap_w), static_cast<int>(cap_h),
                                             4, rgba.data(), static_cast<int>(cap_w) * 4) != 0;
-                if (wrote) VIBE_INFO("render", "window capture written: %s (%ux%u)", window_capture_path.c_str(), cap_w, cap_h);
-                else VIBE_ERROR("render", "failed to write window capture %s", window_capture_path.c_str());
+                if (wrote) GAMIC_INFO("render", "window capture written: %s (%ux%u)", window_capture_path.c_str(), cap_w, cap_h);
+                else GAMIC_ERROR("render", "failed to write window capture %s", window_capture_path.c_str());
                 ok = ok && wrote;
             }
         } else {
-            VIBE_ERROR("render", "screenshot submit failed: %s", SDL_GetError());
+            GAMIC_ERROR("render", "screenshot submit failed: %s", SDL_GetError());
             ok = false;
         }
         if (download) SDL_ReleaseGPUTransferBuffer(device_, download);
@@ -870,7 +870,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
     if (capture_dl) SDL_ReleaseGPUTransferBuffer(device_, capture_dl);
     if (capture) SDL_ReleaseGPUTexture(device_, capture);
     if (!window_capture_path.empty() && !capture_dl) {
-        VIBE_ERROR("render", "window capture %s failed (no window/swapchain this frame)", window_capture_path.c_str());
+        GAMIC_ERROR("render", "window capture %s failed (no window/swapchain this frame)", window_capture_path.c_str());
         ok = false;
     }
     return ok;
@@ -882,17 +882,17 @@ bool Renderer::write_png(const std::string& path, SDL_GPUTransferBuffer* downloa
     if (!parent.empty()) std::filesystem::create_directories(parent, ec);
     const void* pixels = SDL_MapGPUTransferBuffer(device_, download, false);
     if (!pixels) {
-        VIBE_ERROR("render", "screenshot map failed: %s", SDL_GetError());
+        GAMIC_ERROR("render", "screenshot map failed: %s", SDL_GetError());
         return false;
     }
     int ok = stbi_write_png(path.c_str(), width_, height_, 4, pixels, width_ * 4);
     SDL_UnmapGPUTransferBuffer(device_, download);
     if (!ok) {
-        VIBE_ERROR("render", "failed to write screenshot %s", path.c_str());
+        GAMIC_ERROR("render", "failed to write screenshot %s", path.c_str());
         return false;
     }
-    VIBE_INFO("render", "screenshot written: %s", path.c_str());
+    GAMIC_INFO("render", "screenshot written: %s", path.c_str());
     return true;
 }
 
-} // namespace vibe
+} // namespace gamic

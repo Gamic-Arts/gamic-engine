@@ -15,14 +15,14 @@
 
 #include <string>
 
-namespace vibe {
+namespace gamic {
 
 class AssetResolver {
 public:
     virtual ~AssetResolver() = default;
-    // kind is VIBE_FIELD_MESH / TEXTURE / SOUND. Returns 0 and sets error on failure.
-    virtual uint32_t resolve(VibeFieldType kind, const std::string& path, std::string* error) = 0;
-    virtual std::string path_of(VibeFieldType kind, uint32_t id) const = 0;
+    // kind is GAMIC_FIELD_MESH / TEXTURE / SOUND. Returns 0 and sets error on failure.
+    virtual uint32_t resolve(GamicFieldType kind, const std::string& path, std::string* error) = 0;
+    virtual std::string path_of(GamicFieldType kind, uint32_t id) const = 0;
 };
 
 class Serializer {
@@ -37,19 +37,19 @@ public:
     // Applies only the keys present in obj (partial update). Unknown keys are errors.
     bool instance_from_json(const TypeInfo& t, const nlohmann::json& obj, void* data, std::string* error) const;
 
-    nlohmann::json entity_to_json(VibeEntity e) const; // {"id":..,"name":..,"Transform":{...},...}
-    std::string entity_key(VibeEntity e) const;         // unique, stable key used in dumps
+    nlohmann::json entity_to_json(GamicEntity e) const; // {"id":..,"name":..,"Transform":{...},...}
+    std::string entity_key(GamicEntity e) const;         // unique, stable key used in dumps
     nlohmann::json world_to_json() const;               // { key: entity_json, ... }
-    VibeEntity resolve_entity_ref(const nlohmann::json& ref) const; // name, key ("crate#7"), or id
+    GamicEntity resolve_entity_ref(const nlohmann::json& ref) const; // name, key ("crate#7"), or id
 
     // components: {"Transform": {...}, "RigidBody": {}}. Adds missing components.
-    bool apply_components(VibeEntity e, const nlohmann::json& components, std::string* error);
+    bool apply_components(GamicEntity e, const nlohmann::json& components, std::string* error);
 
     // Scene: {"entities": [ {"name": "..", "prefab": "prefabs/x.json", "components": {..}} ]}.
     // Two-pass: all entities are created (named) first, so entity references can point forward.
-    bool load_scene(const nlohmann::json& scene, std::string* error, std::vector<VibeEntity>* created = nullptr);
+    bool load_scene(const nlohmann::json& scene, std::string* error, std::vector<GamicEntity>* created = nullptr);
     bool load_scene_file(const std::string& rel_path, std::string* error);
-    VibeEntity spawn_prefab(const std::string& rel_path, const std::string& name, std::string* error);
+    GamicEntity spawn_prefab(const std::string& rel_path, const std::string& name, std::string* error);
 
     bool read_json_file(const std::string& rel_path, nlohmann::json& out, std::string* error) const;
 
@@ -63,4 +63,4 @@ private:
     std::string assets_dir_;
 };
 
-} // namespace vibe
+} // namespace gamic

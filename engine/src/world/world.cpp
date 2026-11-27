@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace vibe {
+namespace gamic {
 namespace {
 const std::string kEmpty;
 }
@@ -47,7 +47,7 @@ bool World::register_type(const TypeInfo& info, std::vector<std::string>* notes,
     return true;
 }
 
-const TypeInfo* World::type(VibeComponentId id) const {
+const TypeInfo* World::type(GamicComponentId id) const {
     auto it = types_.find(id);
     return it == types_.end() ? nullptr : it->second.get();
 }
@@ -71,7 +71,7 @@ std::string World::type_names() const {
     return s;
 }
 
-VibeEntity World::create(const std::string& name) {
+GamicEntity World::create(const std::string& name) {
     uint32_t index;
     if (!free_.empty()) {
         index = free_.back();
@@ -88,13 +88,13 @@ VibeEntity World::create(const std::string& name) {
     return make_entity(index, generations_[index]);
 }
 
-bool World::alive(VibeEntity e) const {
+bool World::alive(GamicEntity e) const {
     if (e == 0) return false;
     uint32_t i = entity_index(e);
     return i < alive_.size() && alive_[i] && generations_[i] == entity_generation(e);
 }
 
-void World::destroy(VibeEntity e) {
+void World::destroy(GamicEntity e) {
     if (!alive(e)) return;
     for (auto& [id, p] : pools_) remove(e, id);
     uint32_t i = entity_index(e);
@@ -105,25 +105,25 @@ void World::destroy(VibeEntity e) {
     --alive_count_;
 }
 
-VibeEntity World::find(const std::string& name) const {
+GamicEntity World::find(const std::string& name) const {
     if (name.empty()) return 0;
     for (uint32_t i = 0; i < alive_.size(); ++i)
         if (alive_[i] && names_[i] == name) return make_entity(i, generations_[i]);
     return 0;
 }
 
-const std::string& World::name(VibeEntity e) const { return alive(e) ? names_[entity_index(e)] : kEmpty; }
+const std::string& World::name(GamicEntity e) const { return alive(e) ? names_[entity_index(e)] : kEmpty; }
 
-void World::set_name(VibeEntity e, const std::string& name) {
+void World::set_name(GamicEntity e, const std::string& name) {
     if (alive(e)) names_[entity_index(e)] = name;
 }
 
-VibeEntity World::entity_at(uint32_t index) const {
+GamicEntity World::entity_at(uint32_t index) const {
     return index < alive_.size() && alive_[index] ? make_entity(index, generations_[index]) : 0;
 }
 
-std::vector<VibeEntity> World::entities() const {
-    std::vector<VibeEntity> v;
+std::vector<GamicEntity> World::entities() const {
+    std::vector<GamicEntity> v;
     v.reserve(alive_count_);
     for (uint32_t i = 0; i < alive_.size(); ++i)
         if (alive_[i]) v.push_back(make_entity(i, generations_[i]));
@@ -131,10 +131,10 @@ std::vector<VibeEntity> World::entities() const {
 }
 
 void World::clear() {
-    for (VibeEntity e : entities()) destroy(e);
+    for (GamicEntity e : entities()) destroy(e);
 }
 
-void* World::add(VibeEntity e, VibeComponentId id) {
+void* World::add(GamicEntity e, GamicComponentId id) {
     if (!alive(e)) return nullptr;
     auto pit = pools_.find(id);
     if (pit == pools_.end()) return nullptr;
@@ -148,11 +148,11 @@ void* World::add(VibeEntity e, VibeComponentId id) {
     return p.data.data() + (p.dense.size() - 1) * p.type->size;
 }
 
-void* World::get(VibeEntity e, VibeComponentId id) {
+void* World::get(GamicEntity e, GamicComponentId id) {
     return const_cast<void*>(static_cast<const World*>(this)->get(e, id));
 }
 
-const void* World::get(VibeEntity e, VibeComponentId id) const {
+const void* World::get(GamicEntity e, GamicComponentId id) const {
     if (!alive(e)) return nullptr;
     auto pit = pools_.find(id);
     if (pit == pools_.end()) return nullptr;
@@ -161,7 +161,7 @@ const void* World::get(VibeEntity e, VibeComponentId id) const {
     return k < 0 ? nullptr : p.data.data() + static_cast<size_t>(k) * p.type->size;
 }
 
-bool World::remove(VibeEntity e, VibeComponentId id) {
+bool World::remove(GamicEntity e, GamicComponentId id) {
     if (!alive(e)) return false;
     auto pit = pools_.find(id);
     if (pit == pools_.end()) return false;
@@ -182,8 +182,8 @@ bool World::remove(VibeEntity e, VibeComponentId id) {
     return true;
 }
 
-std::vector<VibeEntity> World::query(const VibeComponentId* ids, uint32_t count) const {
-    std::vector<VibeEntity> out;
+std::vector<GamicEntity> World::query(const GamicComponentId* ids, uint32_t count) const {
+    std::vector<GamicEntity> out;
     if (count == 0) return entities();
     const Pool* smallest = nullptr;
     std::vector<const Pool*> pools;
@@ -198,12 +198,12 @@ std::vector<VibeEntity> World::query(const VibeComponentId* ids, uint32_t count)
         for (const Pool* p : pools) all = all && p->find(index) >= 0;
         if (all) out.push_back(make_entity(index, generations_[index]));
     }
-    std::sort(out.begin(), out.end(), [](VibeEntity a, VibeEntity b) { return entity_index(a) < entity_index(b); });
+    std::sort(out.begin(), out.end(), [](GamicEntity a, GamicEntity b) { return entity_index(a) < entity_index(b); });
     return out;
 }
 
-std::vector<VibeComponentId> World::components_of(VibeEntity e) const {
-    std::vector<VibeComponentId> out;
+std::vector<GamicComponentId> World::components_of(GamicEntity e) const {
+    std::vector<GamicComponentId> out;
     if (!alive(e)) return out;
     for (const TypeInfo* t : types_sorted()) {
         auto it = pools_.find(t->id);
@@ -212,4 +212,4 @@ std::vector<VibeComponentId> World::components_of(VibeEntity e) const {
     return out;
 }
 
-} // namespace vibe
+} // namespace gamic

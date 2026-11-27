@@ -2,13 +2,13 @@
 // and CPU pose evaluation producing per-joint skinning matrices for the GPU.
 #pragma once
 
-#include <engine/math.h>
+#include <gamic/math.h>
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace vibe {
+namespace gamic {
 
 constexpr int kMaxJoints = 64;
 
@@ -66,4 +66,4 @@ void evaluate_pose(const Skeleton& skeleton, const AnimClip* clip, float time, s
 bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton& skeleton, bool* skinned,
                        std::string* error);
 
-} // namespace vibe
+} // namespace gamic

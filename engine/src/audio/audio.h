@@ -6,7 +6,7 @@
 #include <memory>
 #include <string>
 
-namespace vibe {
+namespace gamic {
 
 class Audio {
 public:
@@ -26,4 +26,4 @@ private:
     uint32_t plays_ = 0;
 };
 
-} // namespace vibe
+} // namespace gamic

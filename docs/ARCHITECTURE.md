@@ -3,8 +3,8 @@
 ## Process model
 
 ```
-vibe (executable)                                   libgame_<name>.dylib (hot reloaded)
-├─ App: windowed | headless scenario | serve | validate   └─ vibe_get_game_exports()
+gamic (executable)                                   libgame_<name>.dylib (hot reloaded)
+├─ App: windowed | headless scenario | serve | validate   └─ gamic_get_game_exports()
 ├─ World: sparse-set ECS of reflected POD components          state_type (reflected struct)
 ├─ Serializer: JSON <-> fields/components/scenes/dumps        components[] (reflected structs)
 ├─ Assets: path <-> handle (textures, meshes, sounds)         init / on_reload / update / render
@@ -14,13 +14,22 @@ vibe (executable)                                   libgame_<name>.dylib (hot re
 └─ GameModule: dlopen copy, reload on change, crash guard
 ```
 
-The only contract is `engine/include/engine/game_api.h`: plain C structs and function pointers,
-versioned with `VIBE_ENGINE_API_VERSION`. Games link nothing from the engine.
+The only contract is `engine/include/gamic/game_api.h`: plain C structs and function pointers,
+versioned with `GAMIC_ENGINE_API_VERSION`. Games link nothing from the engine.
+
+## Engine and game repos
+
+This repo builds the engine (`gamic` executable + `gamic_engine` library), its sample games and
+tests. A game repo includes it with `add_subdirectory(gamic)` (git submodule) and uses
+`cmake/Gamic.cmake`: `gamic_add_game` builds `libgame_<name>.dylib` into `<build>/bin` next to
+`gamic`, and `gamic_add_game_tests` registers scenario, validation, determinism and asset tests for
+the project's `assets/`. `GAMIC_ASSET_DIR` (default `${CMAKE_SOURCE_DIR}/assets`) and
+`GAMIC_DEFAULT_GAME` are compiled into the executable, so the top-level project decides both.
 
 ## Reflection and the ECS
 
-Every piece of persistent data is described by a `VibeTypeDesc` (name, size, fields with type +
-offset, default instance). Games declare it with `VIBE_REFLECT`; built-in components are declared
+Every piece of persistent data is described by a `GamicTypeDesc` (name, size, fields with type +
+offset, default instance). Games declare it with `GAMIC_REFLECT`; built-in components are declared
 the same way in `game.h`. The engine deep-copies descriptors into `TypeInfo` (dylib pointers die
 on unload) and uses them for:
 
@@ -71,7 +80,7 @@ Rendering evaluates the pose on the CPU (≤ 64 joints) and skins on the GPU (`m
 
 ## In-game UI
 
-`engine/include/engine/ui.h` is header-only immediate-mode UI on top of `draw_rect`/`draw_text`,
+`engine/include/gamic/ui.h` is header-only immediate-mode UI on top of `draw_rect`/`draw_text`,
 `measure_text` and the per-tick pointer. The same layout function runs in update (input mode: hit
 tests) and render (draw mode), so clicks are deterministic and scenario-testable. UI renders into
 the game image (it shows up in screenshots). The ImGui inspector draws only on the window.
@@ -95,7 +104,7 @@ contacts that began during the previous tick (user data = entity ids).
 ## Hot reload
 
 1. `GameModule::poll_reload` checks the dylib mtime every 200 ms and waits until it's 300 ms old.
-2. It copies to `$TMPDIR/vibe-hot-reload/<name>_<pid>_<gen>.dylib` and `dlopen`s (no dyld cache issues).
+2. It copies to `$TMPDIR/gamic-hot-reload/<name>_<pid>_<gen>.dylib` and `dlopen`s (no dyld cache issues).
 3. Types re-registered → automatic migration; `on_reload` called.
 4. All game calls run under a signal-based crash guard; a crash pauses the game with an overlay
    until the next successful reload.

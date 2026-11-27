@@ -7,7 +7,7 @@
 #include "world/types.h"
 #include "world/world.h"
 
-#include <engine/game.h>
+#include <gamic/game.h>
 
 #include <nlohmann/json.hpp>
 
@@ -17,7 +17,7 @@
 #include <fstream>
 
 using nlohmann::json;
-using namespace vibe;
+using namespace gamic;
 
 namespace {
 
@@ -25,16 +25,16 @@ struct Health {
     float current = 100;
     float max = 100;
 };
-VIBE_REFLECT(Health, VIBE_F(Health, current), VIBE_F(Health, max))
+GAMIC_REFLECT(Health, GAMIC_F(Health, current), GAMIC_F(Health, max))
 
 struct Tag {
     char label[16] = "none";
     uint32_t kind = 0;
-    VibeEntity target = 0;
+    GamicEntity target = 0;
     Vec3 offsets[2];
 };
-VIBE_REFLECT(Tag, VIBE_F(Tag, label), VIBE_F_ENUM(Tag, kind, "alpha|beta|gamma"), VIBE_F_ENTITY(Tag, target),
-             VIBE_F(Tag, offsets))
+GAMIC_REFLECT(Tag, GAMIC_F(Tag, label), GAMIC_F_ENUM(Tag, kind, "alpha|beta|gamma"), GAMIC_F_ENTITY(Tag, target),
+             GAMIC_F(Tag, offsets))
 
 // "Version 2" of Health: field added, field removed, field type changed.
 struct HealthV2 {
@@ -42,17 +42,17 @@ struct HealthV2 {
     float current = 0;
     int32_t max = 0; // was float
 };
-VIBE_REFLECT_EX(HealthV2, "Health", HealthV2{}, VIBE_F(HealthV2, shield), VIBE_F(HealthV2, current), VIBE_F(HealthV2, max))
+GAMIC_REFLECT_EX(HealthV2, "Health", HealthV2{}, GAMIC_F(HealthV2, shield), GAMIC_F(HealthV2, current), GAMIC_F(HealthV2, max))
 
 struct FakeAssets : AssetResolver {
-    uint32_t resolve(VibeFieldType, const std::string& path, std::string* error) override {
+    uint32_t resolve(GamicFieldType, const std::string& path, std::string* error) override {
         if (path == "missing.png") {
             if (error) *error = "not found: " + path;
             return 0;
         }
         return 7;
     }
-    std::string path_of(VibeFieldType, uint32_t id) const override { return id == 7 ? "x.png" : "?"; }
+    std::string path_of(GamicFieldType, uint32_t id) const override { return id == 7 ? "x.png" : "?"; }
 };
 
 struct Fixture {
@@ -60,7 +60,7 @@ struct Fixture {
     FakeAssets assets;
     Serializer ser{world, assets, std::filesystem::temp_directory_path().string()};
     Fixture() {
-        for (const VibeTypeDesc* d : {&type_desc<VibeTransform>(), &type_desc<VibeRigidBody>(), &type_desc<VibeMeshRenderer>()})
+        for (const GamicTypeDesc* d : {&type_desc<GamicTransform>(), &type_desc<GamicRigidBody>(), &type_desc<GamicMeshRenderer>()})
             world.register_type(type_from_desc(*d, true), nullptr, nullptr);
         world.register_type(type_from_desc(type_desc<Health>(), false), nullptr, nullptr);
         world.register_type(type_from_desc(type_desc<Tag>(), false), nullptr, nullptr);
@@ -71,13 +71,13 @@ struct Fixture {
 
 TEST_CASE("entities: create, destroy, generation reuse") {
     World w;
-    VibeEntity a = w.create("a");
-    VibeEntity b = w.create("b");
+    GamicEntity a = w.create("a");
+    GamicEntity b = w.create("b");
     CHECK(w.alive(a));
     CHECK(w.find("b") == b);
     w.destroy(a);
     CHECK_FALSE(w.alive(a));
-    VibeEntity c = w.create("c");
+    GamicEntity c = w.create("c");
     CHECK(entity_index(c) == entity_index(a)); // slot reused
     CHECK(entity_generation(c) == entity_generation(a) + 1);
     CHECK_FALSE(w.alive(a)); // stale handle stays dead
@@ -87,21 +87,21 @@ TEST_CASE("entities: create, destroy, generation reuse") {
 TEST_CASE("components: add/get/remove/query") {
     Fixture f;
     World& w = f.world;
-    const VibeComponentId kH = component_id<Health>(), kT = component_id<VibeTransform>();
-    VibeEntity e1 = w.create("e1"), e2 = w.create("e2"), e3 = w.create("e3");
+    const GamicComponentId kH = component_id<Health>(), kT = component_id<GamicTransform>();
+    GamicEntity e1 = w.create("e1"), e2 = w.create("e2"), e3 = w.create("e3");
     auto* h = static_cast<Health*>(w.add(e1, kH));
     REQUIRE(h);
     CHECK(h->current == 100); // defaults from member initializers
     w.add(e2, kH);
     w.add(e2, kT);
     w.add(e3, kT);
-    auto* t = static_cast<VibeTransform*>(w.get(e3, kT));
+    auto* t = static_cast<GamicTransform*>(w.get(e3, kT));
     CHECK(t->rotation.w == 1.0f);
     CHECK(t->scale.x == 1.0f);
 
-    VibeComponentId both[] = {kH, kT};
-    CHECK(w.query(both, 2) == std::vector<VibeEntity>{e2});
-    VibeComponentId just_h[] = {kH};
+    GamicComponentId both[] = {kH, kT};
+    CHECK(w.query(both, 2) == std::vector<GamicEntity>{e2});
+    GamicComponentId just_h[] = {kH};
     CHECK(w.query(just_h, 1).size() == 2);
 
     CHECK(w.remove(e1, kH));
@@ -114,7 +114,7 @@ TEST_CASE("components: add/get/remove/query") {
 TEST_CASE("layout migration keeps matching fields") {
     World w;
     REQUIRE(w.register_type(type_from_desc(type_desc<Health>(), false), nullptr, nullptr));
-    VibeEntity e = w.create();
+    GamicEntity e = w.create();
     auto* h = static_cast<Health*>(w.add(e, component_id<Health>()));
     h->current = 42;
     h->max = 77;
@@ -133,8 +133,8 @@ TEST_CASE("layout migration keeps matching fields") {
 
 TEST_CASE("serializer: field formats round-trip and errors are actionable") {
     Fixture f;
-    VibeEntity target = f.world.create("target");
-    VibeEntity e = f.world.create("thing");
+    GamicEntity target = f.world.create("target");
+    GamicEntity e = f.world.create("thing");
     std::string err;
     REQUIRE(f.ser.apply_components(e, json::parse(R"({
         "Transform": {"position": [1, 2, 3], "rotation": {"euler": [0, 90, 0]}, "scale": 2},
@@ -142,7 +142,7 @@ TEST_CASE("serializer: field formats round-trip and errors are actionable") {
         "MeshRenderer": {"texture": "a.png", "color": "#ff8000"},
         "Tag": {"label": "hello", "kind": "gamma", "target": "target", "offsets": [[1,0,0],[0,1,0]]}
     })"), &err));
-    auto* t = static_cast<VibeTransform*>(f.world.get(e, component_id<VibeTransform>()));
+    auto* t = static_cast<GamicTransform*>(f.world.get(e, component_id<GamicTransform>()));
     CHECK(t->scale.y == 2.0f);
     CHECK(t->rotation.y == doctest::Approx(0.7071).epsilon(1e-3));
     auto* tag = static_cast<Tag*>(f.world.get(e, component_id<Tag>()));
@@ -173,17 +173,17 @@ TEST_CASE("serializer: field formats round-trip and errors are actionable") {
 TEST_CASE("scenes: prefab merge, forward references, dump keys") {
     Fixture f;
     auto dir = std::filesystem::temp_directory_path();
-    std::ofstream(dir / "vibe_test_prefab.json") << R"({"name": "box", "components": {
+    std::ofstream(dir / "gamic_test_prefab.json") << R"({"name": "box", "components": {
         "Transform": {"scale": 3}, "Health": {"max": 50}}})";
     std::string err;
     REQUIRE(f.ser.load_scene(json::parse(R"({"entities": [
         {"name": "a", "components": {"Tag": {"target": "b"}}},
-        {"name": "b", "prefab": "vibe_test_prefab.json", "components": {"Transform": {"position": [5,0,0]}}},
-        {"prefab": "vibe_test_prefab.json"},
-        {"prefab": "vibe_test_prefab.json"}
+        {"name": "b", "prefab": "gamic_test_prefab.json", "components": {"Transform": {"position": [5,0,0]}}},
+        {"prefab": "gamic_test_prefab.json"},
+        {"prefab": "gamic_test_prefab.json"}
     ]})"), &err));
-    VibeEntity b = f.world.find("b");
-    auto* t = static_cast<VibeTransform*>(f.world.get(b, component_id<VibeTransform>()));
+    GamicEntity b = f.world.find("b");
+    auto* t = static_cast<GamicTransform*>(f.world.get(b, component_id<GamicTransform>()));
     CHECK(t->position.x == 5.0f); // scene override
     CHECK(t->scale.x == 3.0f);    // prefab value kept
     auto* tag = static_cast<Tag*>(f.world.get(f.world.find("a"), component_id<Tag>()));
@@ -215,7 +215,7 @@ TEST_CASE("skinned glTF: skeleton, clips, pose evaluation") {
     Skeleton sk;
     bool skinned = false;
     std::string err;
-    REQUIRE(load_gltf_skinned(std::string(VIBE_TEST_ASSETS) + "/models/plant.gltf", mesh, sk, &skinned, &err));
+    REQUIRE(load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/plant.gltf", mesh, sk, &skinned, &err));
     REQUIRE(skinned);
     CHECK(sk.joints.size() == 4);
     CHECK(sk.joints[2].parent == 1);
@@ -233,6 +233,6 @@ TEST_CASE("skinned glTF: skeleton, clips, pose evaluation") {
     CHECK(std::fabs(tip_posed.x - tip_rest.x) > 0.1f); // the stalk tip swings sideways
     bool not_skinned = true;
     MeshData dummy;
-    CHECK(load_gltf_skinned(std::string(VIBE_TEST_ASSETS) + "/models/gem.gltf", mesh, sk, &not_skinned, &err));
+    CHECK(load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/gem.gltf", mesh, sk, &not_skinned, &err));
     CHECK_FALSE(not_skinned);
 }

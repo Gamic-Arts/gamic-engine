@@ -8,7 +8,7 @@
 
 #include <cstring>
 
-namespace vibe {
+namespace gamic {
 
 bool Inspector::init(SDL_Window* window, SDL_GPUDevice* device, unsigned swapchain_format) {
     if (!window || !device) return false;
@@ -52,15 +52,15 @@ bool Inspector::edit_field(const FieldInfo& f, uint8_t* base, Serializer& s) {
     const char* label = f.name.c_str();
     ImGui::PushID(label);
     bool changed = false;
-    if (f.count > 1 && f.type != VIBE_FIELD_STRING && f.type != VIBE_FIELD_BYTES) {
+    if (f.count > 1 && f.type != GAMIC_FIELD_STRING && f.type != GAMIC_FIELD_BYTES) {
         ImGui::TextDisabled("%s: %s[%u]", label, field_type_name(f.type), f.count);
         ImGui::PopID();
         return false;
     }
     switch (f.type) {
-    case VIBE_FIELD_F32: changed = ImGui::DragFloat(label, reinterpret_cast<float*>(p), 0.05f); break;
-    case VIBE_FIELD_I32: changed = ImGui::DragInt(label, reinterpret_cast<int*>(p)); break;
-    case VIBE_FIELD_U32:
+    case GAMIC_FIELD_F32: changed = ImGui::DragFloat(label, reinterpret_cast<float*>(p), 0.05f); break;
+    case GAMIC_FIELD_I32: changed = ImGui::DragInt(label, reinterpret_cast<int*>(p)); break;
+    case GAMIC_FIELD_U32:
         if (!f.enum_names.empty()) {
             auto* v = reinterpret_cast<uint32_t*>(p);
             const char* cur = *v < f.enum_names.size() ? f.enum_names[*v].c_str() : "?";
@@ -73,13 +73,13 @@ bool Inspector::edit_field(const FieldInfo& f, uint8_t* base, Serializer& s) {
             changed = ImGui::DragScalar(label, ImGuiDataType_U32, p);
         }
         break;
-    case VIBE_FIELD_U64: changed = ImGui::DragScalar(label, ImGuiDataType_U64, p); break;
-    case VIBE_FIELD_BOOL: changed = ImGui::Checkbox(label, reinterpret_cast<bool*>(p)); break;
-    case VIBE_FIELD_VEC2: changed = ImGui::DragFloat2(label, reinterpret_cast<float*>(p), 0.05f); break;
-    case VIBE_FIELD_VEC3: changed = ImGui::DragFloat3(label, reinterpret_cast<float*>(p), 0.05f); break;
-    case VIBE_FIELD_QUAT: changed = ImGui::DragFloat4(label, reinterpret_cast<float*>(p), 0.01f); break;
-    case VIBE_FIELD_COLOR: changed = ImGui::ColorEdit4(label, reinterpret_cast<float*>(p)); break;
-    case VIBE_FIELD_STRING: changed = ImGui::InputText(label, reinterpret_cast<char*>(p), f.size); break;
+    case GAMIC_FIELD_U64: changed = ImGui::DragScalar(label, ImGuiDataType_U64, p); break;
+    case GAMIC_FIELD_BOOL: changed = ImGui::Checkbox(label, reinterpret_cast<bool*>(p)); break;
+    case GAMIC_FIELD_VEC2: changed = ImGui::DragFloat2(label, reinterpret_cast<float*>(p), 0.05f); break;
+    case GAMIC_FIELD_VEC3: changed = ImGui::DragFloat3(label, reinterpret_cast<float*>(p), 0.05f); break;
+    case GAMIC_FIELD_QUAT: changed = ImGui::DragFloat4(label, reinterpret_cast<float*>(p), 0.01f); break;
+    case GAMIC_FIELD_COLOR: changed = ImGui::ColorEdit4(label, reinterpret_cast<float*>(p)); break;
+    case GAMIC_FIELD_STRING: changed = ImGui::InputText(label, reinterpret_cast<char*>(p), f.size); break;
     default: {
         std::string v = s.field_to_json(f, base).dump();
         ImGui::LabelText(label, "%s", v.c_str());
@@ -119,7 +119,7 @@ void Inspector::build(InspectorContext& ctx) {
     if (ImGui::CollapsingHeader("Entities", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::InputText("filter", filter_, sizeof(filter_));
         ImGui::BeginChild("entity_list", ImVec2(0, 160), ImGuiChildFlags_Borders);
-        for (VibeEntity e : ctx.world->entities()) {
+        for (GamicEntity e : ctx.world->entities()) {
             std::string key = ctx.serializer->entity_key(e);
             if (filter_[0] && key.find(filter_) == std::string::npos) continue;
             if (ImGui::Selectable(key.c_str(), e == selected_)) selected_ = e;
@@ -130,7 +130,7 @@ void Inspector::build(InspectorContext& ctx) {
     if (ctx.world->alive(selected_) && ImGui::CollapsingHeader("Selected", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::Text("%s  (id %llu)", ctx.serializer->entity_key(selected_).c_str(),
                     static_cast<unsigned long long>(selected_));
-        for (VibeComponentId id : ctx.world->components_of(selected_)) {
+        for (GamicComponentId id : ctx.world->components_of(selected_)) {
             const TypeInfo* t = ctx.world->type(id);
             ImGui::PushID(static_cast<int>(id));
             bool open = ImGui::TreeNodeEx(t->name.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
@@ -175,4 +175,4 @@ void Inspector::draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain) {
     SDL_EndGPURenderPass(pass);
 }
 
-} // namespace vibe
+} // namespace gamic

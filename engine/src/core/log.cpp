@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <string>
 
-namespace vibe {
+namespace gamic {
 namespace {
 bool g_json = false;
 LogLevel g_min_level = LogLevel::Debug;
@@ -70,4 +70,4 @@ void logf(LogLevel level, const char* category, const char* fmt, ...) {
     log_message(level, category, buf);
 }
 
-} // namespace vibe
+} // namespace gamic

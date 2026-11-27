@@ -5,17 +5,17 @@
 #include <cstdio>
 
 int main(int argc, char** argv) {
-    vibe::Args args;
+    gamic::Args args;
     std::string error;
-    if (!vibe::parse_args(argc, argv, args, &error)) {
-        std::fprintf(stderr, "error: %s\n\n%s", error.c_str(), vibe::usage_text());
-        return vibe::kExitSetup;
+    if (!gamic::parse_args(argc, argv, args, &error)) {
+        std::fprintf(stderr, "error: %s\n\n%s", error.c_str(), gamic::usage_text());
+        return gamic::kExitSetup;
     }
     if (args.help) {
-        std::fputs(vibe::usage_text(), stdout);
-        return vibe::kExitOk;
+        std::fputs(gamic::usage_text(), stdout);
+        return gamic::kExitOk;
     }
-    vibe::log_set_json(args.log_json);
-    vibe::App app;
+    gamic::log_set_json(args.log_json);
+    gamic::App app;
     return app.run(args);
 }

@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace vibe {
+namespace gamic {
 
 enum class LogLevel { Debug = 0, Info = 1, Warn = 2, Error = 3 };
 
@@ -19,9 +19,9 @@ void logf(LogLevel level, const char* category, const char* fmt, ...);
 
 void log_message(LogLevel level, const char* category, const char* message);
 
-} // namespace vibe
+} // namespace gamic
 
-#define VIBE_DEBUG(cat, ...) ::vibe::logf(::vibe::LogLevel::Debug, cat, __VA_ARGS__)
-#define VIBE_INFO(cat, ...) ::vibe::logf(::vibe::LogLevel::Info, cat, __VA_ARGS__)
-#define VIBE_WARN(cat, ...) ::vibe::logf(::vibe::LogLevel::Warn, cat, __VA_ARGS__)
-#define VIBE_ERROR(cat, ...) ::vibe::logf(::vibe::LogLevel::Error, cat, __VA_ARGS__)
+#define GAMIC_DEBUG(cat, ...) ::gamic::logf(::gamic::LogLevel::Debug, cat, __VA_ARGS__)
+#define GAMIC_INFO(cat, ...) ::gamic::logf(::gamic::LogLevel::Info, cat, __VA_ARGS__)
+#define GAMIC_WARN(cat, ...) ::gamic::logf(::gamic::LogLevel::Warn, cat, __VA_ARGS__)
+#define GAMIC_ERROR(cat, ...) ::gamic::logf(::gamic::LogLevel::Error, cat, __VA_ARGS__)

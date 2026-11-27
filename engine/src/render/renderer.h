@@ -12,8 +12,8 @@
 
 #include "assets/skeleton.h"
 
-#include <engine/game_api.h>
-#include <engine/math.h>
+#include <gamic/game_api.h>
+#include <gamic/math.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -31,7 +31,7 @@ struct SDL_GPUCommandBuffer;
 struct SDL_GPURenderPass;
 struct SDL_Window;
 
-namespace vibe {
+namespace gamic {
 
 struct MeshVertex {
     float px, py, pz;
@@ -61,9 +61,9 @@ struct FrameParams {
     Vec3 camera_forward{0, 0, -1};
     bool has_light = false;
     Vec3 light_dir{-0.35f, -1.0f, -0.45f};
-    VibeColor light_color{1, 1, 1, 1};
+    GamicColor light_color{1, 1, 1, 1};
     float light_intensity = 1.0f;
-    VibeColor ambient{0.3f, 0.3f, 0.35f, 1};
+    GamicColor ambient{0.3f, 0.3f, 0.35f, 1};
     float shadow_extent = 25.0f;
     float fog_density = 0.0f;
 };
@@ -89,14 +89,14 @@ public:
 
     // ---- frame building
     void begin_frame(const FrameParams& params);
-    void set_clear_color(VibeColor c) { clear_color_ = c; }
+    void set_clear_color(GamicColor c) { clear_color_ = c; }
     // `joints` (skinning matrices) is required for skinned meshes; null draws the bind pose.
-    void draw_mesh(uint32_t mesh, const Mat4& model, VibeColor color, uint32_t texture, float emissive, bool cast_shadows,
+    void draw_mesh(uint32_t mesh, const Mat4& model, GamicColor color, uint32_t texture, float emissive, bool cast_shadows,
                    const std::vector<Mat4>* joints = nullptr);
-    void draw_sprite(const Mat4& model, Vec2 size, VibeColor color, uint32_t texture, Vec2 uv_min, Vec2 uv_max, int order);
-    void debug_line(Vec3 a, Vec3 b, VibeColor color);
-    void draw_rect(Vec2 pos, Vec2 size, VibeColor color, uint32_t texture); // screen px, top-left
-    void draw_text(Vec2 pos, float scale, VibeColor color, const char* text);
+    void draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint32_t texture, Vec2 uv_min, Vec2 uv_max, int order);
+    void debug_line(Vec3 a, Vec3 b, GamicColor color);
+    void draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture); // screen px, top-left
+    void draw_text(Vec2 pos, float scale, GamicColor color, const char* text);
     Vec2 measure_text(const char* text, float scale) const;
 
     // Optional hook to draw extra UI (e.g. ImGui) directly onto the swapchain after the blit.
@@ -138,7 +138,7 @@ private:
     struct MeshCmd {
         uint32_t mesh;
         Mat4 model;
-        VibeColor color;
+        GamicColor color;
         uint32_t texture;
         float emissive;
         bool cast_shadows;
@@ -199,7 +199,7 @@ private:
     std::vector<GpuMesh> meshes_;           // by asset id; [0] = none
 
     FrameParams frame_;
-    VibeColor clear_color_{0.08f, 0.08f, 0.1f, 1.0f};
+    GamicColor clear_color_{0.08f, 0.08f, 0.1f, 1.0f};
     std::vector<MeshCmd> mesh_cmds_;
     std::vector<Mat4> joint_data_; // kMaxJoints matrices per skinned draw
     std::vector<SpriteCmd> sprite_cmds_;
@@ -212,4 +212,4 @@ private:
     std::string window_capture_path_;
 };
 
-} // namespace vibe
+} // namespace gamic

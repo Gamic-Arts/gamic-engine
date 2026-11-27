@@ -1,4 +1,4 @@
-function(vibe_set_warnings target)
+function(gamic_set_warnings target)
     target_compile_options(${target} PRIVATE
         -Wall -Wextra -Wpedantic
         -Wshadow -Wconversion -Wno-sign-conversion

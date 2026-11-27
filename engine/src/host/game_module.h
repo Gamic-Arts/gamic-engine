@@ -2,14 +2,14 @@
 // crash guard so a bad edit pauses the game instead of killing the engine.
 #pragma once
 
-#include <engine/game_api.h>
+#include <gamic/game_api.h>
 
 #include <chrono>
 #include <filesystem>
 #include <functional>
 #include <string>
 
-namespace vibe {
+namespace gamic {
 
 class GameModule {
 public:
@@ -21,7 +21,7 @@ public:
     bool poll_reload(std::string* error);
     bool reload(std::string* error);
 
-    const VibeGameExports* exports() const { return exports_; }
+    const GamicGameExports* exports() const { return exports_; }
     const std::string& path() const { return path_; }
     int generation() const { return generation_; }
 
@@ -33,12 +33,12 @@ public:
     void clear_fault() { faulted_ = false, fault_message_.clear(); }
 
 private:
-    bool open_copy(void** handle, const VibeGameExports** exports, std::string* copy_path, std::string* error);
+    bool open_copy(void** handle, const GamicGameExports** exports, std::string* copy_path, std::string* error);
     void close_current();
 
     std::string path_;
     void* handle_ = nullptr;
-    const VibeGameExports* exports_ = nullptr;
+    const GamicGameExports* exports_ = nullptr;
     std::string loaded_copy_;
     std::filesystem::file_time_type loaded_mtime_{};
     std::chrono::steady_clock::time_point last_poll_{};
@@ -49,4 +49,4 @@ private:
 
 void install_crash_guard();
 
-} // namespace vibe
+} // namespace gamic

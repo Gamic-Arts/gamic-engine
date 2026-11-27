@@ -1,5 +1,5 @@
 {
-  "game": "arena",
+  "game": "testbed",
   "description": "Two skinned plants: one looping 'sway', one non-looping 'bounce'.",
   "entities": [
     {
@@ -54,19 +54,6 @@
             10,
             0.5,
             10
-          ]
-        }
-      }
-    },
-    {
-      "name": "player",
-      "prefab": "prefabs/player.json",
-      "components": {
-        "Transform": {
-          "position": [
-            0,
-            1,
-            8
           ]
         }
       }

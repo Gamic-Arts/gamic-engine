@@ -2,7 +2,7 @@
 
 #include "core/log.h"
 
-#include <engine/game.h>
+#include <gamic/game.h>
 
 #include <SDL3/SDL.h>
 
@@ -11,14 +11,17 @@
 #include <fstream>
 #include <iostream>
 
-#ifndef VIBE_DEFAULT_ASSET_DIR
-#define VIBE_DEFAULT_ASSET_DIR "assets"
+#ifndef GAMIC_DEFAULT_ASSET_DIR
+#define GAMIC_DEFAULT_ASSET_DIR "assets"
 #endif
-#ifndef VIBE_SHADER_DIR
-#define VIBE_SHADER_DIR "engine/shaders"
+#ifndef GAMIC_DEFAULT_GAME
+#define GAMIC_DEFAULT_GAME "testbed"
+#endif
+#ifndef GAMIC_SHADER_DIR
+#define GAMIC_SHADER_DIR "engine/shaders"
 #endif
 
-namespace vibe {
+namespace gamic {
 namespace fs = std::filesystem;
 
 namespace {
@@ -33,17 +36,17 @@ bool write_text_file(const std::string& path, const std::string& text) {
     return static_cast<bool>(out);
 }
 
-const VibeTypeDesc* const kBuiltinTypes[] = {
-    &type_desc<VibeTransform>(),    &type_desc<VibeSprite>(),    &type_desc<VibeMeshRenderer>(),
-    &type_desc<VibeCamera>(),       &type_desc<VibeDirectionalLight>(), &type_desc<VibeRigidBody>(),
-    &type_desc<VibeCharacterController>(), &type_desc<VibeAnimator>(),
+const GamicTypeDesc* const kBuiltinTypes[] = {
+    &type_desc<GamicTransform>(),    &type_desc<GamicSprite>(),    &type_desc<GamicMeshRenderer>(),
+    &type_desc<GamicCamera>(),       &type_desc<GamicDirectionalLight>(), &type_desc<GamicRigidBody>(),
+    &type_desc<GamicCharacterController>(), &type_desc<GamicAnimator>(),
 };
 } // namespace
 
 App::App() = default;
 App::~App() = default;
 
-VibePointer App::api_pointer() const {
+GamicPointer App::api_pointer() const {
     return {pointer_pos_, pointer_down_, pointer_down_ && !pointer_prev_, !pointer_down_ && pointer_prev_};
 }
 
@@ -58,10 +61,10 @@ Vec2 App::window_to_virtual(float x, float y) const {
 }
 
 void App::update_animators(float dt) {
-    const VibeComponentId ids[] = {component_id<VibeAnimator>(), component_id<VibeMeshRenderer>()};
-    for (VibeEntity e : world_.query(ids, 2)) {
-        auto& an = *static_cast<VibeAnimator*>(world_.get(e, ids[0]));
-        auto& mr = *static_cast<VibeMeshRenderer*>(world_.get(e, ids[1]));
+    const GamicComponentId ids[] = {component_id<GamicAnimator>(), component_id<GamicMeshRenderer>()};
+    for (GamicEntity e : world_.query(ids, 2)) {
+        auto& an = *static_cast<GamicAnimator*>(world_.get(e, ids[0]));
+        auto& mr = *static_cast<GamicMeshRenderer*>(world_.get(e, ids[1]));
         const Skeleton* sk = assets_->skeleton(mr.mesh.id);
         if (!sk || !an.clip[0] || !an.playing) continue;
         const AnimClip* clip = sk->clip(an.clip);
@@ -70,8 +73,8 @@ void App::update_animators(float dt) {
             std::string key = world_.name(e) + "/" + an.clip;
             if (std::find(warned.begin(), warned.end(), key) == warned.end()) {
                 warned.push_back(key);
-                VIBE_WARN("anim", "entity %s: no clip \"%s\" in %s (clips: %s)", world_.name(e).c_str(), an.clip,
-                          assets_->path_of(VIBE_FIELD_MESH, mr.mesh.id).c_str(), sk->clip_names().c_str());
+                GAMIC_WARN("anim", "entity %s: no clip \"%s\" in %s (clips: %s)", world_.name(e).c_str(), an.clip,
+                          assets_->path_of(GAMIC_FIELD_MESH, mr.mesh.id).c_str(), sk->clip_names().c_str());
             }
             continue;
         }
@@ -87,13 +90,13 @@ void App::update_animators(float dt) {
     }
 }
 
-bool App::api_action(VibeActionId id, int kind) const {
+bool App::api_action(GamicActionId id, int kind) const {
     int idx = action_map_.index_of(id);
     if (idx < 0) {
-        static std::vector<VibeActionId> warned;
+        static std::vector<GamicActionId> warned;
         if (std::find(warned.begin(), warned.end(), id) == warned.end()) {
             warned.push_back(id);
-            VIBE_WARN("input", "game queried unknown action id 0x%08x — is it defined in config/input.json?", id);
+            GAMIC_WARN("input", "game queried unknown action id 0x%08x — is it defined in config/input.json?", id);
         }
         return false;
     }
@@ -102,16 +105,16 @@ bool App::api_action(VibeActionId id, int kind) const {
 
 // ---- Setup ------------------------------------------------------------------------------------
 std::string App::resolve_game_path() const {
-    std::string g = args_.game.empty() ? (scenario_.game.empty() ? "arena" : scenario_.game) : args_.game;
+    std::string g = args_.game.empty() ? (scenario_.game.empty() ? GAMIC_DEFAULT_GAME : scenario_.game) : args_.game;
     if (g.find('/') != std::string::npos || (g.size() > 6 && g.substr(g.size() - 6) == ".dylib")) return g;
     const char* base = SDL_GetBasePath();
     return (fs::path(base ? base : "") / ("libgame_" + g + ".dylib")).string();
 }
 
 bool App::setup(std::string* error) {
-    assets_dir_ = args_.assets_dir.empty() ? VIBE_DEFAULT_ASSET_DIR : args_.assets_dir;
+    assets_dir_ = args_.assets_dir.empty() ? GAMIC_DEFAULT_ASSET_DIR : args_.assets_dir;
     physics_debug_ = args_.physics_debug;
-    VIBE_INFO("engine", "assets: %s", assets_dir_.c_str());
+    GAMIC_INFO("engine", "assets: %s", assets_dir_.c_str());
 
     // The GPU API needs the video subsystem even when no window is created (headless).
     if (!SDL_Init(args_.no_gpu ? 0 : SDL_INIT_VIDEO)) {
@@ -120,7 +123,7 @@ bool App::setup(std::string* error) {
     }
     sdl_initialized_ = true;
     if (!args_.headless) {
-        window_ = SDL_CreateWindow("vibe", args_.width, args_.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        window_ = SDL_CreateWindow("gamic", args_.width, args_.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!window_) {
             *error = std::string("SDL_CreateWindow failed: ") + SDL_GetError();
             return false;
@@ -133,7 +136,7 @@ bool App::setup(std::string* error) {
     rd.use_gpu = !args_.no_gpu;
     rd.debug_gpu = args_.gpu_debug;
     rd.window = window_;
-    rd.shader_dir = VIBE_SHADER_DIR;
+    rd.shader_dir = GAMIC_SHADER_DIR;
     std::string render_error;
     if (!renderer_.init(rd, &render_error)) {
         // Only a missing GPU may degrade to the null renderer; shader/pipeline errors are real bugs.
@@ -141,7 +144,7 @@ bool App::setup(std::string* error) {
             *error = render_error;
             return false;
         }
-        VIBE_WARN("render", "%s — falling back to null renderer (no screenshots)", render_error.c_str());
+        GAMIC_WARN("render", "%s — falling back to null renderer (no screenshots)", render_error.c_str());
         renderer_.shutdown();
         rd.use_gpu = false;
         renderer_.init(rd, nullptr);
@@ -152,7 +155,7 @@ bool App::setup(std::string* error) {
     physics_ = std::make_unique<PhysicsWorld>();
     audio_.init(!args_.headless && args_.audio);
 
-    for (const VibeTypeDesc* d : kBuiltinTypes)
+    for (const GamicTypeDesc* d : kBuiltinTypes)
         if (!world_.register_type(type_from_desc(*d, true), nullptr, error)) return false;
 
     std::string input_path = (fs::path(assets_dir_) / "config" / "input.json").string();
@@ -167,7 +170,7 @@ bool App::setup(std::string* error) {
     std::string game_path = resolve_game_path();
     if (!game_.load(game_path, error)) return false;
     if (!register_game_types(false, error)) return false;
-    VIBE_INFO("host", "loaded game \"%s\" from %s (state %u bytes, %u component types)", game_.exports()->name,
+    GAMIC_INFO("host", "loaded game \"%s\" from %s (state %u bytes, %u component types)", game_.exports()->name,
               game_path.c_str(), state_type_.size, game_.exports()->component_count);
 
     if (window_ && renderer_.has_gpu())
@@ -182,7 +185,7 @@ bool App::setup(std::string* error) {
                 *error = err;
                 return false;
             }
-            VIBE_WARN("debug", "%s — debug server disabled", err.c_str());
+            GAMIC_WARN("debug", "%s — debug server disabled", err.c_str());
         }
     }
     return true;
@@ -206,13 +209,13 @@ int App::run(const Args& args) {
     if (!args_.scenario.empty()) {
         std::string error;
         if (!load_scenario(args_.scenario, scenario_, &error)) {
-            VIBE_ERROR("scenario", "%s", error.c_str());
+            GAMIC_ERROR("scenario", "%s", error.c_str());
             return kExitSetup;
         }
     }
     std::string error;
     if (!setup(&error)) {
-        VIBE_ERROR("engine", "%s", error.c_str());
+        GAMIC_ERROR("engine", "%s", error.c_str());
         teardown();
         return kExitSetup;
     }
@@ -223,7 +226,7 @@ int App::run(const Args& args) {
 
 // ---- Game lifecycle ---------------------------------------------------------------------------
 bool App::register_game_types(bool reloading, std::string* error) {
-    const VibeGameExports* ex = game_.exports();
+    const GamicGameExports* ex = game_.exports();
     TypeInfo st = type_from_desc(*ex->state_type, false);
     if (!reloading || state_.empty()) {
         state_ = st.defaults;
@@ -232,7 +235,7 @@ bool App::register_game_types(bool reloading, std::string* error) {
         migrate_instance(state_type_, state_.data(), st, migrated.data());
         std::string notes;
         for (const auto& n : describe_layout_change(state_type_, st)) notes += " " + n;
-        VIBE_WARN("host", "game state %s layout changed, migrated:%s", st.name.c_str(), notes.c_str());
+        GAMIC_WARN("host", "game state %s layout changed, migrated:%s", st.name.c_str(), notes.c_str());
         state_ = std::move(migrated);
     }
     state_type_ = std::move(st);
@@ -245,7 +248,7 @@ bool App::register_game_types(bool reloading, std::string* error) {
         if (!notes.empty()) {
             std::string s;
             for (const auto& n : notes) s += " " + n;
-            VIBE_WARN("host", "component %s layout changed, migrated:%s", t.name.c_str(), s.c_str());
+            GAMIC_WARN("host", "component %s layout changed, migrated:%s", t.name.c_str(), s.c_str());
         }
     }
     return true;
@@ -264,17 +267,17 @@ void App::init_game(uint64_t seed) {
     record_prev_.assign(action_map_.count(), 0);
     std::fill(raw_actions_.begin(), raw_actions_.end(), 0);
     actions_.resize(action_map_.count());
-    VibeInitInfo info{seed, scene_override_.empty() ? nullptr : scene_override_.c_str()};
-    const VibeGameExports* ex = game_.exports();
+    GamicInitInfo info{seed, scene_override_.empty() ? nullptr : scene_override_.c_str()};
+    const GamicGameExports* ex = game_.exports();
     game_.guarded("init", [&] { ex->init(state_.data(), &api_, &info); });
 }
 
 bool App::reload_game(std::string* error) {
     if (!game_.reload(error)) return false;
     if (!register_game_types(true, error)) return false;
-    const VibeGameExports* ex = game_.exports();
+    const GamicGameExports* ex = game_.exports();
     game_.guarded("on_reload", [&] { ex->on_reload(state_.data(), &api_); });
-    VIBE_INFO("host", "game reloaded (generation %d)", game_.generation());
+    GAMIC_INFO("host", "game reloaded (generation %d)", game_.generation());
     toast_ = "game reloaded";
     toast_until_ = now_seconds() + 2.0;
     return true;
@@ -287,9 +290,9 @@ bool App::tick() {
     pointer_down_ = pointer_raw_ || pointer_latched_;
     pointer_latched_ = false;
     record_tick();
-    VibeFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
+    GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
                      renderer_.height()};
-    const VibeGameExports* ex = game_.exports();
+    const GamicGameExports* ex = game_.exports();
     if (!game_.guarded("update", [&] { ex->update(state_.data(), &api_, &fi); })) return false;
     update_animators(static_cast<float>(timestep_.step));
     physics_->step(world_, static_cast<float>(timestep_.step));
@@ -363,7 +366,7 @@ int App::run_windowed() {
             case SDL_SCANCODE_F12: screenshot_request = "out/screenshots/tick_" + std::to_string(tick_) + ".png"; break;
             case SDL_SCANCODE_F5: {
                 std::string err;
-                if (!reload_game(&err)) VIBE_ERROR("host", "reload failed: %s", err.c_str());
+                if (!reload_game(&err)) GAMIC_ERROR("host", "reload failed: %s", err.c_str());
                 break;
             }
             default: break;
@@ -376,13 +379,13 @@ int App::run_windowed() {
         if (args_.hot_reload) {
             std::string err;
             if (game_.poll_reload(&err)) {
-                if (!register_game_types(true, &err)) VIBE_ERROR("host", "%s", err.c_str());
-                const VibeGameExports* ex = game_.exports();
+                if (!register_game_types(true, &err)) GAMIC_ERROR("host", "%s", err.c_str());
+                const GamicGameExports* ex = game_.exports();
                 game_.guarded("on_reload", [&] { ex->on_reload(state_.data(), &api_); });
-                VIBE_INFO("host", "game reloaded (generation %d)", game_.generation());
+                GAMIC_INFO("host", "game reloaded (generation %d)", game_.generation());
                 toast_ = "game reloaded", toast_until_ = now_seconds() + 2.0;
             } else if (!err.empty()) {
-                VIBE_ERROR("host", "hot reload failed: %s", err.c_str());
+                GAMIC_ERROR("host", "hot reload failed: %s", err.c_str());
             }
             renderer_.poll_shader_reload();
         }
@@ -410,7 +413,7 @@ int App::run_windowed() {
         for (auto& [client, path] : pending_screenshots_)
             server_.reply(client, {{"ok", ok}, {"path", path}, {"tick", tick_}});
         if (pending_screenshots_.size() > 1)
-            VIBE_WARN("debug", "multiple screenshots requested in one frame; only the first path was written");
+            GAMIC_WARN("debug", "multiple screenshots requested in one frame; only the first path was written");
         pending_screenshots_.clear();
         for (auto& [client, path] : pending_window_captures_)
             server_.reply(client, {{"ok", ok}, {"path", path}, {"tick", tick_}, {"window", true}});
@@ -418,7 +421,7 @@ int App::run_windowed() {
         screenshot_request.clear();
 
         char title[160];
-        std::snprintf(title, sizeof(title), "vibe — %s — tick %llu%s%s%s", game_.exports()->name,
+        std::snprintf(title, sizeof(title), "gamic — %s — tick %llu%s%s%s", game_.exports()->name,
                       static_cast<unsigned long long>(tick_), paused_ ? " [paused]" : "",
                       game_.faulted() ? " [CRASHED]" : "", args_.record.empty() ? "" : " [REC]");
         SDL_SetWindowTitle(window_, title);
@@ -433,7 +436,7 @@ int App::run_serve() {
     init_game(args_.seed.value_or(1));
     paused_ = true;
     double last = now_seconds();
-    VIBE_INFO("serve", "serving \"%s\" on port %d (paused; send {\"cmd\":\"step\"} or \"resume\")",
+    GAMIC_INFO("serve", "serving \"%s\" on port %d (paused; send {\"cmd\":\"step\"} or \"resume\")",
               game_.exports()->name, server_.port());
     while (!quit_) {
         poll_debug_server();
@@ -483,7 +486,7 @@ int App::run_headless() {
         if (idx < 0) {
             std::string known;
             for (int a = 0; a < action_map_.count(); ++a) known += (a ? ", " : "") + action_map_.name(a);
-            VIBE_ERROR("scenario", "unknown action \"%s\" at frame %llu (known: %s)", in.action.c_str(),
+            GAMIC_ERROR("scenario", "unknown action \"%s\" at frame %llu (known: %s)", in.action.c_str(),
                        static_cast<unsigned long long>(in.frame), known.c_str());
             return kExitSetup;
         }
@@ -491,8 +494,8 @@ int App::run_headless() {
     }
     std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.frame < b.frame; });
 
-    if (!sc.description.empty()) VIBE_INFO("scenario", "%s", sc.description.c_str());
-    VIBE_INFO("scenario", "game \"%s\", %llu ticks, seed %llu%s%s", game_.exports()->name,
+    if (!sc.description.empty()) GAMIC_INFO("scenario", "%s", sc.description.c_str());
+    GAMIC_INFO("scenario", "game \"%s\", %llu ticks, seed %llu%s%s", game_.exports()->name,
               static_cast<unsigned long long>(sc.frames), static_cast<unsigned long long>(sc.seed),
               sc.scene.empty() ? "" : ", scene ", sc.scene.c_str());
 
@@ -546,17 +549,17 @@ int App::run_headless() {
     nlohmann::json state = dump();
     if (!sc.dump_state.empty()) {
         if (write_text_file(sc.dump_state, state.dump(2) + "\n")) {
-            VIBE_INFO("scenario", "state written: %s", sc.dump_state.c_str());
+            GAMIC_INFO("scenario", "state written: %s", sc.dump_state.c_str());
             summary["dump_state"] = sc.dump_state;
         } else {
-            VIBE_ERROR("scenario", "failed to write %s", sc.dump_state.c_str());
+            GAMIC_ERROR("scenario", "failed to write %s", sc.dump_state.c_str());
         }
     }
     std::vector<ScenarioExpect> final_expects;
     for (const auto& x : sc.expect)
         if (x.frame < 0 || x.frame == static_cast<int64_t>(sc.frames)) final_expects.push_back(x);
     for (auto& m : evaluate_expectations(final_expects, state)) failures.push_back(m);
-    for (const auto& msg : failures) VIBE_ERROR("expect", "%s", msg.c_str());
+    for (const auto& msg : failures) GAMIC_ERROR("expect", "%s", msg.c_str());
     summary["expectations"] = sc.expect.size();
     summary["failures"] = failures;
     int code = !failures.empty() ? kExitExpectFailed : screenshot_failed ? kExitSetup : kExitOk;
@@ -565,4 +568,4 @@ int App::run_headless() {
     return code;
 }
 
-} // namespace vibe
+} // namespace gamic

@@ -1,0 +1,25 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_Light
+{
+    float4x4 light_view_proj;
+};
+
+struct type_Object
+{
+    float4x4 model;
+    float4x4 unused_normal_matrix;
+};
+
+struct type_Joints
+{
+    float4x4 joints[64];
+};
+
+fragment void fs_main()
+{
+}
+

@@ -1,0 +1,21 @@
+{
+  "description": "UI layer: clicking the Respawn button (bottom-right) teleports the player back to spawn.",
+  "game": "arena",
+  "scene": "scenes/test_collect.json",
+  "frames": 60,
+  "input": [
+    { "frame": 0,  "action": "move_down", "down": true },
+    { "frame": 30, "action": "move_down", "down": false },
+    { "frame": 40, "pointer": [1179, 682], "down": true },
+    { "frame": 42, "pointer": [1179, 682], "down": false },
+    { "frame": 50, "pointer": [200, 300], "down": true },
+    { "frame": 52, "pointer": [200, 300], "down": false }
+  ],
+  "screenshots": [ { "frame": 41, "path": "out/arena_ui/pressed.png" } ],
+  "expect": [
+    { "path": "/entities/player/Transform/position/2", "op": ">", "value": 6.5, "frame": 39 },
+    { "path": "/state/respawns", "op": "==", "value": 0, "frame": 39 },
+    { "path": "/state/respawns", "op": "==", "value": 1 },
+    { "path": "/entities/player/Transform/position/2", "op": "<", "value": 4.2 }
+  ]
+}

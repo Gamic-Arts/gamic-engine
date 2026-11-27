@@ -28,9 +28,23 @@ endif()
 include(cmake/CPM.cmake)
 include(cmake/Dependencies.cmake)
 include(cmake/Warnings.cmake)
+include(cmake/Shaders.cmake)
+
+# Each game is a hot-reloadable dylib: build/<preset>/bin/libgame_<name>.dylib
+function(vibe_add_game name)
+    add_library(game_${name} SHARED ${ARGN})
+    target_link_libraries(game_${name} PRIVATE vibe_game_api vibe_json)
+    set_target_properties(game_${name} PROPERTIES
+        OUTPUT_NAME game_${name}
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        XCODE_GENERATE_SCHEME ON) # Xcode: build this scheme while vibe runs to hot reload
+    vibe_set_warnings(game_${name})
+endfunction()
 
 add_subdirectory(engine)
-add_subdirectory(game)
+add_subdirectory(games/orbs)
+add_subdirectory(games/arena)
 
 if(VIBE_BUILD_TESTS)
     enable_testing()

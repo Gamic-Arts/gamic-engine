@@ -24,16 +24,25 @@
       "inherits": "dev",
       "binaryDir": "${sourceDir}/build/asan",
       "cacheVariables": { "VIBE_SANITIZE": "ON" }
+    },
+    {
+      "name": "xcode",
+      "displayName": "Xcode project (build/xcode/vibe.xcodeproj)",
+      "inherits": "dev",
+      "generator": "Xcode",
+      "binaryDir": "${sourceDir}/build/xcode"
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
-    { "name": "asan", "configurePreset": "asan" }
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "xcode", "configurePreset": "xcode", "configuration": "Debug" }
   ],
   "testPresets": [
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
     { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
-    { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } }
+    { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } },
+    { "name": "xcode", "configurePreset": "xcode", "configuration": "Debug", "output": { "outputOnFailure": true } }
   ]
 }

@@ -1,0 +1,17 @@
+{
+  "description": "Hold forward for 1.5s: the character walks toward -Z, picks up gem_0 on the way, stays grounded.",
+  "game": "arena",
+  "frames": 120,
+  "seed": 7,
+  "input": [
+    { "frame": 0,  "action": "move_up", "down": true },
+    { "frame": 90, "action": "move_up", "down": false }
+  ],
+  "screenshots": [ { "frame": 120, "path": "out/arena_walk/end.png" } ],
+  "expect": [
+    { "path": "/entities/player/Transform/position/2", "op": "<", "value": 0.5 },
+    { "path": "/entities/player/CharacterController/on_ground", "op": "==", "value": true },
+    { "path": "/state/score", "op": ">=", "value": 1 },
+    { "path": "/entities/player/Transform/position/2", "op": "<", "value": 5.5, "frame": 45 }
+  ]
+}

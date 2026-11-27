@@ -1,5 +1,7 @@
 #include "scenario/scenario.h"
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 
 namespace vibe {
@@ -17,6 +19,8 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
     if (!doc.is_object()) return fail(error, "scenario must be a JSON object");
     try {
         out.description = doc.value("description", "");
+        out.game = doc.value("game", "");
+        out.scene = doc.value("scene", "");
         out.frames = doc.value("frames", uint64_t{60});
         out.seed = doc.value("seed", uint64_t{1});
         out.dump_state = doc.value("dump_state", "");
@@ -24,7 +28,15 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
         for (const auto& e : doc.value("input", nlohmann::json::array())) {
             ScenarioInput in;
             in.frame = e.at("frame").get<uint64_t>();
-            in.action = e.at("action").get<std::string>();
+            if (e.contains("pointer")) {
+                const auto& p = e["pointer"];
+                if (!p.is_array() || p.size() != 2) return fail(error, "\"pointer\" must be [x, y] in virtual pixels");
+                in.has_pointer = true;
+                in.pointer_x = p[0].get<float>();
+                in.pointer_y = p[1].get<float>();
+            } else {
+                in.action = e.at("action").get<std::string>();
+            }
             in.down = e.value("down", true);
             out.input.push_back(std::move(in));
         }
@@ -39,6 +51,10 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
             x.path = e.at("path").get<std::string>();
             x.op = e.value("op", "==");
             x.value = e.value("value", nlohmann::json());
+            x.frame = e.value("frame", int64_t{-1});
+            if (x.frame > static_cast<int64_t>(out.frames))
+                return fail(error, "expect on \"" + x.path + "\" at frame " + std::to_string(x.frame) +
+                                       " is beyond scenario length");
             static const char* kOps[] = {"==", "!=", "<", "<=", ">", ">=", "exists"};
             bool known = false;
             for (const char* op : kOps) known |= x.op == op;
@@ -65,6 +81,12 @@ bool load_scenario(const std::string& path, Scenario& out, std::string* error) {
     return parse_scenario(doc, out, error);
 }
 
+namespace {
+// float32 values round-trip through JSON as doubles (0.8f -> 0.800000011920929), so numeric
+// equality uses a tiny relative tolerance.
+bool num_eq(double a, double b) { return std::fabs(a - b) <= 1e-6 * std::max({1.0, std::fabs(a), std::fabs(b)}); }
+} // namespace
+
 std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>& expects,
                                                const nlohmann::json& state) {
     std::vector<std::string> failures;
@@ -85,10 +107,10 @@ std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>
         const nlohmann::json& actual = state.at(ptr);
         bool ok = false;
         if (x.op == "==") {
-            ok = (actual.is_number() && x.value.is_number()) ? actual.get<double>() == x.value.get<double>()
+            ok = (actual.is_number() && x.value.is_number()) ? num_eq(actual.get<double>(), x.value.get<double>())
                                                              : actual == x.value;
         } else if (x.op == "!=") {
-            ok = (actual.is_number() && x.value.is_number()) ? actual.get<double>() != x.value.get<double>()
+            ok = (actual.is_number() && x.value.is_number()) ? !num_eq(actual.get<double>(), x.value.get<double>())
                                                              : actual != x.value;
         } else {
             if (!actual.is_number() || !x.value.is_number()) {

@@ -4,6 +4,8 @@
     "move_right": ["D", "Right"],
     "move_up":    ["W", "Up"],
     "move_down":  ["S", "Down"],
-    "primary":    ["Space"]
+    "turn_left":  ["Q"],
+    "turn_right": ["E"],
+    "jump":       ["Space"]
   }
 }

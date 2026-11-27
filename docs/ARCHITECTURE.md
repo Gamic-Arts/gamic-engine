@@ -3,42 +3,107 @@
 ## Process model
 
 ```
-vibe (executable)                         libgame.dylib (hot reloaded)
-├─ App: loop, windowed/headless           └─ vibe_get_game_exports() -> VibeGameExports
-├─ Renderer (SDL GPU → offscreen RT)          init / on_reload / update / render / dump_state
-├─ ActionMap + ActionState (input)
-├─ GameModule (dlopen copy, reload, crash guard)
-└─ game memory block (engine-owned)  ◄── game state lives here, survives reloads
+vibe (executable)                                   libgame_<name>.dylib (hot reloaded)
+├─ App: windowed | headless scenario | serve | validate   └─ vibe_get_game_exports()
+├─ World: sparse-set ECS of reflected POD components          state_type (reflected struct)
+├─ Serializer: JSON <-> fields/components/scenes/dumps        components[] (reflected structs)
+├─ Assets: path <-> handle (textures, meshes, sounds)         init / on_reload / update / render
+├─ Renderer (SDL GPU, Metal): shadow + main pass -> offscreen target -> window / PNG
+├─ PhysicsWorld (Jolt): RigidBody + CharacterController <-> bodies
+├─ Audio (miniaudio) · DebugServer (TCP JSON lines) · Inspector (ImGui)
+└─ GameModule: dlopen copy, reload on change, crash guard
 ```
 
 The only contract is `engine/include/engine/game_api.h`: plain C structs and function pointers,
-versioned with `VIBE_ENGINE_API_VERSION`. The game links nothing from the engine.
+versioned with `VIBE_ENGINE_API_VERSION`. Games link nothing from the engine.
 
-## Frame flow
+## Reflection and the ECS
 
-- **Fixed timestep** at 60 Hz (`core/timestep.h`). `update` is called only in whole ticks;
-  `render` gets an `alpha` for interpolation. Windowed mode caps backlog at 5 ticks per frame.
-- **Input** is sampled once per tick into actions. Key presses between ticks are latched so short
-  taps aren't lost. Headless runs set the same actions from the scenario script.
-- **Rendering** always targets a fixed-size offscreen texture (virtual resolution, default 1280×720).
-  Windowed mode blits it letterboxed to the swapchain; screenshots read it back, so headless and
-  windowed pixels match.
+Every piece of persistent data is described by a `VibeTypeDesc` (name, size, fields with type +
+offset, default instance). Games declare it with `VIBE_REFLECT`; built-in components are declared
+the same way in `game.h`. The engine deep-copies descriptors into `TypeInfo` (dylib pointers die
+on unload) and uses them for:
+
+- **storage**: `World` keeps one byte pool per component type (sparse set, swap-remove)
+- **scenes/prefabs**: JSON objects map to fields by name, with type-aware parsing (enum names,
+  `"#rrggbb"`, `{"euler": [...]}`, asset paths, entity names with forward references)
+- **dumps**: the same JSON shape, consumed by scenario `expect`, the debug server and MCP
+- **migration**: on hot reload, if a type's layout hash changed, every instance (and the game
+  state) is rebuilt field-by-field: same name + type ⇒ copied, otherwise default + log note
+- **inspector**: generic field editors per type
+
+## Tick
+
+```
+snapshot transforms (for interpolation) -> actions.step(raw input) -> record
+-> game.update -> physics.step (ECS->Jolt sync, characters, simulate, Jolt->ECS, contacts)
+```
+Fixed 60 Hz. Rendering interpolates Transform between the last two ticks (`alpha`). Determinism:
+fixed dt, seeded `Rng` in state, ordered iteration everywhere (entity index order; `std::map` in
+physics), Jolt single-threaded with `CROSS_PLATFORM_DETERMINISTIC`. Covered by ctest
+`determinism.*` (byte-identical dumps across runs).
+
+## Rendering
+
+All passes target a fixed-size offscreen color+depth texture (default 1280×720):
+1. **shadow**: depth-only, orthographic light frustum around the camera focus, texel-snapped
+2. **main**: lit meshes (Lambert + Blinn spec + hemispheric ambient + 3×3 PCF + exp² fog),
+   world sprites (sorted by `order`), debug lines, screen-space UI quads/text
+3. readback to PNG (screenshots) and/or letterboxed blit to the swapchain; ImGui draws on the
+   swapchain afterward so it never appears in screenshots.
+
+Shaders are authored in **HLSL** (`engine/shaders/*.hlsl`, SDL GPU register conventions) and
+compiled at build time by **SDL_shadercross** (DXC → SPIR-V → SPIRV-Cross) to MSL and SPIR-V in
+`build/<preset>/shaders/`. The renderer picks MSL on Metal and SPIR-V on Vulkan, and reloads the
+compiled files when they change. A failed pipeline build keeps the old pipelines when it happens
+during a reload, and fails startup when it happens at init. `tools/build_shadercross.sh` builds the
+toolchain once. Without it, CMake copies the committed outputs in `engine/shaders/compiled/`, and
+ctest `shaders.up_to_date` keeps those in sync. Note: shadercross assigns vertex input locations in
+declaration order, not by semantic number.
+
+## Skeletal animation
+
+Skinned glTF files (JOINTS_0/WEIGHTS_0 + a skin) load into a `Skeleton`: joints, inverse bind
+matrices, and clips with linear, step or cubic channels. The `Animator` component (clip, time,
+speed, loop, playing) is advanced by the engine every tick, so it's deterministic and dumpable.
+Rendering evaluates the pose on the CPU (≤ 64 joints) and skins on the GPU (`mesh_skinned`,
+`shadow_skinned`).
+
+## In-game UI
+
+`engine/include/engine/ui.h` is header-only immediate-mode UI on top of `draw_rect`/`draw_text`,
+`measure_text` and the per-tick pointer. The same layout function runs in update (input mode: hit
+tests) and render (draw mode), so clicks are deterministic and scenario-testable. UI renders into
+the game image (it shows up in screenshots). The ImGui inspector draws only on the window.
+
+## Asset pipeline
+
+`tools/asset_pipeline.py` validates PNG, glTF (accessor bounds, joint limits, animation targets),
+WAV and JSON references, flags orphan assets, and maintains `assets/manifest.json`. The manifest
+lists every asset with its metadata (sizes, vertex counts, joints, clip durations, sound length) so
+agents can see what's available without opening binaries.
+
+## Physics
+
+`RigidBody` + `Transform` ⇒ Jolt body (static/dynamic/kinematic; box/sphere/capsule; sensors).
+Shape-parameter changes recreate the body; edits to Transform or velocities from game code are
+detected (compared with the last values written back) and applied as teleports/velocity sets.
+`CharacterController` ⇒ `CharacterVirtual` with an inner body so sensors/contacts see it; the engine
+applies gravity, the game sets horizontal velocity and jump velocity. `contacts()` returns
+contacts that began during the previous tick (user data = entity ids).
 
 ## Hot reload
 
 1. `GameModule::poll_reload` checks the dylib mtime every 200 ms and waits until it's 300 ms old.
-2. The dylib is copied to `$TMPDIR/vibe-hot-reload/game_<pid>_<gen>.dylib` and `dlopen`ed. Unique
-   names avoid dyld caching and file-lock problems.
-3. If `state_version` or `state_size` changed, state is zeroed and `init` runs. Otherwise
-   `on_reload` runs and the old state is used as-is.
-4. Game calls run under a signal-based crash guard (SIGSEGV/BUS/FPE/ILL/TRAP/ABRT). A crash pauses
-   the game and shows an overlay. The next successful reload clears it.
+2. It copies to `$TMPDIR/vibe-hot-reload/<name>_<pid>_<gen>.dylib` and `dlopen`s (no dyld cache issues).
+3. Types re-registered → automatic migration; `on_reload` called.
+4. All game calls run under a signal-based crash guard; a crash pauses the game with an overlay
+   until the next successful reload.
 
-## Roadmap hooks
+## Known limits / next steps
 
-- **Phase 2:** component reflection → ECS (engine-owned), JSON scenes, generic state dump, debug
-  command interface (socket/MCP), input record/replay.
-- **3D:** depth buffer + 3D pipeline next to the 2D one, `cgltf` meshes, a perspective camera, and
-  **Jolt Physics** behind a thin `PhysicsWorld` interface (added to `cmake/Dependencies.cmake`).
-- **Cross-platform shaders:** author in HLSL and compile to MSL/SPIR-V/DXIL with SDL_shadercross at
-  build time.
+- Only macOS/Metal has been run. Shaders already compile to SPIR-V for Vulkan (Linux). Windows
+  D3D12 needs DXIL, which shadercross produces on Windows. The platform-specific engine code is the
+  POSIX debug socket, `dlopen` hot reload and signal crash guard: port those for Windows.
+- No transform hierarchy, animation blending, or texture tiling yet; add when a game needs them.
+- glTF loader merges all triangle primitives into one mesh (materials ignored; use MeshRenderer).

@@ -1,0 +1,675 @@
+{
+  "game": "arena",
+  "description": "Main 3D arena: platforms, ramp, crate pyramid, balls, jump pad, gems.",
+  "entities": [
+    {
+      "name": "camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            4,
+            13
+          ]
+        },
+        "Camera": {
+          "fov_y_deg": 60,
+          "fog_density": 0.012
+        }
+      }
+    },
+    {
+      "name": "sun",
+      "components": {
+        "DirectionalLight": {
+          "direction": [
+            -0.45,
+            -1.0,
+            -0.35
+          ],
+          "intensity": 1.05,
+          "shadow_extent": 28
+        }
+      }
+    },
+    {
+      "name": "floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            40,
+            1,
+            40
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "color": "#5b7a55"
+        },
+        "RigidBody": {
+          "motion": "static",
+          "half_extents": [
+            20,
+            0.5,
+            20
+          ]
+        }
+      }
+    },
+    {
+      "name": "wall_n",
+      "prefab": "prefabs/wall.json",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1,
+            -20.5
+          ],
+          "scale": [
+            42,
+            3,
+            1
+          ]
+        },
+        "RigidBody": {
+          "half_extents": [
+            21.0,
+            1.5,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "wall_s",
+      "prefab": "prefabs/wall.json",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1,
+            20.5
+          ],
+          "scale": [
+            42,
+            3,
+            1
+          ]
+        },
+        "RigidBody": {
+          "half_extents": [
+            21.0,
+            1.5,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "wall_e",
+      "prefab": "prefabs/wall.json",
+      "components": {
+        "Transform": {
+          "position": [
+            20.5,
+            1,
+            0
+          ],
+          "scale": [
+            1,
+            3,
+            40
+          ]
+        },
+        "RigidBody": {
+          "half_extents": [
+            0.5,
+            1.5,
+            20.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "wall_w",
+      "prefab": "prefabs/wall.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -20.5,
+            1,
+            0
+          ],
+          "scale": [
+            1,
+            3,
+            40
+          ]
+        },
+        "RigidBody": {
+          "half_extents": [
+            0.5,
+            1.5,
+            20.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "platform_a",
+      "prefab": "prefabs/wall.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -9,
+            0.75,
+            -8
+          ],
+          "scale": [
+            5,
+            1.5,
+            5
+          ]
+        },
+        "MeshRenderer": {
+          "color": "#a0806a"
+        },
+        "RigidBody": {
+          "half_extents": [
+            2.5,
+            0.75,
+            2.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "platform_b",
+      "prefab": "prefabs/wall.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -9,
+            1.75,
+            -14
+          ],
+          "scale": [
+            5,
+            1.5,
+            4
+          ]
+        },
+        "MeshRenderer": {
+          "color": "#b08f78"
+        },
+        "RigidBody": {
+          "half_extents": [
+            2.5,
+            0.75,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "ramp",
+      "prefab": "prefabs/wall.json",
+      "components": {
+        "Transform": {
+          "position": [
+            9,
+            0.9,
+            -7
+          ],
+          "rotation": {
+            "euler": [
+              18,
+              0,
+              0
+            ]
+          },
+          "scale": [
+            4,
+            0.4,
+            7
+          ]
+        },
+        "MeshRenderer": {
+          "color": "#c9b27c"
+        },
+        "RigidBody": {
+          "half_extents": [
+            2,
+            0.2,
+            3.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "ramp_top",
+      "prefab": "prefabs/wall.json",
+      "components": {
+        "Transform": {
+          "position": [
+            9,
+            1.9,
+            -12.5
+          ],
+          "scale": [
+            4,
+            0.4,
+            4.5
+          ]
+        },
+        "MeshRenderer": {
+          "color": "#c9b27c"
+        },
+        "RigidBody": {
+          "half_extents": [
+            2,
+            0.2,
+            2.25
+          ]
+        }
+      }
+    },
+    {
+      "name": "crate_0",
+      "prefab": "prefabs/crate.json",
+      "components": {
+        "Transform": {
+          "position": [
+            3.95,
+            0.5,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "crate_1",
+      "prefab": "prefabs/crate.json",
+      "components": {
+        "Transform": {
+          "position": [
+            5.0,
+            0.5,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "crate_2",
+      "prefab": "prefabs/crate.json",
+      "components": {
+        "Transform": {
+          "position": [
+            6.05,
+            0.5,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "crate_3",
+      "prefab": "prefabs/crate.json",
+      "components": {
+        "Transform": {
+          "position": [
+            4.475,
+            1.5,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "crate_4",
+      "prefab": "prefabs/crate.json",
+      "components": {
+        "Transform": {
+          "position": [
+            5.525,
+            1.5,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "crate_5",
+      "prefab": "prefabs/crate.json",
+      "components": {
+        "Transform": {
+          "position": [
+            5.0,
+            2.5,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "ball_0",
+      "prefab": "prefabs/ball.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -4,
+            0.5,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "name": "ball_1",
+      "prefab": "prefabs/ball.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -5.2,
+            1.3,
+            4.1
+          ]
+        }
+      }
+    },
+    {
+      "name": "ball_2",
+      "prefab": "prefabs/ball.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.1,
+            2.1,
+            4.6
+          ]
+        }
+      }
+    },
+    {
+      "name": "jump_pad",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.05,
+            -10
+          ],
+          "scale": [
+            2.4,
+            0.1,
+            2.4
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "color": "#3ce0ff",
+          "emissive": 0.6,
+          "cast_shadows": false
+        },
+        "RigidBody": {
+          "motion": "static",
+          "shape": "box",
+          "half_extents": [
+            1.2,
+            0.3,
+            1.2
+          ],
+          "is_sensor": true
+        },
+        "JumpPad": {
+          "strength": 13
+        }
+      }
+    },
+    {
+      "name": "gem_0",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "gem_1",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -4,
+            1,
+            -4
+          ]
+        }
+      }
+    },
+    {
+      "name": "gem_2",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            4,
+            1,
+            -4
+          ]
+        }
+      }
+    },
+    {
+      "name": "gem_3",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -9,
+            2.5,
+            -8
+          ]
+        }
+      }
+    },
+    {
+      "name": "gem_4",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -9,
+            3.5,
+            -14
+          ]
+        }
+      }
+    },
+    {
+      "name": "gem_5",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            9,
+            3.1,
+            -12.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "gem_6",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            12,
+            1,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "name": "gem_7",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -12,
+            1,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "name": "gem_8",
+      "prefab": "prefabs/gem.json",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            7,
+            -10
+          ]
+        }
+      }
+    },
+    {
+      "name": "plant_0",
+      "prefab": "prefabs/plant.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -6,
+            0,
+            6
+          ],
+          "scale": 1.4
+        },
+        "Animator": {
+          "speed": 1.0,
+          "time": 0.0
+        }
+      }
+    },
+    {
+      "name": "plant_1",
+      "prefab": "prefabs/plant.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -6.8,
+            0,
+            7
+          ],
+          "scale": 1.4
+        },
+        "Animator": {
+          "speed": 0.8,
+          "time": 0.4
+        }
+      }
+    },
+    {
+      "name": "plant_2",
+      "prefab": "prefabs/plant.json",
+      "components": {
+        "Transform": {
+          "position": [
+            7,
+            0,
+            7
+          ],
+          "scale": 1.4
+        },
+        "Animator": {
+          "speed": 1.2,
+          "time": 0.9
+        }
+      }
+    },
+    {
+      "name": "plant_3",
+      "prefab": "prefabs/plant.json",
+      "components": {
+        "Transform": {
+          "position": [
+            12,
+            0,
+            -2
+          ],
+          "scale": 1.4
+        },
+        "Animator": {
+          "speed": 1.0,
+          "time": 0.2
+        }
+      }
+    },
+    {
+      "name": "plant_4",
+      "prefab": "prefabs/plant.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -14,
+            0,
+            -2
+          ],
+          "scale": 1.4
+        },
+        "Animator": {
+          "speed": 0.9,
+          "time": 1.1
+        }
+      }
+    },
+    {
+      "name": "plant_5",
+      "prefab": "prefabs/plant.json",
+      "components": {
+        "Transform": {
+          "position": [
+            14,
+            0,
+            12
+          ],
+          "scale": 1.4
+        },
+        "Animator": {
+          "speed": 1.1,
+          "time": 0.6
+        }
+      }
+    },
+    {
+      "name": "player",
+      "prefab": "prefabs/player.json",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.0,
+            8
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -16,8 +16,10 @@ namespace vibe {
 
 struct ScenarioInput {
     uint64_t frame = 0;
-    std::string action;
+    std::string action; // empty for pointer events
     bool down = true;
+    bool has_pointer = false; // {"frame": N, "pointer": [x, y], "down": true} — virtual pixels
+    float pointer_x = 0, pointer_y = 0;
 };
 
 struct ScenarioScreenshot {
@@ -26,13 +28,16 @@ struct ScenarioScreenshot {
 };
 
 struct ScenarioExpect {
-    std::string path; // JSON pointer into the game's dump_state output, e.g. "/player/x"
+    std::string path; // JSON pointer into the state dump, e.g. "/state/score" or "/entities/player/Transform/position/0"
     std::string op;   // == != < <= > >= exists
     nlohmann::json value;
+    int64_t frame = -1; // evaluate after this many ticks; -1 = at the end of the run
 };
 
 struct Scenario {
     std::string description;
+    std::string game;  // optional: which game this scenario targets ("arena")
+    std::string scene; // optional: scene override passed to the game's init
     uint64_t frames = 60;
     uint64_t seed = 1;
     std::vector<ScenarioInput> input;

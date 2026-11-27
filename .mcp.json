@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vibe": {
+      "command": "python3",
+      "args": ["tools/vibe_mcp.py"]
+    }
+  }
+}

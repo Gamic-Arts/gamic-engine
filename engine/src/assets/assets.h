@@ -1,0 +1,57 @@
+// Asset registry: path <-> handle for textures, meshes and sounds. Handles are assigned in load
+// order and never reused, so they are stable for the process lifetime (safe in game state).
+//
+// Mesh paths: "builtin:cube" (1x1x1), "builtin:plane" (1x1, XZ, +Y up), "builtin:sphere"
+// (diameter 1), "builtin:capsule" (radius 0.5, cylinder half-height 0.5 => 2 tall), or a .gltf/.glb
+// file (all triangle primitives merged, node transforms applied).
+#pragma once
+
+#include "assets/skeleton.h"
+#include "render/renderer.h"
+#include "world/serialize.h"
+
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace vibe {
+
+class Assets : public AssetResolver {
+public:
+    Assets(Renderer& renderer, std::string assets_dir) : renderer_(renderer), assets_dir_(std::move(assets_dir)) {}
+
+    uint32_t texture(const std::string& path, std::string* error = nullptr);
+    uint32_t mesh(const std::string& path, std::string* error = nullptr);
+    uint32_t sound(const std::string& path, std::string* error = nullptr);
+
+    // Skeleton (joints + clips) for a skinned glTF mesh, or null for static meshes.
+    const Skeleton* skeleton(uint32_t mesh_id) const;
+
+    std::string full_path(const std::string& rel) const;
+    const std::string& sound_full_path(uint32_t id) const;
+
+    uint32_t resolve(VibeFieldType kind, const std::string& path, std::string* error) override;
+    std::string path_of(VibeFieldType kind, uint32_t id) const override;
+
+    // Generates the CPU data for a builtin mesh (exposed for tests).
+    static bool builtin_mesh(const std::string& name, MeshData& out);
+    static bool load_gltf(const std::string& full_path, MeshData& out, std::string* error);
+
+private:
+    struct Table {
+        std::vector<std::string> paths{""}; // index = id; [0] = none
+        std::unordered_map<std::string, uint32_t> ids;
+        std::unordered_map<std::string, std::string> failures; // path -> error (logged once)
+    };
+    uint32_t lookup(Table& t, const std::string& path, std::string* error, bool& found);
+
+    Renderer& renderer_;
+    std::string assets_dir_;
+    Table textures_, meshes_, sounds_;
+    std::vector<std::string> sound_full_paths_{""};
+    std::map<uint32_t, std::unique_ptr<Skeleton>> skeletons_;
+};
+
+} // namespace vibe

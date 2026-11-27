@@ -1,19 +1,32 @@
 #!/usr/bin/env python3
-"""Regenerate placeholder textures in assets/textures (stdlib only, deterministic)."""
-import math, os, struct, sys, zlib
+"""Regenerate placeholder assets (stdlib only, deterministic):
+  textures/player.png, orb.png, checker.png, crate.png
+  models/gem.gltf            (octahedron, embedded buffer; exercises the glTF loader)
+  models/plant.gltf          (4-joint skinned stalk with "sway" + "bounce" clips; exercises skinning)
+  sounds/pickup.wav, jump.wav, pad.wav
+"""
+import base64, math, os, struct, sys, wave, zlib
 
-def write_png(path, w, h, pixel):
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+
+
+def write_png(rel, w, h, pixel):
     raw = bytearray()
     for y in range(h):
         raw.append(0)
         for x in range(w):
             raw.extend(pixel(x, y))
+
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+    path = os.path.join(ROOT, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
         f.write(png)
+
 
 def player(x, y):  # 16x16 teal block with a border and two "eyes"
     if x in (0, 15) or y in (0, 15):
@@ -22,14 +35,227 @@ def player(x, y):  # 16x16 teal block with a border and two "eyes"
         return (240, 250, 255, 255)
     return (60, 200, 210, 255)
 
-def orb(x, y):  # 16x16 soft white disc (tinted by sprite color at draw time)
+
+def orb(x, y):  # 16x16 soft white disc (tinted by sprite color)
     d = math.hypot(x - 7.5, y - 7.5) / 7.5
     a = max(0.0, min(1.0, (1.0 - d) * 4.0))
     v = int(255 * (1.0 - 0.35 * d))
     return (v, v, v, int(a * 255))
 
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "textures")
-os.makedirs(out, exist_ok=True)
-write_png(os.path.join(out, "player.png"), 16, 16, player)
-write_png(os.path.join(out, "orb.png"), 16, 16, orb)
-print("wrote", out, file=sys.stderr)
+
+def checker(x, y):  # 32x18: one pixel per world tile of the orbs arena
+    s = 42 if (x + y) % 2 else 34
+    return (s, s, s + 8, 255)
+
+
+def crate(x, y):  # 32x32 wooden crate
+    border = x < 3 or y < 3 or x > 28 or y > 28
+    diag = abs(x - y) < 2 or abs(x - (31 - y)) < 2
+    plank = (y // 6) % 2
+    if border:
+        return (110, 70, 35, 255)
+    if diag:
+        return (140, 92, 48, 255)
+    base = 185 if plank else 172
+    return (base, int(base * 0.68), int(base * 0.38), 255)
+
+
+def write_gem(rel):
+    top, bot = (0, 0.7, 0), (0, -0.7, 0)
+    ring = [(0.5, 0, 0), (0, 0, -0.5), (-0.5, 0, 0), (0, 0, 0.5)]
+    tris = []
+    for i in range(4):
+        a, b = ring[i], ring[(i + 1) % 4]
+        tris.append((top, b, a))
+        tris.append((bot, a, b))
+    pos, nrm = [], []
+    for t in tris:
+        u = [t[1][k] - t[0][k] for k in range(3)]
+        v = [t[2][k] - t[0][k] for k in range(3)]
+        n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        l = math.sqrt(sum(c * c for c in n)) or 1
+        n = [c / l for c in n]
+        for p in t:
+            pos.extend(p)
+            nrm.extend(n)
+    blob = struct.pack("<%df" % len(pos), *pos) + struct.pack("<%df" % len(nrm), *nrm)
+    count = len(pos) // 3
+    gltf = {
+        "asset": {"version": "2.0", "generator": "tools/gen_placeholder_art.py"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "name": "gem"}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}}]}],
+        "buffers": [{"byteLength": len(blob), "uri": "data:application/octet-stream;base64," + base64.b64encode(blob).decode()}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": count * 12},
+            {"buffer": 0, "byteOffset": count * 12, "byteLength": count * 12},
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": count, "type": "VEC3",
+             "min": [-0.5, -0.7, -0.5], "max": [0.5, 0.7, 0.5]},
+            {"bufferView": 1, "componentType": 5126, "count": count, "type": "VEC3"},
+        ],
+    }
+    import json
+    path = os.path.join(ROOT, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(gltf, f, indent=1)
+
+
+def write_skinned_plant(rel):
+    """4-joint chain (y = 0, 0.5, 1.0, 1.5), 8-sided tapered stalk, clips "sway" (1.6s) and "bounce" (0.8s)."""
+    import json
+    sides, rings, height = 8, 9, 2.0
+    pos, nrm, uv, jnt, wgt, idx = [], [], [], [], [], []
+    for r in range(rings):
+        y = height * r / (rings - 1)
+        w = 0.2 * (1.0 - y / 2.6)
+        seg = min(int(y / 0.5), 3)
+        frac = min(max(y / 0.5 - seg, 0.0), 1.0) if seg < 3 else 0.0
+        for k in range(sides):
+            a = 2 * math.pi * k / sides
+            nx, nz = math.cos(a), math.sin(a)
+            pos += [nx * w, y, nz * w]
+            nrm += [nx, 0.0, nz]
+            uv += [k / sides, 1.0 - y / height]
+            nxt = min(seg + 1, 3)
+            jnt += [seg, nxt, 0, 0]
+            wgt += [1.0 - frac, frac if nxt != seg else 0.0, 0.0, 0.0]
+            if wgt[-4] + wgt[-3] == 0:
+                wgt[-4] = 1.0
+    for r in range(rings - 1):
+        for k in range(sides):
+            a0, a1 = r * sides + k, r * sides + (k + 1) % sides
+            b0, b1 = a0 + sides, a1 + sides
+            idx += [a0, b0, a1, a1, b0, b1]
+    tip = len(pos) // 3
+    pos += [0.0, height + 0.15, 0.0]; nrm += [0.0, 1.0, 0.0]; uv += [0.5, 0.0]; jnt += [3, 0, 0, 0]; wgt += [1, 0, 0, 0]
+    top = (rings - 1) * sides
+    for k in range(sides):
+        idx += [top + k, tip, top + (k + 1) % sides]
+
+    count = len(pos) // 3
+    chunks, views, accessors = [], [], []
+    offset = 0
+    def add(data, fmt, comp, typ, n, extra=None):
+        nonlocal offset
+        blob = struct.pack("<%d%s" % (len(data), fmt), *data)
+        blob += b"\0" * ((4 - len(blob) % 4) % 4)
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(blob)})
+        acc = {"bufferView": len(views) - 1, "componentType": comp, "count": n, "type": typ}
+        if extra: acc.update(extra)
+        accessors.append(acc)
+        chunks.append(blob)
+        offset += len(blob)
+        return len(accessors) - 1
+    xs, ys, zs = pos[0::3], pos[1::3], pos[2::3]
+    a_pos = add(pos, "f", 5126, "VEC3", count, {"min": [min(xs), min(ys), min(zs)], "max": [max(xs), max(ys), max(zs)]})
+    a_nrm = add(nrm, "f", 5126, "VEC3", count)
+    a_uv = add(uv, "f", 5126, "VEC2", count)
+    a_jnt = add(jnt, "B", 5121, "VEC4", count)
+    a_wgt = add(wgt, "f", 5126, "VEC4", count)
+    a_idx = add(idx, "H", 5123, "SCALAR", len(idx))
+    ibm = []
+    for j in range(4):
+        ibm += [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.5 * j, 0, 1]
+    a_ibm = add(ibm, "f", 5126, "MAT4", 4)
+
+    def clip(name, duration, keys, fn):
+        times = [duration * i / keys for i in range(keys + 1)]
+        a_t = add(times, "f", 5126, "SCALAR", len(times), {"min": [0.0], "max": [duration]})
+        channels, samplers = [], []
+        for node, path, values in fn(times):
+            n = 4 if path == "rotation" else 3
+            a_v = add(values, "f", 5126, "VEC4" if n == 4 else "VEC3", len(times))
+            samplers.append({"input": a_t, "output": a_v, "interpolation": "LINEAR"})
+            channels.append({"sampler": len(samplers) - 1, "target": {"node": node, "path": path}})
+        return {"name": name, "channels": channels, "samplers": samplers}
+
+    def sway(times):
+        out = []
+        for j in (1, 2, 3):
+            vals = []
+            for t in times:
+                ang = math.radians(18) * math.sin(2 * math.pi * t / 1.6 - j * 0.6)
+                vals += [0.0, 0.0, math.sin(ang / 2), math.cos(ang / 2)]
+            out.append((1 + j, "rotation", vals))
+        return out
+
+    def bounce(times):
+        vals = []
+        for t in times:
+            vals += [0.0, 0.25 * abs(math.sin(2 * math.pi * t / 0.8)), 0.0]
+        rot = []
+        for t in times:
+            ang = math.radians(25) * math.sin(2 * math.pi * t / 0.8)
+            rot += [math.sin(ang / 2), 0.0, 0.0, math.cos(ang / 2)]
+        return [(1, "translation", vals), (3, "rotation", rot)]
+
+    animations = [clip("sway", 1.6, 16, sway), clip("bounce", 0.8, 16, bounce)]
+    blob = b"".join(chunks)
+    gltf = {
+        "asset": {"version": "2.0", "generator": "tools/gen_placeholder_art.py"},
+        "scene": 0,
+        "scenes": [{"nodes": [0, 1]}],
+        "nodes": [
+            {"name": "plant", "mesh": 0, "skin": 0},
+            {"name": "root", "translation": [0, 0, 0], "children": [2]},
+            {"name": "j1", "translation": [0, 0.5, 0], "children": [3]},
+            {"name": "j2", "translation": [0, 0.5, 0], "children": [4]},
+            {"name": "j3", "translation": [0, 0.5, 0]},
+        ],
+        "skins": [{"joints": [1, 2, 3, 4], "inverseBindMatrices": a_ibm, "skeleton": 1}],
+        "meshes": [{"name": "plant", "primitives": [{"attributes": {
+            "POSITION": a_pos, "NORMAL": a_nrm, "TEXCOORD_0": a_uv, "JOINTS_0": a_jnt, "WEIGHTS_0": a_wgt},
+            "indices": a_idx}]}],
+        "animations": animations,
+        "buffers": [{"byteLength": len(blob),
+                     "uri": "data:application/octet-stream;base64," + base64.b64encode(blob).decode()}],
+        "bufferViews": views,
+        "accessors": accessors,
+    }
+    path = os.path.join(ROOT, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(gltf, f, indent=1)
+
+
+def write_wav(rel, seconds, sample):
+    rate = 22050
+    n = int(rate * seconds)
+    frames = bytearray()
+    for i in range(n):
+        t = i / rate
+        env = min(1.0, t * 200) * max(0.0, 1.0 - t / seconds) ** 2
+        v = max(-1.0, min(1.0, sample(t) * env))
+        frames += struct.pack("<h", int(v * 32767 * 0.6))
+    path = os.path.join(ROOT, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(bytes(frames))
+
+
+def sweep(f0, f1, dur, square=False):
+    def s(t):
+        f = f0 + (f1 - f0) * (t / dur)
+        ph = 2 * math.pi * (f0 * t + 0.5 * (f1 - f0) * t * t / dur)
+        v = math.sin(ph)
+        return (1.0 if v > 0 else -1.0) * 0.5 if square else v
+    return s
+
+
+write_png("textures/player.png", 16, 16, player)
+write_png("textures/orb.png", 16, 16, orb)
+write_png("textures/checker.png", 32, 18, checker)
+write_png("textures/crate.png", 32, 32, crate)
+write_gem("models/gem.gltf")
+write_skinned_plant("models/plant.gltf")
+write_wav("sounds/pickup.wav", 0.18, lambda t: sweep(880, 1760, 0.18)(t) * 0.8 + sweep(1320, 2640, 0.18)(t) * 0.2)
+write_wav("sounds/jump.wav", 0.22, sweep(220, 520, 0.22, square=True))
+write_wav("sounds/pad.wav", 0.45, sweep(160, 1200, 0.45))
+print("wrote assets under", os.path.normpath(ROOT), file=sys.stderr)

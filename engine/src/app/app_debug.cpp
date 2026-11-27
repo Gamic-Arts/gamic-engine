@@ -1,0 +1,310 @@
+// Debug-server commands, asset validation, and input recording.
+#include "app/app.h"
+
+#include "core/log.h"
+
+#include <engine/game.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+
+namespace vibe {
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+namespace {
+const char* kHelp = R"(commands (send one JSON object per line):
+  {"cmd":"help"} | {"cmd":"status"} | {"cmd":"pause"} | {"cmd":"resume"} | {"cmd":"step","n":10}
+  {"cmd":"dump"}                                   full state (same shape as scenario dumps)
+  {"cmd":"entities","component":"RigidBody"}       list entities (optional component filter)
+  {"cmd":"get","entity":"player"}                  one entity's components
+  {"cmd":"set","entity":"player","component":"Transform","values":{"position":[0,2,0]}}
+  {"cmd":"state"} | {"cmd":"set_state","values":{"score":3}}
+  {"cmd":"spawn","prefab":"prefabs/crate.json","name":"c1","components":{"Transform":{"position":[0,5,0]}}}
+  {"cmd":"destroy","entity":"c1"}
+  {"cmd":"input","action":"jump","down":true}       hold/release an action (injected)
+  {"cmd":"pointer","x":640,"y":360,"down":true}      move/press the pointer (virtual pixels)
+  {"cmd":"screenshot","path":"out/shot.png"}       game image; add "window":true for what the window shows (incl. inspector)
+  {"cmd":"raycast","origin":[0,5,0],"direction":[0,-1,0],"max_distance":100}
+  {"cmd":"physics_debug","enabled":true}           collider wireframes (also in screenshots)
+  {"cmd":"inspector","visible":true,"select":"player"}  windowed only
+  {"cmd":"load_scene","path":"scenes/arena.json"} | {"cmd":"reset","seed":1} | {"cmd":"reload"} | {"cmd":"quit"})";
+
+json err(const std::string& msg) { return {{"ok", false}, {"error", msg}}; }
+
+Vec3 vec3_of(const json& j, Vec3 fallback) {
+    if (!j.is_array() || j.size() != 3) return fallback;
+    return {j[0].get<float>(), j[1].get<float>(), j[2].get<float>()};
+}
+} // namespace
+
+void App::poll_debug_server() {
+    for (auto& req : server_.poll()) {
+        bool deferred = false;
+        json resp;
+        try {
+            resp = handle_command(req.body, req.client, &deferred);
+        } catch (const std::exception& ex) {
+            resp = err(std::string("bad request: ") + ex.what());
+        }
+        if (!deferred) server_.reply(req.client, resp);
+    }
+}
+
+json App::handle_command(const json& req, int client, bool* deferred) {
+    const std::string cmd = req.value("cmd", "");
+    auto entity_arg = [&](VibeEntity* out) -> std::string {
+        if (!req.contains("entity")) return "missing \"entity\" (name, key like \"crate#7\", or id)";
+        *out = serializer_->resolve_entity_ref(req["entity"]);
+        return *out ? "" : "no entity matches " + req["entity"].dump();
+    };
+
+    if (cmd == "help") return {{"ok", true}, {"help", kHelp}};
+    if (cmd == "status")
+        return {{"ok", true},
+                {"game", game_.exports()->name},
+                {"tick", tick_},
+                {"paused", paused_},
+                {"entities", world_.entity_count()},
+                {"bodies", physics_->body_count()},
+                {"faulted", game_.faulted()},
+                {"fault", game_.fault_message()},
+                {"renderer", renderer_.has_gpu() ? "gpu" : "null"},
+                {"audio", {{"device", audio_.device_name()}, {"plays", audio_.plays()}, {"voices", audio_.active_voices()}}},
+                {"mode", args_.serve ? "serve" : "windowed"}};
+    if (cmd == "pause") return paused_ = true, json{{"ok", true}, {"tick", tick_}};
+    if (cmd == "resume") return paused_ = false, json{{"ok", true}, {"tick", tick_}};
+    if (cmd == "step") {
+        int n = std::clamp(req.value("n", 1), 1, 100000);
+        for (int i = 0; i < n && !game_.faulted(); ++i) {
+            if (args_.serve) std::copy(injected_.begin(), injected_.end(), raw_actions_.begin());
+            else sample_keyboard();
+            tick();
+        }
+        json r = {{"ok", !game_.faulted()}, {"tick", tick_}};
+        if (game_.faulted()) r["error"] = game_.fault_message();
+        return r;
+    }
+    if (cmd == "dump") return {{"ok", true}, {"dump", dump()}};
+    if (cmd == "state") return {{"ok", true}, {"state", serializer_->instance_to_json(state_type_, state_.data())}};
+    if (cmd == "set_state") {
+        std::string e;
+        std::vector<uint8_t> scratch = state_;
+        if (!serializer_->instance_from_json(state_type_, req.value("values", json::object()), scratch.data(), &e))
+            return err(e);
+        state_ = scratch;
+        return {{"ok", true}, {"state", serializer_->instance_to_json(state_type_, state_.data())}};
+    }
+    if (cmd == "entities") {
+        json list = json::array();
+        const TypeInfo* filter = nullptr;
+        if (req.contains("component")) {
+            filter = world_.type_by_name(req["component"].get<std::string>());
+            if (!filter) return err("unknown component (known: " + world_.type_names() + ")");
+        }
+        for (VibeEntity e : world_.entities()) {
+            if (filter && !world_.get(e, filter->id)) continue;
+            json comps = json::array();
+            for (VibeComponentId id : world_.components_of(e)) comps.push_back(world_.type(id)->name);
+            list.push_back({{"key", serializer_->entity_key(e)}, {"id", e}, {"components", comps}});
+        }
+        return {{"ok", true}, {"entities", list}};
+    }
+    if (cmd == "get") {
+        VibeEntity e = 0;
+        if (auto m = entity_arg(&e); !m.empty()) return err(m);
+        return {{"ok", true}, {"key", serializer_->entity_key(e)}, {"entity", serializer_->entity_to_json(e)}};
+    }
+    if (cmd == "set") {
+        VibeEntity e = 0;
+        if (auto m = entity_arg(&e); !m.empty()) return err(m);
+        json comps = req.value("components", json::object());
+        if (req.contains("component")) comps[req["component"].get<std::string>()] = req.value("values", json::object());
+        std::string e2;
+        if (!serializer_->apply_components(e, comps, &e2)) return err(e2);
+        return {{"ok", true}, {"entity", serializer_->entity_to_json(e)}};
+    }
+    if (cmd == "spawn") {
+        std::string e2;
+        std::string name = req.value("name", "");
+        VibeEntity e = req.contains("prefab") ? serializer_->spawn_prefab(req["prefab"].get<std::string>(), name, &e2)
+                                              : world_.create(name);
+        if (!e) return err(e2);
+        if (req.contains("components") && !serializer_->apply_components(e, req["components"], &e2)) {
+            world_.destroy(e);
+            return err(e2);
+        }
+        return {{"ok", true}, {"key", serializer_->entity_key(e)}, {"entity", serializer_->entity_to_json(e)}};
+    }
+    if (cmd == "destroy") {
+        VibeEntity e = 0;
+        if (auto m = entity_arg(&e); !m.empty()) return err(m);
+        world_.destroy(e);
+        return {{"ok", true}};
+    }
+    if (cmd == "input") {
+        std::string action = req.value("action", "");
+        int idx = action_map_.index_of_name(action);
+        if (idx < 0) {
+            std::string known;
+            for (int a = 0; a < action_map_.count(); ++a) known += (a ? ", " : "") + action_map_.name(a);
+            return err("unknown action \"" + action + "\" (known: " + known + ")");
+        }
+        injected_[idx] = req.value("down", true) ? 1 : 0;
+        return {{"ok", true}, {"action", action}, {"down", injected_[idx] != 0}};
+    }
+    if (cmd == "pointer") {
+        pointer_pos_ = {req.value("x", pointer_pos_.x), req.value("y", pointer_pos_.y)};
+        if (req.contains("down")) {
+            pointer_raw_ = req["down"].get<bool>();
+            if (pointer_raw_) pointer_latched_ = true;
+        }
+        return {{"ok", true}, {"x", pointer_pos_.x}, {"y", pointer_pos_.y}, {"down", pointer_raw_}};
+    }
+    if (cmd == "screenshot") {
+        std::string path = req.value("path", "out/screenshots/debug_" + std::to_string(tick_) + ".png");
+        if (!renderer_.has_gpu()) return err("no GPU (null renderer): screenshots unavailable");
+        if (req.value("window", false)) {
+            if (!window_) return err("\"window\": true needs windowed mode");
+            renderer_.capture_window_next(path);
+            pending_window_captures_.push_back({client, path});
+            *deferred = true;
+            return {};
+        }
+        pending_screenshots_.push_back({client, path});
+        *deferred = true;
+        return {};
+    }
+    if (cmd == "raycast") {
+        VibeRayHit hit{};
+        bool h = physics_->raycast(vec3_of(req.value("origin", json()), {0, 10, 0}),
+                                   vec3_of(req.value("direction", json()), {0, -1, 0}), req.value("max_distance", 1000.0f),
+                                   &hit);
+        json r = {{"ok", true}, {"hit", h}};
+        if (h)
+            r["result"] = {{"entity", world_.alive(hit.entity) ? json(serializer_->entity_key(hit.entity)) : json(hit.entity)},
+                           {"point", {hit.point.x, hit.point.y, hit.point.z}},
+                           {"normal", {hit.normal.x, hit.normal.y, hit.normal.z}},
+                           {"distance", hit.distance}};
+        return r;
+    }
+    if (cmd == "load_scene") {
+        world_.clear();
+        physics_->reset();
+        std::string e2;
+        if (!serializer_->load_scene_file(req.value("path", ""), &e2)) return err(e2);
+        return {{"ok", true}, {"entities", world_.entity_count()}};
+    }
+    if (cmd == "reset") {
+        init_game(req.value("seed", seed_));
+        return {{"ok", true}, {"tick", tick_}};
+    }
+    if (cmd == "reload") {
+        std::string e2;
+        if (!reload_game(&e2)) return err(e2);
+        return {{"ok", true}, {"generation", game_.generation()}};
+    }
+    if (cmd == "inspector") {
+        if (!window_) return err("inspector is only available in windowed mode");
+        inspector_.set_visible(req.value("visible", !inspector_.visible()));
+        if (req.contains("select")) inspector_.select(serializer_->resolve_entity_ref(req["select"]));
+        return {{"ok", true}, {"visible", inspector_.visible()}};
+    }
+    if (cmd == "physics_debug") return physics_debug_ = req.value("enabled", !physics_debug_), json{{"ok", true}, {"enabled", physics_debug_}};
+    if (cmd == "quit") return quit_ = true, json{{"ok", true}};
+    return err("unknown cmd \"" + cmd + "\" (try {\"cmd\":\"help\"})");
+}
+
+// ---- Validation -------------------------------------------------------------------------------
+int App::run_validate() {
+    const std::string game_name = game_.exports()->name;
+    std::vector<std::string> problems;
+    int checked = 0;
+    auto belongs = [&](const json& j) { return !j.is_object() || !j.contains("game") || j["game"] == game_name; };
+    auto scan = [&](const std::string& dir, auto&& fn) {
+        std::error_code ec;
+        fs::path root = fs::path(assets_dir_) / dir;
+        if (!fs::exists(root, ec)) return;
+        std::vector<fs::path> files;
+        for (auto& entry : fs::recursive_directory_iterator(root, ec))
+            if (entry.path().extension() == ".json") files.push_back(entry.path());
+        std::sort(files.begin(), files.end());
+        for (auto& p : files) fn(fs::relative(p, assets_dir_).string());
+    };
+
+    scan("scenes", [&](const std::string& rel) {
+        json doc;
+        std::string e;
+        if (!serializer_->read_json_file(rel, doc, &e)) return problems.push_back(e);
+        if (!belongs(doc)) return;
+        ++checked;
+        world_.clear();
+        if (!serializer_->load_scene(doc, &e)) problems.push_back(rel + ": " + e);
+    });
+    scan("prefabs", [&](const std::string& rel) {
+        json doc;
+        std::string e;
+        if (!serializer_->read_json_file(rel, doc, &e)) return problems.push_back(e);
+        if (!belongs(doc)) return;
+        ++checked;
+        world_.clear();
+        if (!serializer_->spawn_prefab(rel, "", &e)) problems.push_back(rel + ": " + e);
+    });
+    scan("scenarios", [&](const std::string& rel) {
+        Scenario sc;
+        std::string e;
+        if (!load_scenario((fs::path(assets_dir_) / rel).string(), sc, &e)) return problems.push_back(rel + ": " + e);
+        if (!sc.game.empty() && sc.game != game_name) return;
+        ++checked;
+        for (const auto& in : sc.input)
+            if (!in.has_pointer && action_map_.index_of_name(in.action) < 0)
+                problems.push_back(rel + ": unknown action \"" + in.action + "\"");
+        if (!sc.scene.empty()) {
+            world_.clear();
+            if (!serializer_->load_scene_file(sc.scene, &e)) problems.push_back(rel + ": " + e);
+        }
+    });
+    world_.clear();
+
+    json summary = {{"game", game_name}, {"checked", checked}, {"problems", problems},
+                    {"result", problems.empty() ? "pass" : "fail"}};
+    for (const auto& p : problems) VIBE_ERROR("validate", "%s", p.c_str());
+    std::printf("%s\n", summary.dump().c_str());
+    return problems.empty() ? kExitOk : kExitSetup;
+}
+
+// ---- Recording --------------------------------------------------------------------------------
+void App::record_tick() {
+    if (args_.record.empty()) return;
+    if (record_prev_.size() != raw_actions_.size()) record_prev_.assign(raw_actions_.size(), 0);
+    for (size_t a = 0; a < raw_actions_.size(); ++a)
+        if (raw_actions_[a] != record_prev_[a]) {
+            recording_.push_back({tick_, action_map_.name(static_cast<int>(a)), raw_actions_[a] != 0});
+            record_prev_[a] = raw_actions_[a];
+        }
+}
+
+void App::write_recording() {
+    if (args_.record.empty()) return;
+    std::string stem = fs::path(args_.record).stem().string();
+    json input = json::array();
+    for (const auto& r : recording_) input.push_back({{"frame", r.frame}, {"action", r.action}, {"down", r.down}});
+    json doc = {{"description", "Recorded play session (" + std::to_string(tick_) + " ticks). Add expectations!"},
+                {"game", game_.exports()->name},
+                {"frames", tick_},
+                {"seed", seed_},
+                {"input", input},
+                {"screenshots", json::array({{{"frame", tick_}, {"path", "out/" + stem + "/end.png"}}})},
+                {"dump_state", "out/" + stem + "/state.json"},
+                {"expect", json::array({{{"path", "/tick"}, {"op", "=="}, {"value", tick_}}})}};
+    if (!scene_override_.empty()) doc["scene"] = scene_override_;
+    std::error_code ec;
+    auto parent = fs::path(args_.record).parent_path();
+    if (!parent.empty()) fs::create_directories(parent, ec);
+    std::ofstream(args_.record) << doc.dump(2) << "\n";
+    VIBE_INFO("record", "wrote %s (%zu input events, %llu ticks) — replay with --scenario", args_.record.c_str(),
+              recording_.size(), static_cast<unsigned long long>(tick_));
+}
+
+} // namespace vibe

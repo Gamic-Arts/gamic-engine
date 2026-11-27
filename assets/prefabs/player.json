@@ -1,0 +1,19 @@
+{
+  "game": "arena",
+  "name": "player",
+  "components": {
+    "Transform": {},
+    "MeshRenderer": {
+      "mesh": "builtin:capsule",
+      "color": "#3cc8d2"
+    },
+    "CharacterController": {
+      "radius": 0.4,
+      "half_height": 0.5
+    },
+    "Player": {
+      "move_speed": 6,
+      "jump_speed": 7
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "description": "3D arena renders: lit scene, shadows, crates, gems (glTF), HUD. No input.",
+  "game": "arena",
+  "frames": 60,
+  "screenshots": [ { "frame": 60, "path": "out/arena_overview/frame60.png" } ],
+  "dump_state": "out/arena_overview/state.json",
+  "expect": [
+    { "path": "/entities/player/CharacterController/on_ground", "op": "==", "value": true },
+    { "path": "/entities/gem_0/MeshRenderer/mesh", "op": "==", "value": "models/gem.gltf" },
+    { "path": "/entities/sun/DirectionalLight", "op": "exists" }
+  ]
+}

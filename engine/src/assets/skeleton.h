@@ -1,0 +1,69 @@
+// Skeletal animation data from glTF: skin (joints + inverse bind matrices), clips (TRS channels),
+// and CPU pose evaluation producing per-joint skinning matrices for the GPU.
+#pragma once
+
+#include <engine/math.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace vibe {
+
+constexpr int kMaxJoints = 64;
+
+struct SkinnedVertex {
+    float px, py, pz;
+    float nx, ny, nz;
+    float u, v;
+    uint8_t joints[4];
+    float weights[4];
+};
+
+struct SkinnedMeshData {
+    std::vector<SkinnedVertex> vertices;
+    std::vector<uint32_t> indices;
+};
+
+struct Joint {
+    std::string name;
+    int parent = -1;   // index into Skeleton::joints, -1 = root joint
+    Mat4 base;         // world transform of non-joint ancestors (roots only; identity otherwise)
+    Mat4 inverse_bind;
+    Vec3 t;
+    Quat r;
+    Vec3 s{1, 1, 1};
+};
+
+struct AnimChannel {
+    enum Path { Translation, Rotation, Scale } path = Translation;
+    enum Interp { Linear, Step, Cubic } interp = Linear;
+    int joint = 0;
+    std::vector<float> times;
+    std::vector<float> values; // 3 (T/S) or 4 (R) floats per key; x3 for cubic (in, value, out)
+};
+
+struct AnimClip {
+    std::string name;
+    float duration = 0;
+    std::vector<AnimChannel> channels;
+};
+
+struct Skeleton {
+    std::vector<Joint> joints;
+    std::vector<int> order; // parents before children
+    std::vector<AnimClip> clips;
+    const AnimClip* clip(const std::string& name) const;
+    std::string clip_names() const;
+};
+
+// Fills `out` with joints.size() skinning matrices (global * inverse_bind) for `clip` at `time`
+// (clip may be null => rest pose). Time is clamped to [0, duration].
+void evaluate_pose(const Skeleton& skeleton, const AnimClip* clip, float time, std::vector<Mat4>& out);
+
+// Loads a glTF whose first skinned primitive defines the mesh. `skinned` is false (and nothing is
+// written) if the file has no skin; callers then use the static loader.
+bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton& skeleton, bool* skinned,
+                       std::string* error);
+
+} // namespace vibe

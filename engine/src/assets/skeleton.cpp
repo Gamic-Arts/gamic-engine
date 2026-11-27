@@ -1,0 +1,229 @@
+#include "assets/skeleton.h"
+
+#include <cgltf.h>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+
+namespace vibe {
+namespace {
+
+Mat4 mat_from(const float* m16) {
+    Mat4 m;
+    for (int i = 0; i < 16; ++i) m.m[i] = m16[i];
+    return m;
+}
+
+Quat slerp(Quat a, Quat b, float t) {
+    float d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    if (d < 0) b = {-b.x, -b.y, -b.z, -b.w}, d = -d;
+    if (d > 0.9995f) return nlerp(a, b, t);
+    float th = std::acos(std::clamp(d, -1.0f, 1.0f)), s = std::sin(th);
+    float wa = std::sin((1 - t) * th) / s, wb = std::sin(t * th) / s;
+    return normalize({a.x * wa + b.x * wb, a.y * wa + b.y * wb, a.z * wa + b.z * wb, a.w * wa + b.w * wb});
+}
+
+// Returns key index k and blend factor so that times[k] <= time <= times[k+1].
+void find_key(const std::vector<float>& times, float time, size_t& k, float& f) {
+    if (times.size() < 2 || time <= times.front()) {
+        k = 0, f = 0;
+        return;
+    }
+    if (time >= times.back()) {
+        k = times.size() - 1, f = 0;
+        return;
+    }
+    auto it = std::upper_bound(times.begin(), times.end(), time);
+    k = static_cast<size_t>(it - times.begin()) - 1;
+    float span = times[k + 1] - times[k];
+    f = span > 0 ? (time - times[k]) / span : 0.0f;
+}
+
+void sample(const AnimChannel& ch, float time, Joint& j) {
+    if (ch.times.empty()) return;
+    const int n = ch.path == AnimChannel::Rotation ? 4 : 3;
+    const int stride = ch.interp == AnimChannel::Cubic ? 3 * n : n;
+    const int off = ch.interp == AnimChannel::Cubic ? n : 0; // cubic: use the value, not tangents
+    size_t k;
+    float f;
+    find_key(ch.times, time, k, f);
+    if (ch.interp == AnimChannel::Step) f = 0;
+    const float* a = &ch.values[k * stride + off];
+    const float* b = k + 1 < ch.times.size() ? &ch.values[(k + 1) * stride + off] : a;
+    if (ch.path == AnimChannel::Rotation) j.r = slerp({a[0], a[1], a[2], a[3]}, {b[0], b[1], b[2], b[3]}, f);
+    else {
+        Vec3 v = lerp(Vec3{a[0], a[1], a[2]}, Vec3{b[0], b[1], b[2]}, f);
+        (ch.path == AnimChannel::Translation ? j.t : j.s) = v;
+    }
+}
+
+} // namespace
+
+const AnimClip* Skeleton::clip(const std::string& name) const {
+    for (const auto& c : clips)
+        if (c.name == name) return &c;
+    return nullptr;
+}
+
+std::string Skeleton::clip_names() const {
+    std::string s;
+    for (const auto& c : clips) s += (s.empty() ? "" : ", ") + c.name;
+    return s;
+}
+
+void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::vector<Mat4>& out) {
+    std::vector<Joint> pose = sk.joints;
+    if (clip) {
+        float t = std::clamp(time, 0.0f, clip->duration);
+        for (const auto& ch : clip->channels) sample(ch, t, pose[ch.joint]);
+    }
+    std::vector<Mat4> global(pose.size());
+    for (int i : sk.order) {
+        const Joint& j = pose[i];
+        Mat4 local = mat4_trs(j.t, normalize(j.r), j.s);
+        global[i] = j.parent >= 0 ? global[j.parent] * local : j.base * local;
+    }
+    out.resize(pose.size());
+    for (size_t i = 0; i < pose.size(); ++i) out[i] = global[i] * pose[i].inverse_bind;
+}
+
+bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton& sk, bool* skinned,
+                       std::string* error) {
+    *skinned = false;
+    cgltf_options options{};
+    cgltf_data* data = nullptr;
+    if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success) {
+        if (error) *error = "cannot parse glTF " + path;
+        return false;
+    }
+    struct Free {
+        cgltf_data* d;
+        ~Free() { cgltf_free(d); }
+    } guard{data};
+    if (cgltf_load_buffers(&options, data, path.c_str()) != cgltf_result_success) {
+        if (error) *error = "cannot load glTF buffers for " + path;
+        return false;
+    }
+    const cgltf_node* mesh_node = nullptr;
+    for (cgltf_size i = 0; i < data->nodes_count && !mesh_node; ++i)
+        if (data->nodes[i].mesh && data->nodes[i].skin) mesh_node = &data->nodes[i];
+    if (!mesh_node) return true; // not skinned
+    const cgltf_skin* skin = mesh_node->skin;
+    if (skin->joints_count > static_cast<cgltf_size>(kMaxJoints)) {
+        if (error) *error = path + ": skin has " + std::to_string(skin->joints_count) + " joints (max " +
+                            std::to_string(kMaxJoints) + ")";
+        return false;
+    }
+
+    // ---- skeleton
+    sk = {};
+    auto joint_index = [&](const cgltf_node* n) -> int {
+        for (cgltf_size i = 0; i < skin->joints_count; ++i)
+            if (skin->joints[i] == n) return static_cast<int>(i);
+        return -1;
+    };
+    for (cgltf_size i = 0; i < skin->joints_count; ++i) {
+        const cgltf_node* n = skin->joints[i];
+        Joint j;
+        j.name = n->name ? n->name : "joint" + std::to_string(i);
+        j.parent = n->parent ? joint_index(n->parent) : -1;
+        if (j.parent < 0 && n->parent) {
+            float w[16];
+            cgltf_node_transform_world(n->parent, w);
+            j.base = mat_from(w);
+        }
+        if (n->has_translation) j.t = {n->translation[0], n->translation[1], n->translation[2]};
+        if (n->has_rotation) j.r = {n->rotation[0], n->rotation[1], n->rotation[2], n->rotation[3]};
+        if (n->has_scale) j.s = {n->scale[0], n->scale[1], n->scale[2]};
+        if (skin->inverse_bind_matrices) {
+            float m[16];
+            cgltf_accessor_read_float(skin->inverse_bind_matrices, i, m, 16);
+            j.inverse_bind = mat_from(m);
+        }
+        sk.joints.push_back(j);
+    }
+    std::vector<int> depth(sk.joints.size(), 0);
+    for (size_t i = 0; i < sk.joints.size(); ++i)
+        for (int p = sk.joints[i].parent; p >= 0; p = sk.joints[p].parent) ++depth[i];
+    for (size_t i = 0; i < sk.joints.size(); ++i) sk.order.push_back(static_cast<int>(i));
+    std::stable_sort(sk.order.begin(), sk.order.end(), [&](int a, int b) { return depth[a] < depth[b]; });
+
+    // ---- clips
+    for (cgltf_size ai = 0; ai < data->animations_count; ++ai) {
+        const cgltf_animation& anim = data->animations[ai];
+        AnimClip clip;
+        clip.name = anim.name ? anim.name : "clip" + std::to_string(ai);
+        for (cgltf_size ci = 0; ci < anim.channels_count; ++ci) {
+            const cgltf_animation_channel& c = anim.channels[ci];
+            int j = joint_index(c.target_node);
+            if (j < 0 || c.target_path == cgltf_animation_path_type_weights) continue;
+            AnimChannel ch;
+            ch.joint = j;
+            ch.path = c.target_path == cgltf_animation_path_type_rotation ? AnimChannel::Rotation
+                      : c.target_path == cgltf_animation_path_type_scale  ? AnimChannel::Scale
+                                                                          : AnimChannel::Translation;
+            ch.interp = c.sampler->interpolation == cgltf_interpolation_type_step           ? AnimChannel::Step
+                        : c.sampler->interpolation == cgltf_interpolation_type_cubic_spline ? AnimChannel::Cubic
+                                                                                            : AnimChannel::Linear;
+            const cgltf_accessor* in = c.sampler->input;
+            const cgltf_accessor* out = c.sampler->output;
+            ch.times.resize(in->count);
+            for (cgltf_size k = 0; k < in->count; ++k) cgltf_accessor_read_float(in, k, &ch.times[k], 1);
+            const int n = ch.path == AnimChannel::Rotation ? 4 : 3;
+            ch.values.resize(out->count * static_cast<size_t>(n));
+            for (cgltf_size k = 0; k < out->count; ++k) cgltf_accessor_read_float(out, k, &ch.values[k * n], n);
+            if (!ch.times.empty()) clip.duration = std::max(clip.duration, ch.times.back());
+            clip.channels.push_back(std::move(ch));
+        }
+        sk.clips.push_back(std::move(clip));
+    }
+
+    // ---- geometry (all primitives of the skinned mesh, in mesh-node space)
+    mesh = {};
+    for (cgltf_size pi = 0; pi < mesh_node->mesh->primitives_count; ++pi) {
+        const cgltf_primitive& prim = mesh_node->mesh->primitives[pi];
+        if (prim.type != cgltf_primitive_type_triangles) continue;
+        const cgltf_accessor *pos = nullptr, *nrm = nullptr, *uv = nullptr, *jnt = nullptr, *wgt = nullptr;
+        for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
+            const cgltf_attribute& at = prim.attributes[a];
+            if (at.type == cgltf_attribute_type_position) pos = at.data;
+            else if (at.type == cgltf_attribute_type_normal) nrm = at.data;
+            else if (at.type == cgltf_attribute_type_texcoord && at.index == 0) uv = at.data;
+            else if (at.type == cgltf_attribute_type_joints && at.index == 0) jnt = at.data;
+            else if (at.type == cgltf_attribute_type_weights && at.index == 0) wgt = at.data;
+        }
+        if (!pos || !jnt || !wgt) continue;
+        auto base = static_cast<uint32_t>(mesh.vertices.size());
+        for (cgltf_size v = 0; v < pos->count; ++v) {
+            SkinnedVertex sv{};
+            float p[3] = {0, 0, 0}, n[3] = {0, 1, 0}, t[2] = {0, 0}, w[4] = {1, 0, 0, 0};
+            cgltf_uint ji[4] = {0, 0, 0, 0};
+            cgltf_accessor_read_float(pos, v, p, 3);
+            if (nrm) cgltf_accessor_read_float(nrm, v, n, 3);
+            if (uv) cgltf_accessor_read_float(uv, v, t, 2);
+            cgltf_accessor_read_uint(jnt, v, ji, 4);
+            cgltf_accessor_read_float(wgt, v, w, 4);
+            float sum = w[0] + w[1] + w[2] + w[3];
+            for (int k = 0; k < 4; ++k) {
+                sv.joints[k] = static_cast<uint8_t>(std::min<cgltf_uint>(ji[k], kMaxJoints - 1));
+                sv.weights[k] = sum > 0 ? w[k] / sum : (k == 0 ? 1.0f : 0.0f);
+            }
+            sv.px = p[0], sv.py = p[1], sv.pz = p[2], sv.nx = n[0], sv.ny = n[1], sv.nz = n[2], sv.u = t[0], sv.v = t[1];
+            mesh.vertices.push_back(sv);
+        }
+        if (prim.indices)
+            for (cgltf_size i = 0; i < prim.indices->count; ++i)
+                mesh.indices.push_back(base + static_cast<uint32_t>(cgltf_accessor_read_index(prim.indices, i)));
+        else
+            for (cgltf_size i = 0; i < pos->count; ++i) mesh.indices.push_back(base + static_cast<uint32_t>(i));
+    }
+    if (mesh.vertices.empty()) {
+        if (error) *error = path + ": skinned mesh has no primitive with POSITION/JOINTS_0/WEIGHTS_0";
+        return false;
+    }
+    *skinned = true;
+    return true;
+}
+
+} // namespace vibe

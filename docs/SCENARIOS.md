@@ -5,7 +5,7 @@ screenshots, a JSON state dump, and assertions on that dump. Every file in `asse
 registered as a ctest (`scenario.<name>`).
 
 ```bash
-./build/dev/bin/vibe --scenario assets/scenarios/smoke.json
+./build/dev/bin/vibe --scenario assets/scenarios/arena_walk.json
 ```
 
 ## Format
@@ -13,29 +13,39 @@ registered as a ctest (`scenario.<name>`).
 ```json
 {
   "description": "what this proves",
+  "game": "arena",
+  "scene": "scenes/test_collect.json",
   "frames": 240,
   "seed": 42,
   "input": [
     { "frame": 0,  "action": "move_right", "down": true },
     { "frame": 60, "action": "move_right", "down": false }
   ],
-  "screenshots": [ { "frame": 240, "path": "out/smoke/end.png" } ],
-  "dump_state": "out/smoke/state.json",
+  "screenshots": [ { "frame": 240, "path": "out/example/end.png" } ],
+  "dump_state": "out/example/state.json",
   "expect": [
-    { "path": "/player/x", "op": ">", "value": 7.5 },
-    { "path": "/orbs/0", "op": "exists" }
+    { "path": "/state/score", "op": ">=", "value": 1 },
+    { "path": "/entities/player/Transform/position/1", "op": ">", "value": 1.8, "frame": 35 },
+    { "path": "/entities/player/CharacterController/on_ground", "op": "==", "value": true }
   ]
 }
 ```
 
 | Field | Meaning |
 |---|---|
+| `game` | Which game dylib to load (`arena`, `orbs`). CLI `--game` overrides. |
+| `scene` | Scene override passed to the game's `init` (small focused test scenes). |
 | `frames` | Ticks to simulate (60 ticks = 1 second). Default 60. |
 | `seed` | Passed to the game's `init`. Default 1. |
-| `input` | Action state changes. `down` defaults to `true`. Actions must exist in `config/input.json`. |
+| `input` | Action state changes. `down` defaults to `true`. Actions must exist in `config/input.json`. Pointer events: `{"frame": N, "pointer": [x, y], "down": true}` (virtual pixels, for UI). |
 | `screenshots` | PNGs of the frame at that point. Paths are relative to the working directory. |
-| `dump_state` | Where to write the game's `dump_state` JSON (optional). |
-| `expect` | Assertions. `path` is a JSON pointer into the dump. Ops: `== != < <= > >= exists`. |
+| `dump_state` | Where to write the full state dump JSON (optional). |
+| `expect` | Assertions. `path` is a JSON pointer into the dump. Ops: `== != < <= > >= exists`. Optional `frame` evaluates mid-run. |
+
+The dump (also from `{"cmd":"dump"}`) is `{"tick", "game", "state": {...game state...},
+"entities": {"<name or name#index>": {"id", "name", "<Component>": {...}}}}`, so paths look like
+`/state/score` and `/entities/crate_5/RigidBody/linear_velocity/1`. Open a `dump_state` file to see
+every available path.
 
 **Timing:** "frame N" = the moment N ticks have completed. Input at frame N affects tick N.
 A screenshot at frame 0 shows the state right after `init`; at frame `frames`, the final state.
@@ -47,8 +57,8 @@ CLI flags override/extend a scenario: `--frames`, `--seed`, `--dump-state`, `--s
 Logs go to stderr. The last stdout line is a JSON summary:
 
 ```json
-{"result":"pass","ticks":240,"seed":42,"renderer":"gpu","expectations":4,"failures":[],
- "screenshots":["out/smoke/start.png","out/smoke/end.png"],"dump_state":"out/smoke/state.json"}
+{"result":"pass","game":"arena","ticks":240,"seed":42,"renderer":"gpu","expectations":4,"failures":[],
+ "screenshots":["out/example/end.png"],"dump_state":"out/example/state.json","sounds_played":2}
 ```
 
 `renderer` is `"null"` when no GPU was available. Screenshots are then skipped with a warning, but

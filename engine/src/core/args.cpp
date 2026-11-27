@@ -19,9 +19,11 @@ const char* usage_text() {
 Usage: vibe [options]
 
 Modes:
-  (default)                 Open a window and run the game with hot reload.
+  (default)                 Open a window and run the game with hot reload + debug server.
   --headless                No window. Runs a fixed number of ticks and exits.
   --scenario <file.json>    Run a scenario (implies --headless). See docs/SCENARIOS.md.
+  --serve                   Headless, paused, driven by debug-server commands (step/get/set...).
+  --validate                Load every scene/prefab/scenario for the game and report errors.
 
 Headless options:
   --frames <n>              Ticks to simulate (overrides scenario).      default 60
@@ -31,8 +33,13 @@ Headless options:
   --no-gpu                  Simulation only; skip all rendering.
 
 General:
+  --game <name|path>        Game to run: "arena", "orbs", or a .dylib path. default: arena
+  --scene <path>            Scene override passed to the game (relative to assets/).
   --assets <dir>            Assets directory.                 default: <repo>/assets
-  --game <path>             Game library path.                default: next to executable
+  --port <n>                Debug server port (0 = off).      default: 7777 (windowed/serve)
+  --record <file.json>      Windowed: save your play session as a replayable scenario.
+  --debug-physics           Draw collider wireframes (F3 toggles).
+  --no-audio                Disable sound output.
   --size <w>x<h>            Virtual resolution.               default 1280x720
   --no-hot-reload           Do not watch the game library for changes.
   --log-json                Emit logs as JSON lines on stderr.
@@ -41,7 +48,8 @@ General:
 
 Exit codes: 0 ok, 1 scenario expectation failed, 2 setup/usage error, 3 game crashed.
 
-Window hotkeys: F5 reload game, F6 reset state, F12 screenshot, P pause, . step one tick, Esc quit.
+Window hotkeys: F1 inspector, F2 fly camera (RMB look, WASD/QE move), F3 physics debug,
+                F5 reload game, F6 reset state, F12 screenshot, P pause, . step one tick, Esc quit.
 )";
 }
 
@@ -63,6 +71,28 @@ bool parse_args(int argc, const char* const* argv, Args& out, std::string* error
         else if (!std::strcmp(a, "--no-hot-reload")) out.hot_reload = false;
         else if (!std::strcmp(a, "--log-json")) out.log_json = true;
         else if (!std::strcmp(a, "--gpu-debug")) out.gpu_debug = true;
+        else if (!std::strcmp(a, "--serve")) out.serve = out.headless = true;
+        else if (!std::strcmp(a, "--validate")) out.validate = out.headless = out.no_gpu = true;
+        else if (!std::strcmp(a, "--debug-physics")) out.physics_debug = true;
+        else if (!std::strcmp(a, "--no-audio")) out.audio = false;
+        else if (!std::strcmp(a, "--game")) {
+            if (!(v = need(i, a))) return false;
+            out.game = v;
+        } else if (!std::strcmp(a, "--scene")) {
+            if (!(v = need(i, a))) return false;
+            out.scene = v;
+        } else if (!std::strcmp(a, "--record")) {
+            if (!(v = need(i, a))) return false;
+            out.record = v;
+        } else if (!std::strcmp(a, "--port")) {
+            if (!(v = need(i, a))) return false;
+            uint64_t n = 0;
+            if (!parse_u64(v, n) || n > 65535) {
+                if (error) *error = std::string("--port expects 0..65535, got ") + v;
+                return false;
+            }
+            out.port = static_cast<int>(n);
+        }
         else if (!std::strcmp(a, "--scenario")) {
             if (!(v = need(i, a))) return false;
             out.scenario = v;
@@ -70,9 +100,6 @@ bool parse_args(int argc, const char* const* argv, Args& out, std::string* error
         } else if (!std::strcmp(a, "--assets")) {
             if (!(v = need(i, a))) return false;
             out.assets_dir = v;
-        } else if (!std::strcmp(a, "--game")) {
-            if (!(v = need(i, a))) return false;
-            out.game_path = v;
         } else if (!std::strcmp(a, "--dump-state")) {
             if (!(v = need(i, a))) return false;
             out.dump_state = v;

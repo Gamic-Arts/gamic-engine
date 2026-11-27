@@ -1,0 +1,194 @@
+// Render systems: interpolation, camera + light from components, meshes, sprites, overlays.
+#include "app/app.h"
+
+#include "core/log.h"
+
+#include <engine/game.h>
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+
+namespace vibe {
+
+void App::snapshot_transforms() {
+    const VibeComponentId kT = component_id<VibeTransform>();
+    world_.each(kT, [&](VibeEntity e, void* data) {
+        uint32_t i = entity_index(e);
+        if (prev_transforms_.size() <= i) {
+            prev_transforms_.resize(i + 1);
+            prev_owner_.resize(i + 1, 0);
+        }
+        if (prev_owner_.size() <= i) prev_owner_.resize(i + 1, 0);
+        prev_transforms_[i] = *static_cast<VibeTransform*>(data);
+        prev_owner_[i] = e;
+    });
+}
+
+VibeTransform App::interpolated(VibeEntity e, const VibeTransform& cur, float alpha) const {
+    uint32_t i = entity_index(e);
+    if (i >= prev_owner_.size() || prev_owner_[i] != e || alpha >= 1.0f) return cur;
+    const VibeTransform& p = prev_transforms_[i];
+    Vec3 a = p.position, b = cur.position;
+    if (length(b - a) > 4.0f) return cur; // teleport: don't smear
+    VibeTransform t;
+    t.position = lerp(a, b, alpha);
+    t.rotation = nlerp(p.rotation, cur.rotation, alpha);
+    t.scale = lerp(Vec3(p.scale), Vec3(cur.scale), alpha);
+    return t;
+}
+
+void App::update_fly_camera(float dt) {
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    Quat rot = quat_euler(fly_pitch_, fly_yaw_, 0);
+    Vec3 fwd = rotate(rot, {0, 0, -1}), right = rotate(rot, {1, 0, 0});
+    float speed = (keys[SDL_SCANCODE_LSHIFT] ? 30.0f : 10.0f) * dt;
+    if (keys[SDL_SCANCODE_W]) fly_pos_ += fwd * speed;
+    if (keys[SDL_SCANCODE_S]) fly_pos_ -= fwd * speed;
+    if (keys[SDL_SCANCODE_D]) fly_pos_ += right * speed;
+    if (keys[SDL_SCANCODE_A]) fly_pos_ -= right * speed;
+    if (keys[SDL_SCANCODE_E]) fly_pos_.y += speed;
+    if (keys[SDL_SCANCODE_Q]) fly_pos_.y -= speed;
+}
+
+bool App::render_frame(float alpha, const std::string& screenshot_path) {
+    const VibeComponentId kT = component_id<VibeTransform>();
+    const VibeComponentId kCam = component_id<VibeCamera>();
+    const VibeComponentId kLight = component_id<VibeDirectionalLight>();
+    const VibeComponentId kMesh = component_id<VibeMeshRenderer>();
+    const VibeComponentId kSprite = component_id<VibeSprite>();
+    const float aspect = static_cast<float>(renderer_.width()) / static_cast<float>(renderer_.height());
+
+    FrameParams fp;
+    // Camera: first active Camera with a Transform (lowest entity index).
+    bool have_cam = false;
+    const VibeComponentId cam_ids[] = {kT, kCam};
+    for (VibeEntity e : world_.query(cam_ids, 2)) {
+        auto& cam = *static_cast<VibeCamera*>(world_.get(e, kCam));
+        if (!cam.active) continue;
+        VibeTransform t = interpolated(e, *static_cast<VibeTransform*>(world_.get(e, kT)), alpha);
+        Quat rot = normalize(Quat(t.rotation));
+        fp.camera_pos = t.position;
+        fp.camera_forward = rotate(rot, {0, 0, -1});
+        fp.view = mat4_view_from_transform(t.position, rot);
+        fp.fog_density = cam.fog_density;
+        if (cam.ortho_height > 0) {
+            float hh = cam.ortho_height * 0.5f, hw = hh * aspect;
+            fp.proj = mat4_ortho(-hw, hw, -hh, hh, cam.near_plane, cam.far_plane);
+        } else {
+            fp.proj = mat4_perspective(deg_to_rad(cam.fov_y_deg), aspect, cam.near_plane, cam.far_plane);
+        }
+        last_cam_pos_ = t.position;
+        last_cam_rot_ = rot;
+        have_cam = true;
+        break;
+    }
+    if (!have_cam) {
+        fp.camera_pos = {0, 8, 16};
+        fp.view = mat4_look_at(fp.camera_pos, {0, 0, 0}, {0, 1, 0});
+        fp.proj = mat4_perspective(deg_to_rad(60), aspect, 0.1f, 500.0f);
+        fp.camera_forward = normalize_or_zero(Vec3{0, -8, -16});
+        last_cam_pos_ = fp.camera_pos;
+        last_cam_rot_ = quat_euler(-0.46f, 0, 0);
+    }
+    if (fly_cam_) {
+        Quat rot = quat_euler(fly_pitch_, fly_yaw_, 0);
+        fp.camera_pos = fly_pos_;
+        fp.camera_forward = rotate(rot, {0, 0, -1});
+        fp.view = mat4_view_from_transform(fly_pos_, rot);
+        fp.proj = mat4_perspective(deg_to_rad(60), aspect, 0.1f, 1000.0f);
+    }
+
+    // Light: first DirectionalLight (shadows only come from an explicit light).
+    world_.each(kLight, [&](VibeEntity, void* data) {
+        if (fp.has_light) return;
+        auto& l = *static_cast<VibeDirectionalLight*>(data);
+        fp.has_light = true;
+        fp.light_dir = l.direction;
+        fp.light_color = l.color;
+        fp.light_intensity = l.intensity;
+        fp.ambient = l.ambient;
+        fp.shadow_extent = l.shadow_extent;
+    });
+
+    renderer_.begin_frame(fp);
+    const VibeComponentId mesh_ids[] = {kT, kMesh};
+    const VibeComponentId kAnim = component_id<VibeAnimator>();
+    std::vector<Mat4> pose;
+    for (VibeEntity e : world_.query(mesh_ids, 2)) {
+        auto& mr = *static_cast<VibeMeshRenderer*>(world_.get(e, kMesh));
+        if (!mr.visible || mr.mesh.id == 0) continue;
+        VibeTransform t = interpolated(e, *static_cast<VibeTransform*>(world_.get(e, kT)), alpha);
+        const std::vector<Mat4>* joints = nullptr;
+        if (const Skeleton* sk = assets_->skeleton(mr.mesh.id)) {
+            auto* an = static_cast<VibeAnimator*>(world_.get(e, kAnim));
+            const AnimClip* clip = an && an->clip[0] ? sk->clip(an->clip) : nullptr;
+            evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose);
+            joints = &pose;
+        }
+        renderer_.draw_mesh(mr.mesh.id, mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale), mr.color,
+                            mr.texture.id, mr.emissive, mr.cast_shadows, joints);
+    }
+    const VibeComponentId sprite_ids[] = {kT, kSprite};
+    for (VibeEntity e : world_.query(sprite_ids, 2)) {
+        auto& s = *static_cast<VibeSprite*>(world_.get(e, kSprite));
+        VibeTransform t = interpolated(e, *static_cast<VibeTransform*>(world_.get(e, kT)), alpha);
+        renderer_.draw_sprite(mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale), s.size, s.color,
+                              s.texture.id, s.uv_min, s.uv_max, s.order);
+    }
+
+    in_render_ = true;
+    VibeRenderInfo ri{tick_, alpha, renderer_.width(), renderer_.height()};
+    const VibeGameExports* ex = game_.exports();
+    game_.guarded("render", [&] { ex->render(state_.data(), &api_, &ri); });
+    in_render_ = false;
+
+    if (physics_debug_)
+        physics_->debug_draw(world_, [&](Vec3 a, Vec3 b, VibeColor c) { renderer_.debug_line(a, b, c); });
+    if (window_) {
+        VibeEntity sel = inspector_.selected();
+        if (inspector_.visible() && world_.alive(sel))
+            if (auto* t = static_cast<VibeTransform*>(world_.get(sel, kT))) {
+                Vec3 c = t->position, h = Vec3(t->scale) * 0.55f;
+                for (int i = 0; i < 4; ++i) { // axis-aligned highlight box
+                    float sx = (i & 1) ? 1.f : -1.f, sz = (i & 2) ? 1.f : -1.f;
+                    renderer_.debug_line(c + Vec3{h.x * sx, -h.y, h.z * sz}, c + Vec3{h.x * sx, h.y, h.z * sz}, rgba(1, 1, 0));
+                }
+            }
+        draw_engine_overlay();
+        InspectorContext ictx;
+        ictx.world = &world_;
+        ictx.serializer = serializer_.get();
+        ictx.state_type = &state_type_;
+        ictx.state = state_.data();
+        ictx.tick = tick_;
+        ictx.paused = &paused_;
+        ictx.step_once = &step_once_;
+        ictx.physics_debug = &physics_debug_;
+        ictx.fps = fps_;
+        const auto& st = renderer_.last_stats();
+        ictx.stats = std::to_string(st.meshes) + " meshes, " + std::to_string(st.sprites) + " sprites, " +
+                     std::to_string(st.draw_calls) + " draws, " + std::to_string(physics_->body_count()) + " bodies";
+        ictx.reset = [this] { init_game(seed_); };
+        ictx.reload = [this] {
+            std::string err;
+            if (!reload_game(&err)) VIBE_ERROR("host", "reload failed: %s", err.c_str());
+        };
+        inspector_.build(ictx);
+    }
+    return renderer_.end_frame(screenshot_path);
+}
+
+void App::draw_engine_overlay() {
+    std::vector<std::pair<std::string, VibeColor>> lines;
+    if (game_.faulted()) lines.push_back({"GAME CRASHED: " + game_.fault_message() + "  (fix + rebuild to reload)", rgba(1, 0.3f, 0.3f)});
+    if (paused_) lines.push_back({"PAUSED  (P resume, . step)", rgba(1, 1, 0.4f)});
+    if (fly_cam_) lines.push_back({"FLY CAMERA  (F2 exit, RMB look, WASD/QE move)", rgba(0.5f, 0.9f, 1)});
+    if (!args_.record.empty()) lines.push_back({"REC -> " + args_.record, rgba(1, 0.35f, 0.35f)});
+    if (!toast_.empty() && static_cast<double>(SDL_GetTicksNS()) * 1e-9 < toast_until_) lines.push_back({toast_, rgba(1, 1, 0.4f)});
+    float y = static_cast<float>(renderer_.height()) - 24.0f;
+    for (auto it = lines.rbegin(); it != lines.rend(); ++it, y -= 22.0f)
+        renderer_.draw_text({12, y}, 1.5f, it->second, it->first.c_str());
+}
+
+} // namespace vibe

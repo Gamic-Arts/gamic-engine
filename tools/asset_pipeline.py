@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Asset pipeline (stdlib only): validate assets and maintain assets/manifest.json.
+
+  tools/asset_pipeline.py check      validate everything; exit 1 on errors (warnings don't fail)
+  tools/asset_pipeline.py manifest   (re)write assets/manifest.json
+  tools/asset_pipeline.py verify     check + fail if manifest.json is stale   (ctest: assets.pipeline)
+  tools/asset_pipeline.py build      regenerate placeholder art, then manifest + check
+
+Checks:
+  PNG    signature, IHDR, 8-bit RGB/RGBA/gray/palette, <= 4096 px per side
+  glTF   JSON, buffers decodable, every accessor fits its bufferView, skins <= 64 joints,
+         animation channels target existing nodes, primitive attributes present
+  WAV    RIFF/WAVE PCM 16-bit, 1-2 channels, duration > 0
+  JSON   scenes/prefabs/scenarios/config parse; every referenced asset path exists
+  Orphans: assets not referenced by any JSON or game source (warning)
+
+The manifest lists every asset with type, size, sha1 and metadata (texture size, mesh vertex/
+triangle counts, joints, animation clips + durations, sound duration) so agents can discover
+what exists without opening binaries.
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import struct
+import sys
+import wave
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+ASSETS = os.path.join(ROOT, "assets")
+MANIFEST = os.path.join(ASSETS, "manifest.json")
+ASSET_EXT = {".png": "texture", ".gltf": "mesh", ".glb": "mesh", ".wav": "sound"}
+COMPONENT_SIZE = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+TYPE_COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
+
+
+class Report:
+    def __init__(self):
+        self.errors, self.warnings = [], []
+
+    def err(self, path, msg):
+        self.errors.append(f"{path}: {msg}")
+
+    def warn(self, path, msg):
+        self.warnings.append(f"{path}: {msg}")
+
+
+def rel(p):
+    return os.path.relpath(p, ASSETS).replace(os.sep, "/")
+
+
+def walk(exts=None):
+    for d, _, files in os.walk(ASSETS):
+        for f in sorted(files):
+            if exts is None or os.path.splitext(f)[1].lower() in exts:
+                yield os.path.join(d, f)
+
+
+# ---- per-type inspection ---------------------------------------------------------------------
+def inspect_png(path, rep):
+    with open(path, "rb") as f:
+        head = f.read(33)
+    if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        rep.err(rel(path), "not a PNG (bad signature/IHDR)")
+        return {}
+    w, h, depth, ctype = struct.unpack(">IIBB", head[16:26])
+    if depth != 8 or ctype not in (0, 2, 3, 4, 6):
+        rep.err(rel(path), f"unsupported PNG format (bit depth {depth}, color type {ctype}); use 8-bit RGBA")
+    if w > 4096 or h > 4096:
+        rep.err(rel(path), f"{w}x{h} exceeds 4096 px")
+    if w & (w - 1) or h & (h - 1):
+        rep.warn(rel(path), f"{w}x{h} is not power-of-two (fine for UI/sprites; no mipmaps)")
+    return {"width": w, "height": h, "channels": {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(ctype, 0)}
+
+
+def load_gltf_buffers(path, doc, rep):
+    out = []
+    for i, b in enumerate(doc.get("buffers", [])):
+        uri = b.get("uri", "")
+        try:
+            if uri.startswith("data:"):
+                out.append(base64.b64decode(uri.split(",", 1)[1]))
+            else:
+                with open(os.path.join(os.path.dirname(path), uri), "rb") as f:
+                    out.append(f.read())
+        except Exception as e:
+            rep.err(rel(path), f"buffer {i} unreadable: {e}")
+            out.append(b"")
+        if len(out[-1]) < b.get("byteLength", 0):
+            rep.err(rel(path), f"buffer {i} shorter than byteLength")
+    return out
+
+
+def inspect_gltf(path, rep):
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except Exception as e:
+        rep.err(rel(path), f"invalid glTF JSON: {e}")
+        return {}
+    buffers = load_gltf_buffers(path, doc, rep)
+    views, accessors = doc.get("bufferViews", []), doc.get("accessors", [])
+    for i, a in enumerate(accessors):
+        v = views[a["bufferView"]] if a.get("bufferView", -1) < len(views) else None
+        if v is None:
+            rep.err(rel(path), f"accessor {i} references missing bufferView")
+            continue
+        need = a.get("byteOffset", 0) + a["count"] * COMPONENT_SIZE[a["componentType"]] * TYPE_COUNT[a["type"]]
+        if need > v["byteLength"]:
+            rep.err(rel(path), f"accessor {i} needs {need} bytes but bufferView has {v['byteLength']}")
+        if v.get("buffer", 0) < len(buffers) and v.get("byteOffset", 0) + v["byteLength"] > len(buffers[v.get("buffer", 0)]):
+            rep.err(rel(path), f"bufferView {a['bufferView']} exceeds its buffer")
+    verts = tris = 0
+    for m in doc.get("meshes", []):
+        for p in m.get("primitives", []):
+            attrs = p.get("attributes", {})
+            if "POSITION" not in attrs:
+                rep.err(rel(path), f"mesh '{m.get('name', '?')}' primitive has no POSITION")
+                continue
+            verts += accessors[attrs["POSITION"]]["count"]
+            n = accessors[p["indices"]]["count"] if "indices" in p else accessors[attrs["POSITION"]]["count"]
+            tris += n // 3
+            if "NORMAL" not in attrs:
+                rep.warn(rel(path), "no NORMAL attribute (engine computes flat normals)")
+    joints = 0
+    for s in doc.get("skins", []):
+        joints = max(joints, len(s["joints"]))
+        if len(s["joints"]) > 64:
+            rep.err(rel(path), f"skin has {len(s['joints'])} joints (engine max 64)")
+    clips = {}
+    nodes = len(doc.get("nodes", []))
+    for i, a in enumerate(doc.get("animations", [])):
+        name = a.get("name", f"clip{i}")
+        dur = 0.0
+        for c in a.get("channels", []):
+            if c["target"].get("node", -1) >= nodes:
+                rep.err(rel(path), f"animation '{name}' targets missing node")
+            inp = accessors[a["samplers"][c["sampler"]]["input"]]
+            dur = max(dur, (inp.get("max") or [0])[0])
+        clips[name] = round(dur, 4)
+    meta = {"vertices": verts, "triangles": tris}
+    if joints:
+        meta["joints"] = joints
+    if clips:
+        meta["clips"] = clips
+    return meta
+
+
+def inspect_wav(path, rep):
+    try:
+        with wave.open(path, "rb") as w:
+            ch, width, rate, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+    except Exception as e:
+        rep.err(rel(path), f"not a readable PCM WAV: {e}")
+        return {}
+    if width != 2 or ch not in (1, 2):
+        rep.warn(rel(path), f"{width * 8}-bit, {ch} channels (prefer 16-bit mono/stereo)")
+    if n == 0:
+        rep.err(rel(path), "empty sound")
+    return {"channels": ch, "rate": rate, "seconds": round(n / rate, 3) if rate else 0}
+
+
+# ---- references ------------------------------------------------------------------------------
+REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs)/[^"]+)"')
+
+
+def collect_references(rep):
+    refs = set()
+    for path in walk({".json"}):
+        if path == MANIFEST:
+            continue
+        try:
+            with open(path) as f:
+                json.load(f)
+        except Exception as e:
+            rep.err(rel(path), f"invalid JSON: {e}")
+            continue
+        with open(path) as f:
+            for m in REF_RE.finditer(f.read()):
+                refs.add((m.group(1), rel(path)))
+    for d, _, files in os.walk(os.path.join(ROOT, "games")):
+        for f in files:
+            if f.endswith((".cpp", ".h")):
+                with open(os.path.join(d, f)) as fh:
+                    for m in REF_RE.finditer(fh.read()):
+                        refs.add((m.group(1), os.path.relpath(os.path.join(d, f), ROOT)))
+    return refs
+
+
+def build_manifest(rep):
+    entries = {}
+    for path in walk(set(ASSET_EXT)):
+        ext = os.path.splitext(path)[1].lower()
+        kind = ASSET_EXT[ext]
+        with open(path, "rb") as f:
+            data = f.read()
+        meta = {"png": inspect_png, "gltf": inspect_gltf, "glb": inspect_gltf, "wav": inspect_wav}[ext[1:]](path, rep) if ext != ".glb" else {}
+        entries[rel(path)] = {"type": kind, "bytes": len(data), "sha1": hashlib.sha1(data).hexdigest(), **meta}
+    return {"generated_by": "tools/asset_pipeline.py", "assets": entries}
+
+
+def run_checks():
+    rep = Report()
+    manifest = build_manifest(rep)
+    refs = collect_references(rep)
+    referenced = set()
+    for target, src in sorted(refs):
+        referenced.add(target)
+        if not os.path.exists(os.path.join(ASSETS, target)):
+            rep.err(src, f"references missing asset \"{target}\"")
+    for path in manifest["assets"]:
+        if path not in referenced:
+            rep.warn(path, "not referenced by any scene/prefab/scenario/game source (orphan?)")
+    return rep, manifest
+
+
+def write_manifest(manifest):
+    with open(MANIFEST, "w") as f:
+        json.dump(manifest, f, indent=2, sort_keys=True)
+        f.write("\n")
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
+    if cmd == "build":
+        import subprocess
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_placeholder_art.py")], check=True)
+    rep, manifest = run_checks()
+    stale = False
+    if cmd in ("manifest", "build"):
+        write_manifest(manifest)
+        print(f"wrote {rel(MANIFEST)} ({len(manifest['assets'])} assets)")
+    elif cmd == "verify":
+        try:
+            with open(MANIFEST) as f:
+                stale = json.load(f) != json.loads(json.dumps(manifest))
+        except FileNotFoundError:
+            stale = True
+        if stale:
+            rep.err("manifest.json", "stale or missing; run tools/asset_pipeline.py manifest")
+    elif cmd != "check":
+        sys.exit(__doc__)
+    for w in rep.warnings:
+        print("warning:", w)
+    for e in rep.errors:
+        print("error:", e)
+    summary = {"assets": len(manifest["assets"]), "errors": len(rep.errors), "warnings": len(rep.warnings),
+               "result": "fail" if rep.errors else "pass"}
+    print(json.dumps(summary))
+    sys.exit(1 if rep.errors else 0)
+
+
+if __name__ == "__main__":
+    main()

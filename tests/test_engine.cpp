@@ -10,6 +10,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstring>
+
 using nlohmann::json;
 
 TEST_CASE("fixed timestep produces whole ticks and caps backlog") {
@@ -131,4 +133,43 @@ TEST_CASE("rng is deterministic per seed") {
         CHECK(f >= 0.0f);
         CHECK(f < 1.0f);
     }
+}
+
+// ---- UI layer --------------------------------------------------------------------------------
+#include <engine/ui.h>
+
+namespace {
+VibePointer g_ptr{};
+void fake_pointer(VibePointer* p) { *p = g_ptr; }
+VibeVec2 fake_measure(const char* t, float s) { return {static_cast<float>(std::strlen(t)) * 6 * s, 12 * s}; }
+int g_rects = 0;
+void fake_rect(VibeVec2, VibeVec2, VibeColor, VibeTexture) { ++g_rects; }
+void fake_text(VibeVec2, float, VibeColor, const char*) {}
+} // namespace
+
+TEST_CASE("ui: anchors, buttons click only in input mode on press") {
+    VibeEngineAPI api{};
+    api.pointer = fake_pointer;
+    api.measure_text = fake_measure;
+    api.draw_rect = fake_rect;
+    api.draw_text = fake_text;
+    using namespace vibe::ui;
+    Ui in{&api, 1280, 720, Ui::Mode::Input};
+    Rect r = in.anchor(Anchor::BottomRight, {170, 44});
+    CHECK(r.x == 1094);
+    CHECK(r.y == 660);
+    CHECK(in.anchor(Anchor::Center, {100, 100}).x == 590);
+
+    g_ptr = {{1179, 682}, true, true, false};
+    CHECK(Ui(&api, 1280, 720, Ui::Mode::Input).button(r, "Respawn"));
+    g_rects = 0;
+    CHECK_FALSE(Ui(&api, 1280, 720, Ui::Mode::Draw).button(r, "Respawn")); // draw never reports clicks
+    CHECK(g_rects > 0);
+    g_ptr = {{1179, 682}, true, false, false}; // held, not freshly pressed
+    CHECK_FALSE(Ui(&api, 1280, 720, Ui::Mode::Input).button(r, "Respawn"));
+    g_ptr = {{10, 10}, true, true, false}; // pressed elsewhere
+    CHECK_FALSE(Ui(&api, 1280, 720, Ui::Mode::Input).button(r, "Respawn"));
+    g_rects = 0;
+    Ui(&api, 1280, 720, Ui::Mode::Input).panel(r);
+    CHECK(g_rects == 0); // input mode draws nothing
 }

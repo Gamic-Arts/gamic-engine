@@ -16,9 +16,16 @@ struct Args {
     bool hot_reload = true;
     bool log_json = false;
     bool gpu_debug = false;
+    bool serve = false;
+    bool validate = false;
+    bool physics_debug = false;
+    bool audio = true;
+    int port = -1; // -1 = default (7777 when windowed or serving), 0 = off
+    std::string game;   // name ("arena") or path to a .dylib
+    std::string scene;  // scene override passed to the game's init
+    std::string record; // windowed: write a replayable scenario here on exit
     std::string scenario;
     std::string assets_dir;
-    std::string game_path;
     std::string dump_state;
     std::optional<uint64_t> frames;
     std::optional<uint64_t> seed;

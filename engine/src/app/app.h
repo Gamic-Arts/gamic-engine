@@ -1,17 +1,30 @@
-// The engine's top level: owns the window, renderer, input, game module and game memory, and
-// runs either the interactive loop or a deterministic headless run.
+// The engine's top level. Owns window, renderer, assets, ECS world, physics, audio, input, the
+// game module + its state, the debug server and the inspector. Runs one of:
+//   windowed (interactive, hot reload) | headless scenario | serve (remote-controlled) | validate
+//
+// Split across files: app.cpp (setup, lifecycle, loops), app_api.cpp (engine API table),
+// app_render.cpp (camera/light/mesh/sprite systems), app_debug.cpp (debug commands, validate, record).
 #pragma once
 
+#include "assets/assets.h"
+#include "audio/audio.h"
 #include "core/args.h"
 #include "core/timestep.h"
+#include "debug/debug_server.h"
+#include "debug/inspector.h"
 #include "host/game_module.h"
 #include "input/input.h"
+#include "physics/physics.h"
 #include "render/renderer.h"
 #include "scenario/scenario.h"
+#include "world/serialize.h"
+#include "world/world.h"
 
 #include <engine/game_api.h>
+#include <engine/math.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -23,49 +36,110 @@ enum ExitCode : int { kExitOk = 0, kExitExpectFailed = 1, kExitSetup = 2, kExitG
 
 class App {
 public:
+    App();
+    ~App();
     int run(const Args& args);
 
-    // Called by the C trampolines in the engine API table.
-    bool api_action(VibeActionId id, int kind) const;
-    VibeTexture api_load_texture(const char* path);
+    // ---- used by the engine API trampolines (app_api.cpp)
+    World& world() { return world_; }
+    Serializer& serializer() { return *serializer_; }
+    Assets& assets() { return *assets_; }
     Renderer& renderer() { return renderer_; }
+    PhysicsWorld& physics() { return *physics_; }
+    Audio& audio() { return audio_; }
+    bool api_action(VibeActionId id, int kind) const;
+    VibePointer api_pointer() const;
+    bool in_render() const { return in_render_; }
 
 private:
-    bool setup(const Args& args, std::string* error);
+    // app.cpp
+    bool setup(std::string* error);
     void teardown();
+    std::string resolve_game_path() const;
+    bool register_game_types(bool reloading, std::string* error);
+    void init_game(uint64_t seed);
+    bool reload_game(std::string* error);
+    bool tick();
+    void sample_keyboard();
+    void update_animators(float dt);
+    Vec2 window_to_virtual(float x, float y) const;
     int run_windowed();
     int run_headless();
+    int run_serve();
+    nlohmann::json dump();
 
-    void init_game_state(uint64_t seed);
-    void handle_reload_result(const VibeGameExports* before);
-    bool tick(); // one fixed update; false if the game faulted
-    bool render(float alpha, const std::string& screenshot_path = {});
-    bool dump_state(nlohmann::json& out);
+    // app_api.cpp
+    void build_api();
+
+    // app_render.cpp
+    void snapshot_transforms();
+    VibeTransform interpolated(VibeEntity e, const VibeTransform& cur, float alpha) const;
+    bool render_frame(float alpha, const std::string& screenshot_path = {});
     void draw_engine_overlay();
+    void update_fly_camera(float dt);
+
+    // app_debug.cpp
+    nlohmann::json handle_command(const nlohmann::json& req, int client, bool* deferred);
+    void poll_debug_server();
+    int run_validate();
+    void record_tick();
+    void write_recording();
 
     Args args_;
+    Scenario scenario_;
     std::string assets_dir_;
     SDL_Window* window_ = nullptr;
     bool sdl_initialized_ = false;
     Renderer renderer_;
+    std::unique_ptr<Assets> assets_;
+    World world_;
+    std::unique_ptr<Serializer> serializer_;
+    std::unique_ptr<PhysicsWorld> physics_;
+    Audio audio_;
+    DebugServer server_;
+    Inspector inspector_;
+
     ActionMap action_map_;
     ActionState actions_;
-    std::vector<uint8_t> raw_actions_;  // raw "down" for this tick (keys or scenario)
-    std::vector<uint8_t> latched_down_; // key presses since last tick (so fast taps aren't lost)
+    std::vector<uint8_t> raw_actions_;
+    std::vector<uint8_t> latched_down_;
+    std::vector<uint8_t> injected_; // debug-server input injection
+
+    // pointer (virtual px): raw state from mouse/scenario/debug server, sampled per tick
+    Vec2 pointer_pos_;
+    bool pointer_raw_ = false, pointer_latched_ = false, pointer_down_ = false, pointer_prev_ = false;
+
     GameModule game_;
     VibeEngineAPI api_{};
-    std::vector<uint8_t> game_memory_;
-    uint32_t state_version_ = 0;
-    size_t state_size_ = 0;
+    TypeInfo state_type_;
+    std::vector<uint8_t> state_;
     uint64_t seed_ = 1;
+    std::string scene_override_;
     uint64_t tick_ = 0;
     FixedTimestep timestep_;
+    bool in_render_ = false;
 
-    // windowed-mode UI state
+    std::vector<VibeTransform> prev_transforms_; // by entity index
+    std::vector<VibeEntity> prev_owner_;
+
     bool paused_ = false;
     bool step_once_ = false;
+    bool quit_ = false;
+    bool physics_debug_ = false;
     std::string toast_;
     double toast_until_ = 0;
+    float fps_ = 0;
+
+    bool fly_cam_ = false;
+    Vec3 fly_pos_{0, 5, 12};
+    float fly_yaw_ = 0, fly_pitch_ = -0.3f;
+    Vec3 last_cam_pos_;
+    Quat last_cam_rot_;
+
+    std::vector<std::pair<int, std::string>> pending_screenshots_; // debug-server replies
+    std::vector<std::pair<int, std::string>> pending_window_captures_;
+    std::vector<ScenarioInput> recording_;
+    std::vector<uint8_t> record_prev_;
 };
 
 } // namespace vibe

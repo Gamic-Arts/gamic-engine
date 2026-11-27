@@ -1,0 +1,8 @@
+{
+  "name": "plant",
+  "components": {
+    "Transform": {},
+    "MeshRenderer": { "mesh": "models/plant.gltf", "color": "#6fc35a" },
+    "Animator": { "clip": "sway", "loop": true }
+  }
+}

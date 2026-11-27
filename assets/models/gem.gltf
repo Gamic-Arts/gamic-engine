@@ -1,0 +1,74 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "tools/gen_placeholder_art.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "gem"
+  }
+ ],
+ "meshes": [
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     }
+    }
+   ]
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 576,
+   "uri": "data:application/octet-stream;base64,AAAAADMzMz8AAAAAAAAAAAAAAAAAAAC/AAAAPwAAAAAAAAAAAAAAADMzM78AAAAAAAAAPwAAAAAAAAAAAAAAAAAAAAAAAAC/AAAAADMzMz8AAAAAAAAAvwAAAAAAAAAAAAAAAAAAAAAAAAC/AAAAADMzM78AAAAAAAAAAAAAAAAAAAC/AAAAvwAAAAAAAAAAAAAAADMzMz8AAAAAAAAAAAAAAAAAAAA/AAAAvwAAAAAAAAAAAAAAADMzM78AAAAAAAAAvwAAAAAAAAAAAAAAAAAAAAAAAAA/AAAAADMzMz8AAAAAAAAAPwAAAAAAAAAAAAAAAAAAAAAAAAA/AAAAADMzM78AAAAAAAAAAAAAAAAAAAA/AAAAPwAAAAAAAAAARpQhv9LT5r5GlCE/RpQhv9LT5r5GlCE/RpQhv9LT5r5GlCE/RpQhv9LT5j5GlCE/RpQhv9LT5j5GlCE/RpQhv9LT5j5GlCE/RpQhP9LT5r5GlCE/RpQhP9LT5r5GlCE/RpQhP9LT5r5GlCE/RpQhP9LT5j5GlCE/RpQhP9LT5j5GlCE/RpQhP9LT5j5GlCE/RpQhP9LT5r5GlCG/RpQhP9LT5r5GlCG/RpQhP9LT5r5GlCG/RpQhP9LT5j5GlCG/RpQhP9LT5j5GlCG/RpQhP9LT5j5GlCG/RpQhv9LT5r5GlCG/RpQhv9LT5r5GlCG/RpQhv9LT5r5GlCG/RpQhv9LT5j5GlCG/RpQhv9LT5j5GlCG/RpQhv9LT5j5GlCG/"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 288
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 288,
+   "byteLength": 288
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC3",
+   "min": [
+    -0.5,
+    -0.7,
+    -0.5
+   ],
+   "max": [
+    0.5,
+    0.7,
+    0.5
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC3"
+  }
+ ]
+}

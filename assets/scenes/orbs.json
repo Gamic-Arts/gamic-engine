@@ -1,0 +1,11 @@
+{
+  "game": "orbs",
+  "entities": [
+    { "name": "camera",
+      "components": { "Transform": { "position": [0, 0, 10] }, "Camera": { "ortho_height": 20 } } },
+    { "name": "floor",
+      "components": { "Transform": {}, "Sprite": { "texture": "textures/checker.png", "size": [32, 18], "order": -10 } } },
+    { "name": "player",
+      "components": { "Transform": { "position": [0, 0, 0] }, "Sprite": { "texture": "textures/player.png", "order": 10 } } }
+  ]
+}

@@ -21,7 +21,7 @@ namespace {
 sigjmp_buf* g_guard_jmp = nullptr;
 volatile sig_atomic_t g_guard_signal = 0;
 
-void crash_handler(int sig) {
+[[maybe_unused]] void crash_handler(int sig) {
     if (g_guard_jmp) {
         g_guard_signal = sig;
         siglongjmp(*g_guard_jmp, 1);
@@ -80,7 +80,8 @@ bool GameModule::open_copy(void** handle, const VibeGameExports** exports, std::
     std::error_code ec;
     fs::path dir = fs::temp_directory_path(ec) / "vibe-hot-reload";
     fs::create_directories(dir, ec);
-    fs::path copy = dir / ("game_" + std::to_string(getpid()) + "_" + std::to_string(generation_ + 1) + ".dylib");
+    fs::path copy = dir / (fs::path(path_).stem().string() + "_" + std::to_string(getpid()) + "_" +
+                           std::to_string(generation_ + 1) + ".dylib");
     fs::copy_file(path_, copy, fs::copy_options::overwrite_existing, ec);
     if (ec) {
         if (error) *error = "copy " + path_ + " -> " + copy.string() + " failed: " + ec.message();
@@ -108,8 +109,9 @@ bool GameModule::open_copy(void** handle, const VibeGameExports** exports, std::
         fs::remove(copy, ec);
         return false;
     }
-    if (!ex->init || !ex->update || !ex->render || !ex->dump_state || !ex->on_reload) {
-        if (error) *error = "game exports table has null function pointers";
+    if (!ex->init || !ex->update || !ex->render || !ex->on_reload || !ex->state_type ||
+        (ex->component_count && !ex->components)) {
+        if (error) *error = "game exports table is incomplete (null function pointer or missing state_type)";
         dlclose(h);
         fs::remove(copy, ec);
         return false;

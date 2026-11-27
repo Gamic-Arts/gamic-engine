@@ -3,7 +3,7 @@
   textures/player.png, orb.png, checker.png, crate.png
   models/gem.gltf            (octahedron, embedded buffer; exercises the glTF loader)
   models/plant.gltf          (4-joint skinned stalk with "sway" + "bounce" clips; exercises skinning)
-  sounds/pickup.wav, jump.wav, pad.wav
+  sounds/jump.wav
 """
 import base64, math, os, struct, sys, wave, zlib
 

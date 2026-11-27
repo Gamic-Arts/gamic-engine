@@ -10,6 +10,7 @@ function(gamic_add_game name)
     target_link_libraries(game_${name} PRIVATE gamic_game_api gamic_json)
     set_target_properties(game_${name} PROPERTIES
         OUTPUT_NAME game_${name}
+        CXX_EXTENSIONS OFF
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
         CXX_VISIBILITY_PRESET hidden

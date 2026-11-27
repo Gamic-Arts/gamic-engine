@@ -1,6 +1,8 @@
 # Header-only public API the game dylibs compile against. Games link NOTHING from the engine.
 add_library(gamic_game_api INTERFACE)
 target_include_directories(gamic_game_api INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# Games built in another project inherit the language level from here.
+target_compile_features(gamic_game_api INTERFACE cxx_std_20)
 
 # Engine core as a static library so tests can link it.
 add_library(gamic_engine STATIC

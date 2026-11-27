@@ -53,7 +53,7 @@ they treat the current directory as the project. The `arena` repo is the referen
 
 Docs: [CLAUDE.md](CLAUDE.md) (commands, verification loop, rules) ·
 [ARCHITECTURE](docs/ARCHITECTURE.md) · [SCENES](docs/SCENES.md) · [SCENARIOS](docs/SCENARIOS.md) ·
-[DEBUG_SERVER](docs/DEBUG_SERVER.md)
+[DEBUG_SERVER](docs/DEBUG_SERVER.md) · [ROADMAP](docs/ROADMAP.md)
 
 Window hotkeys: **F1** inspector · **F2** fly camera · **F3** physics debug · **F5** reload game ·
 **F6** reset · **F12** screenshot · **P** pause · **.** step · **Esc** quit.

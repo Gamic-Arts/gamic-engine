@@ -68,7 +68,7 @@ games/testbed/src/testbed.cpp      3D test game  games/orbs/src/orbs.cpp   2D sa
 cmake/Gamic.cmake      gamic_add_game / gamic_add_game_tests for game repos
 assets/                config/ scenes/ prefabs/ scenarios/ textures/ models/ sounds/ (all text/PNG/WAV/glTF)
 tools/                 gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py, build_shadercross.sh
-docs/                  ARCHITECTURE, SCENES, SCENARIOS, DEBUG_SERVER
+docs/                  ARCHITECTURE, SCENES, SCENARIOS, DEBUG_SERVER, ROADMAP (planned engine work)
 ```
 
 ## Writing game code

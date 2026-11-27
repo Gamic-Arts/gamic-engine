@@ -115,4 +115,5 @@ contacts that began during the previous tick (user data = entity ids).
   D3D12 needs DXIL, which shadercross produces on Windows. The platform-specific engine code is the
   POSIX debug socket, `dlopen` hot reload and signal crash guard: port those for Windows.
 - No transform hierarchy, animation blending, or texture tiling yet; add when a game needs them.
+- Planned work (transform hierarchy, threading) is tracked in [ROADMAP](ROADMAP.md).
 - glTF loader merges all triangle primitives into one mesh (materials ignored; use MeshRenderer).

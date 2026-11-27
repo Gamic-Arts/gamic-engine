@@ -1,0 +1,134 @@
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
+#include "core/args.h"
+#include "core/timestep.h"
+#include "input/input.h"
+#include "scenario/scenario.h"
+
+#include <engine/game.h>
+
+#include <nlohmann/json.hpp>
+
+using nlohmann::json;
+
+TEST_CASE("fixed timestep produces whole ticks and caps backlog") {
+    vibe::FixedTimestep ts;
+    ts.step = 0.01;
+    CHECK(ts.advance(0.005) == 0);
+    CHECK(ts.advance(0.006) == 1);
+    CHECK(ts.alpha() == doctest::Approx(0.1).epsilon(1e-6));
+    CHECK(ts.advance(10.0) == ts.max_steps_per_frame); // spiral-of-death guard
+    CHECK(ts.accumulator < ts.step);
+    CHECK(ts.advance(-1.0) == 0);
+}
+
+TEST_CASE("action ids are stable FNV-1a hashes") {
+    static_assert(vibe::action_id("move_left") == vibe::fnv1a("move_left"));
+    CHECK(vibe::action_id("a") == 0xe40c292cu);
+    CHECK(vibe::action_id("move_left") != vibe::action_id("move_right"));
+}
+
+TEST_CASE("action map loads and rejects bad configs") {
+    vibe::ActionMap map;
+    std::string err;
+    REQUIRE(map.load_json(json::parse(R"({"actions":{"jump":["Space"],"left":["A","Left"]}})"), &err));
+    CHECK(map.count() == 2);
+    CHECK(map.index_of(vibe::action_id("jump")) >= 0);
+    CHECK(map.index_of_name("left") >= 0);
+    CHECK(map.index_of_name("nope") == -1);
+
+    CHECK_FALSE(map.load_json(json::parse(R"({"actions":{"jump":["NotAKey"]}})"), &err));
+    CHECK(err.find("NotAKey") != std::string::npos);
+    CHECK_FALSE(map.load_json(json::parse(R"({"nope":{}})"), &err));
+}
+
+TEST_CASE("action state edge detection") {
+    vibe::ActionState s;
+    s.resize(1);
+    s.step({1});
+    CHECK(s.down(0));
+    CHECK(s.pressed(0));
+    s.step({1});
+    CHECK(s.down(0));
+    CHECK_FALSE(s.pressed(0));
+    s.step({0});
+    CHECK_FALSE(s.down(0));
+    CHECK(s.released(0));
+    CHECK_FALSE(s.down(5)); // out of range is safe
+}
+
+TEST_CASE("scenario parsing") {
+    vibe::Scenario sc;
+    std::string err;
+    REQUIRE(vibe::parse_scenario(json::parse(R"({
+        "frames": 10, "seed": 7,
+        "input": [{"frame": 2, "action": "jump"}],
+        "screenshots": [{"frame": 10, "path": "a.png"}],
+        "expect": [{"path": "/x", "op": ">", "value": 1}]
+    })"), sc, &err));
+    CHECK(sc.frames == 10);
+    CHECK(sc.seed == 7);
+    CHECK(sc.input.at(0).down); // default true
+    CHECK(sc.expect.at(0).op == ">");
+
+    CHECK_FALSE(vibe::parse_scenario(json::parse(R"({"frames": 5, "screenshots": [{"frame": 6, "path": "x.png"}]})"),
+                                     sc, &err));
+    CHECK_FALSE(vibe::parse_scenario(json::parse(R"({"expect": [{"path": "/x", "op": "~=", "value": 1}]})"), sc, &err));
+    CHECK_FALSE(vibe::parse_scenario(json::parse(R"({"input": [{"action": "jump"}]})"), sc, &err)); // missing frame
+}
+
+TEST_CASE("expectation evaluation") {
+    json state = json::parse(R"({"tick": 5, "player": {"x": 2.5, "name": "bob"}})");
+    auto eval = [&](const char* expects) {
+        vibe::Scenario sc;
+        std::string err;
+        REQUIRE(vibe::parse_scenario(json::parse(expects), sc, &err));
+        return vibe::evaluate_expectations(sc.expect, state);
+    };
+    CHECK(eval(R"({"expect":[{"path":"/tick","op":"==","value":5}]})").empty());
+    CHECK(eval(R"({"expect":[{"path":"/tick","op":"==","value":5.0}]})").empty());
+    CHECK(eval(R"({"expect":[{"path":"/player/x","op":"<","value":3}]})").empty());
+    CHECK(eval(R"({"expect":[{"path":"/player/name","op":"==","value":"bob"}]})").empty());
+    CHECK(eval(R"({"expect":[{"path":"/player","op":"exists"}]})").empty());
+    CHECK(eval(R"({"expect":[{"path":"/player/x","op":">","value":3}]})").size() == 1);
+    CHECK(eval(R"({"expect":[{"path":"/missing","op":"exists"}]})").size() == 1);
+    CHECK(eval(R"({"expect":[{"path":"/player/name","op":">","value":1}]})").size() == 1);
+}
+
+TEST_CASE("command line parsing") {
+    vibe::Args a;
+    std::string err;
+    const char* argv1[] = {"vibe", "--scenario", "s.json", "--frames", "30", "--screenshot", "10:out/a.png",
+                           "--size", "640x360"};
+    REQUIRE(vibe::parse_args(9, argv1, a, &err));
+    CHECK(a.headless);
+    CHECK(a.frames.value() == 30);
+    CHECK(a.screenshots.at(0).frame == 10);
+    CHECK(a.screenshots.at(0).path == "out/a.png");
+    CHECK(a.width == 640);
+
+    const char* argv2[] = {"vibe", "--frames", "-3"};
+    CHECK_FALSE(vibe::parse_args(3, argv2, a, &err));
+    const char* argv3[] = {"vibe", "--bogus"};
+    CHECK_FALSE(vibe::parse_args(2, argv3, a, &err));
+}
+
+TEST_CASE("rng is deterministic per seed") {
+    vibe::Rng a, b, c;
+    a.seed(42);
+    b.seed(42);
+    c.seed(43);
+    bool differs = false;
+    for (int i = 0; i < 100; ++i) {
+        uint32_t x = a.next_u32();
+        CHECK(x == b.next_u32());
+        differs |= x != c.next_u32();
+    }
+    CHECK(differs);
+    for (int i = 0; i < 1000; ++i) {
+        float f = a.next_float();
+        CHECK(f >= 0.0f);
+        CHECK(f < 1.0f);
+    }
+}

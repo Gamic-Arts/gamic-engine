@@ -12,7 +12,7 @@ Checks:
          animation channels target existing nodes, primitive attributes present
   WAV    RIFF/WAVE PCM 16-bit, 1-2 channels, duration > 0
   JSON   scenes/prefabs/scenarios/config parse; every referenced asset path exists
-  Orphans: assets not referenced by any JSON or game source (warning)
+  Orphans: assets not referenced by any JSON or game source in games/ or src/ (warning)
 
 The manifest lists every asset with type, size, sha1 and metadata (texture size, mesh vertex/
 triangle counts, joints, animation clips + durations, sound duration) so agents can discover
@@ -181,7 +181,8 @@ def collect_references(rep):
         with open(path) as f:
             for m in REF_RE.finditer(f.read()):
                 refs.add((m.group(1), rel(path)))
-    for d, _, files in os.walk(os.path.join(ROOT, "games")):
+    # Game sources: games/ (engine repo samples) and src/ (a game repo).
+    for d, _, files in (w for top in ("games", "src") for w in os.walk(os.path.join(ROOT, top))):
         for f in files:
             if f.endswith((".cpp", ".h")):
                 with open(os.path.join(d, f)) as fh:

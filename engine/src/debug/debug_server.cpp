@@ -62,7 +62,9 @@ std::vector<DebugServer::Request> DebugServer::poll() {
         fcntl(c, F_SETFL, fcntl(c, F_GETFL) | O_NONBLOCK);
         int one = 1;
         setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+#ifdef SO_NOSIGPIPE // Apple; elsewhere send() uses MSG_NOSIGNAL
         setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
         clients_.push_back({c, {}});
     }
     for (size_t i = 0; i < clients_.size();) {
@@ -99,7 +101,11 @@ void DebugServer::reply(int client, const nlohmann::json& response) {
     size_t off = 0;
     int spins = 0;
     while (off < s.size() && spins < 100000) {
+#ifdef MSG_NOSIGNAL
+        ssize_t n = send(client, s.data() + off, s.size() - off, MSG_NOSIGNAL);
+#else
         ssize_t n = send(client, s.data() + off, s.size() - off, 0);
+#endif
         if (n > 0) off += static_cast<size_t>(n);
         else if (errno == EAGAIN || errno == EWOULDBLOCK) ++spins;
         else break;

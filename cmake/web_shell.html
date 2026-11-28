@@ -22,14 +22,10 @@
     canvas: document.getElementById('canvas'),
     setStatus(text) { if (navigator.gpu) status.textContent = text || ''; },
     print: (t) => console.log(t),
-    printErr: (t) => console.warn(t),
+    // Engine logs go to stderr: route them by level.
+    printErr: (t) => (t.startsWith('[error]') ? console.error : t.startsWith('[warn') ? console.warn : console.log)(t),
   };
-  // Browsers start audio only after a user gesture: resume any suspended AudioContext on the first one.
-  for (const ev of ['pointerdown', 'keydown', 'touchend'])
-    window.addEventListener(ev, () => {
-      const ctxs = (Module.miniaudio && Module.miniaudio.devices) || [];
-      for (const d of ctxs) if (d && d.webaudio && d.webaudio.state === 'suspended') d.webaudio.resume();
-    }, { capture: true });
+  // Audio: browsers start it only after a user gesture; miniaudio resumes its AudioContext on the first one.
 </script>
 {{{ SCRIPT }}}
 </body>

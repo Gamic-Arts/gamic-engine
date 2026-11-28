@@ -43,6 +43,13 @@ bool Renderer::create_device(const RendererDesc& desc, std::string* error) {
         wgpu::SurfaceDescriptor sdesc;
         sdesc.nextInChain = &source;
         if (source.layer) surface_ = instance_.CreateSurface(&sdesc);
+#elif defined(__EMSCRIPTEN__)
+        // SDL renders into the page's <canvas id="canvas"> (cmake/web_shell.html).
+        wgpu::EmscriptenSurfaceSourceCanvasHTMLSelector source;
+        source.selector = "#canvas";
+        wgpu::SurfaceDescriptor sdesc;
+        sdesc.nextInChain = &source;
+        surface_ = instance_.CreateSurface(&sdesc);
 #endif
         if (!surface_) {
             if (error) *error = std::string("cannot create a WebGPU surface for the window: ") + SDL_GetError();
@@ -133,7 +140,17 @@ wgpu::Buffer Renderer::create_buffer(wgpu::BufferUsage usage, const void* data, 
     bd.usage = usage | wgpu::BufferUsage::CopyDst;
     bd.size = (bytes + 3) & ~uint64_t{3};
     wgpu::Buffer buf = device_.CreateBuffer(&bd);
-    if (data && bytes) queue_.WriteBuffer(buf, 0, data, (bytes + 3) & ~uint64_t{3});
+    if (data && bytes) {
+        // WriteBuffer sizes must be multiples of 4: pad a copy instead of reading past the caller's data.
+        const auto n = static_cast<size_t>(bytes), padded = static_cast<size_t>(bd.size);
+        if (n == padded) {
+            queue_.WriteBuffer(buf, 0, data, n);
+        } else {
+            std::vector<uint8_t> tmp(padded, 0);
+            std::memcpy(tmp.data(), data, n);
+            queue_.WriteBuffer(buf, 0, tmp.data(), padded);
+        }
+    }
     return buf;
 }
 
@@ -369,10 +386,10 @@ bool Renderer::read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, st
     wgpu::CommandBuffer cb = enc.Finish();
     queue_.Submit(1, &cb);
     bool mapped = false;
-    wait(buf.MapAsync(wgpu::MapMode::Read, 0, bd.size, wgpu::CallbackMode::WaitAnyOnly,
+    wait(buf.MapAsync(wgpu::MapMode::Read, 0, static_cast<size_t>(bd.size), wgpu::CallbackMode::WaitAnyOnly,
                       [&](wgpu::MapAsyncStatus status, wgpu::StringView) { mapped = status == wgpu::MapAsyncStatus::Success; }));
     if (!mapped) return false;
-    const auto* p = static_cast<const uint8_t*>(buf.GetConstMappedRange(0, bd.size));
+    const auto* p = static_cast<const uint8_t*>(buf.GetConstMappedRange(0, static_cast<size_t>(bd.size)));
     rgba.resize(static_cast<size_t>(w) * h * 4);
     for (uint32_t y = 0; y < h; ++y) std::memcpy(&rgba[static_cast<size_t>(y) * w * 4], p + static_cast<size_t>(y) * row, w * 4);
     buf.Unmap();

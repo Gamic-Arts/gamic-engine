@@ -73,7 +73,14 @@ rendering and UI work below.
    (`index.html` + `styles.css` -> RML/RCSS); platform services: save data for settings, MP3 file
    picker (SDL dialog / iOS document picker / web file input), haptics hook. *Done when* screenshots
    at fixed song times line up with the three.js version.
-8. **Shipping builds (engine + game).** Game statically linked, no dylib or dev tooling. iOS first
+8. **Shipping builds (engine + game).** ✅ Done for Mac, iOS (simulator) and the web; Android later.
+   `GAMIC_SHIPPING` builds each game as an app with the game linked in and assets bundled (presets
+   ship-mac, ios-sim, ios, web). Live Wire runs on the iOS simulator in portrait (touch, audio,
+   safe area) and in the browser (Emscripten + emdawnwebgpu, browser-driven loop, Web Audio), and
+   the shipping macOS app passes the same scenarios and goldens. Engine work it needed: window-
+   following virtual resolution, safe-area insets (API v8), in-shader shadow compares, RmlUi arrays.
+   Still to do: run on a physical iPhone (needs an Apple team id: `ios` preset), mobile browsers,
+   Android. Original plan: Game statically linked, no dylib or dev tooling. iOS first
    (Dawn on Metal, playback audio session), then web (Emscripten, `emdawnwebgpu`, miniaudio Web Audio,
    browser-driven main loop), Android later. *Done when* Live Wire runs on Mac, iPhone and in a
    browser, and the same scenarios pass on desktop.

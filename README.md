@@ -79,7 +79,7 @@ the engine's shaders are bundled with it. Same game code, same CMakeLists; the t
 | `ship-mac` | `build/ship-mac/bin/<game>.app` | Release; still runs `--scenario` for checks |
 | `ios-sim` | `build/ios-sim/bin/<game>.app` | Ninja, ad-hoc signed; `xcrun simctl install booted <app>` |
 | `ios` | `build/ios/<game>.xcodeproj` | devices: `GAMIC_IOS_TEAM=<team id> cmake --preset ios`, then build/run in Xcode |
-| `web` | `build/web/bin/<game>.html` (+ `.js`, `.wasm`, `.data`) | needs `$EMSDK`; serve the folder over HTTP |
+| `web` | `build/web/bin/<game>.html` (+ `.js`, `.wasm`, `.data`) | `source ~/emsdk/emsdk_env.sh` first; serve the folder over HTTP (`python3 -m http.server -d build/web/bin`); needs a WebGPU browser |
 
 Per game, before `gamic_add_game`: `set(GAMIC_APP_NAME "My Game")`, `set(GAMIC_BUNDLE_ID com.me.mygame)`,
 `set(GAMIC_ORIENTATIONS "UIInterfaceOrientationPortrait")` (iOS; default landscape).

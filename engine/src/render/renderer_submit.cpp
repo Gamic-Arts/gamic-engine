@@ -366,7 +366,9 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
     }
     wgpu::CommandBuffer cb = enc.Finish();
     queue_.Submit(1, &cb);
+#ifndef __EMSCRIPTEN__ // the browser presents the canvas after each animation frame by itself
     if (presented) surface_.Present();
+#endif
 
     bool ok = true;
     if (!screenshot_path.empty()) {

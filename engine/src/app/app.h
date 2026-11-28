@@ -29,6 +29,7 @@
 #include <gamic/game_api.h>
 #include <gamic/math.h>
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -117,6 +118,8 @@ private:
     Args args_;
     GamicGetGameExportsFn static_game_ = nullptr;
     double loop_last_ = 0;
+    std::atomic<bool> background_{false}; // app is in the background (mobile): no ticks or GPU work
+    bool was_background_ = false;
     bool fit_short_side_ = false; // config/display.json "fit": "short_side"
     int short_side_ = 720;
     void fit_to_window();

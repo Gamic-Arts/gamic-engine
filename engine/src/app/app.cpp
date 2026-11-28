@@ -477,7 +477,17 @@ void App::fit_to_window() {
     GAMIC_INFO("render", "virtual resolution %dx%d (window %dx%d px)", renderer_.width(), renderer_.height(), pw, ph);
 }
 
+// Mobile: iOS/Android forbid GPU work in the background (iOS loses the device). The flag is set from an
+// event watch, i.e. as soon as the OS announces it, not when the event is next polled.
+static bool on_lifecycle_event(void* flag, SDL_Event* e) {
+    auto* background = static_cast<std::atomic<bool>*>(flag);
+    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND || e->type == SDL_EVENT_DID_ENTER_BACKGROUND) *background = true;
+    if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) *background = false;
+    return true;
+}
+
 void App::windowed_begin() {
+    SDL_AddEventWatch(on_lifecycle_event, &background_);
     fit_to_window();
     scene_override_ = args_.scene;
     init_game(args_.seed.value_or(1));
@@ -486,6 +496,7 @@ void App::windowed_begin() {
 }
 
 int App::windowed_end() {
+    SDL_RemoveEventWatch(on_lifecycle_event, &background_);
     write_recording();
     return kExitOk;
 }
@@ -587,6 +598,15 @@ bool App::windowed_frame() {
             ui_.poll_reload();
         }
         poll_debug_server();
+
+        if (background_) {
+            // Hold everything: no ticks, no GPU work; the song waits at its position.
+            if (music_.playing()) music_.sync(music_.time(tick_, timestep_.step), true);
+            was_background_ = true;
+            SDL_Delay(50);
+            return !quit_;
+        }
+        if (was_background_) loop_last_ = now_seconds(), was_background_ = false; // no time jump on return
 
         double now = now_seconds();
         double dt = std::min(now - loop_last_, 0.25);

@@ -79,8 +79,11 @@ rendering and UI work below.
    safe area) and in the browser (Emscripten + emdawnwebgpu, browser-driven loop, Web Audio), and
    the shipping macOS app passes the same scenarios and goldens. Engine work it needed: window-
    following virtual resolution, safe-area insets (API v8), in-shader shadow compares, RmlUi arrays.
-   Still to do: run on a physical iPhone (needs an Apple team id: `ios` preset), mobile browsers,
-   Android. Original plan: Game statically linked, no dylib or dev tooling. iOS first
+   On a physical iPhone 17 Pro Max (A19 Pro, `ios` preset signed with the team's development
+   profile) it launches in portrait at 720x1564 with 48 kHz audio; the first run showed iOS killing
+   the GPU device when the phone locked, so the engine now holds ticks, GPU work and the song while
+   the app is in the background. Still to do: play-test on the phone (lock/unlock mid-song), mobile
+   browsers, Android. Original plan: Game statically linked, no dylib or dev tooling. iOS first
    (Dawn on Metal, playback audio session), then web (Emscripten, `emdawnwebgpu`, miniaudio Web Audio,
    browser-driven main loop), Android later. *Done when* Live Wire runs on Mac, iPhone and in a
    browser, and the same scenarios pass on desktop.

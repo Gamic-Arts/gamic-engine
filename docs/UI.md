@@ -46,7 +46,7 @@ struct MyGame {
   tick from the per-tick pointer, so they are deterministic and replay in scenarios.
 - **Time**: transitions/animations run on simulation time (deterministic screenshots).
 - **Fonts**: every `assets/fonts/*.ttf|otf` is loaded; use the font's **family name** in
-  `font-family` (listed in `assets/manifest.json`, e.g. `Rajdhani SemiBold`) and its weight.
+  `font-family` with `font-weight` (e.g. `Orbitron` + `900`; `assets/manifest.json` lists each file's family and weight).
 - **Hot reload**: editing anything under `assets/ui/` reloads open documents (windowed).
 
 ## Testing

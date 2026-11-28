@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fstream>
 
 namespace gamic {
 namespace fs = std::filesystem;
@@ -22,6 +23,48 @@ namespace {
 void copy_text(char* dst, size_t cap, const std::string& s) {
     std::strncpy(dst, s.c_str(), cap - 1);
     dst[cap - 1] = '\0';
+}
+
+// Font naming for documents: one family per typeface ("Orbitron"), weight/style from the OS/2 table, so
+// `font-family: Orbitron; font-weight: 900` works whatever per-weight names the files carry.
+struct FontInfo {
+    std::string family;
+    int weight = 400;
+    bool italic = false;
+};
+uint16_t be16(const std::vector<uint8_t>& d, size_t o) { return o + 2 <= d.size() ? uint16_t(d[o] << 8 | d[o + 1]) : 0; }
+uint32_t be32(const std::vector<uint8_t>& d, size_t o) { return o + 4 <= d.size() ? uint32_t(be16(d, o)) << 16 | be16(d, o + 2) : 0; }
+FontInfo font_info(const std::vector<uint8_t>& d) {
+    FontInfo fi;
+    std::string names[17];
+    for (uint16_t t = 0, n = be16(d, 4); t < n; ++t) {
+        const size_t rec = 12 + size_t(t) * 16;
+        const uint32_t tag = be32(d, rec), off = be32(d, rec + 8);
+        if (tag == 0x4f532f32) { // 'OS/2'
+            fi.weight = be16(d, off + 4);
+            fi.italic = (be16(d, off + 62) & 1) != 0;
+        } else if (tag == 0x6e616d65) { // 'name'
+            const uint16_t count = be16(d, off + 2), strings = be16(d, off + 4);
+            for (uint16_t k = 0; k < count; ++k) {
+                const size_t r = off + 6 + size_t(k) * 12;
+                const uint16_t plat = be16(d, r), id = be16(d, r + 6), len = be16(d, r + 8), so = be16(d, r + 10);
+                if (id > 16 || !names[id].empty()) continue;
+                std::string s;
+                const size_t base = off + strings + so;
+                for (size_t i = 0; base + i < d.size() && i < len; i += (plat == 0 || plat == 3) ? 2 : 1)
+                    s += static_cast<char>((plat == 0 || plat == 3) ? d[base + i + 1] : d[base + i]);
+                names[id] = s;
+            }
+        }
+    }
+    fi.family = !names[16].empty() ? names[16] : names[1];
+    for (const char* w : {" ExtraLight", " UltraLight", " SemiBold", " DemiBold", " ExtraBold", " UltraBold", " Thin", " Light",
+                          " Regular", " Medium", " Bold", " Black", " Heavy"}) {
+        const size_t n = std::strlen(w);
+        if (fi.family.size() > n && fi.family.compare(fi.family.size() - n, n, w) == 0) fi.family.resize(fi.family.size() - n);
+    }
+    if (fi.weight < 100 || fi.weight > 1000) fi.weight = 400;
+    return fi;
 }
 
 std::filesystem::file_time_type newest_mtime(const std::string& dir) {
@@ -115,6 +158,7 @@ public:
 struct UiSystem::Impl {
     RenderBridge render;
     SystemBridge system;
+    std::vector<std::vector<uint8_t>> font_data; // RmlUi keeps pointers into these
     Rml::DataModelHandle model;
     bool initialised = false;
 };
@@ -138,7 +182,17 @@ bool UiSystem::init(Renderer* renderer, Assets* assets, int width, int height, c
     for (auto it = fs::recursive_directory_iterator(fs::path(assets_dir) / "fonts", ec);
          !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const std::string ext = it->path().extension().string();
-        if (ext == ".ttf" || ext == ".otf") Rml::LoadFontFace(it->path().string());
+        if (ext != ".ttf" && ext != ".otf") continue;
+        std::ifstream f(it->path(), std::ios::binary);
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        const FontInfo fi = font_info(bytes);
+        impl_->font_data.push_back(std::move(bytes));
+        const auto& data = impl_->font_data.back();
+        if (Rml::LoadFontFace(Rml::Span<const Rml::byte>(data.data(), data.size()), fi.family,
+                              fi.italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal,
+                              static_cast<Rml::Style::FontWeight>(fi.weight)))
+            GAMIC_INFO("ui", "font %s: family \"%s\", weight %d%s", it->path().filename().string().c_str(), fi.family.c_str(),
+                       fi.weight, fi.italic ? ", italic" : "");
     }
     context_ = Rml::CreateContext("main", Rml::Vector2i(width, height));
     if (!context_) {

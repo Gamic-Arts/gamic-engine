@@ -193,9 +193,21 @@ def inspect_font(path, rep):
         for k in range(count):
             plat, enc, lang, nid, length, soff = struct.unpack(">HHHHHH", data[off + 6 + k * 12: off + 18 + k * 12])
             raw = data[off + strings + soff: off + strings + soff + length]
-            if nid in (1, 2) and nid not in names:
+            if nid in (1, 2, 16) and nid not in names:
                 names[nid] = raw.decode("utf-16-be" if plat in (0, 3) else "latin-1", "replace")
-    return {"family": names.get(1, "?"), "style": names.get(2, "?")}
+    # UI documents use one family per typeface: the typographic family (name 16) or the family
+    # without weight words, plus the OS/2 weight (same rule as the engine).
+    family = names.get(16) or names.get(1, "?")
+    for w in (" ExtraLight", " UltraLight", " SemiBold", " DemiBold", " ExtraBold", " UltraBold", " Thin", " Light",
+              " Regular", " Medium", " Bold", " Black", " Heavy"):
+        if family.endswith(w) and len(family) > len(w):
+            family = family[: -len(w)]
+    weight = 400
+    for i in range(num):
+        tag, _, off, _ = struct.unpack(">4sIII", data[12 + i * 16: 28 + i * 16])
+        if tag == b"OS/2":
+            weight = struct.unpack(">H", data[off + 4: off + 6])[0]
+    return {"family": family, "weight": weight, "style": names.get(2, "?")}
 
 
 def inspect_material(path, rep):

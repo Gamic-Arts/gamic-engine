@@ -76,3 +76,6 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - Inputs: `<input type="range|text|checkbox|radio">`, `<select>`; sliders are styled through
   `slidertrack`, `sliderbar`, `sliderarrowdec/inc` children.
 - Colors accept `#rrggbbaa`.
+- **Not supported by Gamic's renderer yet**: gradient decorators (`linear-gradient`, `radial-gradient`,
+  `conic-gradient`) and `filter`/`backdrop-filter` (they need render-interface shaders and layers).
+  Use background colors, borders, `box-shadow`, images and `font-effect` instead.

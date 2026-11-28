@@ -83,6 +83,7 @@ template <class F> constexpr GamicFieldDesc make_field_as(const char* name, size
 
 // Field descriptors. T is the struct, f the member.
 #define GAMIC_F(T, f) ::gamic::detail::make_field<decltype(T::f)>(#f, offsetof(T, f))
+// Enum stored as i32/u32; dumps, scenes, the inspector and UI bindings use the names ("menu|play").
 #define GAMIC_F_ENUM(T, f, names) ::gamic::detail::make_field<decltype(T::f)>(#f, offsetof(T, f), names)
 #define GAMIC_F_ENTITY(T, f) ::gamic::detail::make_field_as<decltype(T::f)>(#f, offsetof(T, f), GAMIC_FIELD_ENTITY)
 #define GAMIC_F_BYTES(T, f) ::gamic::detail::make_field_as<decltype(T::f)>(#f, offsetof(T, f), GAMIC_FIELD_BYTES)

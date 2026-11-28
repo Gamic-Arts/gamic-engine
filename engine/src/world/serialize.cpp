@@ -47,7 +47,12 @@ json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const {
     auto element = [&](const uint8_t* p) -> json {
         switch (f.type) {
         case GAMIC_FIELD_F32: { float v; std::memcpy(&v, p, 4); return v; }
-        case GAMIC_FIELD_I32: { int32_t v; std::memcpy(&v, p, 4); return v; }
+        case GAMIC_FIELD_I32: {
+            int32_t v;
+            std::memcpy(&v, p, 4);
+            if (!f.enum_names.empty() && v >= 0 && size_t(v) < f.enum_names.size()) return f.enum_names[size_t(v)];
+            return v;
+        }
         case GAMIC_FIELD_U32: {
             uint32_t v;
             std::memcpy(&v, p, 4);
@@ -106,8 +111,22 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
             return true;
         }
         case GAMIC_FIELD_I32: {
+            int32_t x = 0;
+            if (j.is_string() && !f.enum_names.empty()) {
+                auto s = j.get<std::string>();
+                bool found = false;
+                for (size_t i = 0; i < f.enum_names.size(); ++i)
+                    if (f.enum_names[i] == s) x = static_cast<int32_t>(i), found = true;
+                if (!found) {
+                    std::string opts;
+                    for (auto& n : f.enum_names) opts += (opts.empty() ? "" : "|") + n;
+                    return fail(error, "unknown value \"" + s + "\" (expected " + opts + ")");
+                }
+                std::memcpy(p, &x, 4);
+                return true;
+            }
             if (!j.is_number_integer()) return fail(error, "expected an integer, got " + j.dump());
-            int32_t x = j.get<int32_t>();
+            x = j.get<int32_t>();
             std::memcpy(p, &x, 4);
             return true;
         }

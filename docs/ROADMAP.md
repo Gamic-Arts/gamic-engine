@@ -3,6 +3,65 @@
 Planned engine work, in rough priority order. Per the engine rule, each item lands once a game
 needs it, together with a testbed scenario that exercises it.
 
+## Live Wire port (mobile + web)
+
+**Goal:** run Live Wire (today a three.js + Capacitor game in `../vibe-wire`) on Gamic, on Mac, iPhone
+and the web, at parity with the original. It's the game that drives the engine's platform, music,
+rendering and UI work below.
+
+**Decisions:**
+- **Renderer on WebGPU via Dawn** (`webgpu.h`), replacing SDL's GPU API: one renderer for Metal,
+  Vulkan, D3D12 and the browser (`emdawnwebgpu`). SDL3 stays as the platform layer (window, input,
+  touch, lifecycle). Shaders stay HLSL: HLSL -> SPIR-V -> WGSL via Tint, with committed outputs as today.
+- **Screens and menus in RmlUi** (HTML/CSS subset, MIT): markup + styles in `assets/ui/`, bound to
+  reflected state, clicks queued as actions handled in `update`. Immediate-mode `gamic::ui` stays for
+  HUD and in-world UI.
+- **New game repo `live-wire`** (sibling folder, `gamic/` submodule, like arena). `vibe-wire` keeps
+  shipping and is the reference: export golden data from it (analyzer output for the demo track,
+  levels for fixed seeds, screenshots at fixed song times) and prove each ported piece against it.
+
+**Steps** (1 and 2 are independent and can run in parallel; 3-5 are engine; 6-8 need them):
+
+1. **Dawn renderer (engine).** Pinned Dawn, built once per platform and cached. Rewrite
+   `engine/src/render` on `webgpu.h`; shader build emits SPIR-V + WGSL. Add a screenshot-diff test.
+   *Done when* every testbed/orbs scenario passes and screenshots match today's within tolerance.
+   Arena then bumps its submodule and re-runs its tests.
+2. **Port the pure logic (game repo).** `analyze.ts` (STFT, tempo, beat tracking, sections, envelopes),
+   `generate.ts`, the seeded RNG and `sim.ts` -> C++, using doubles and the same RNG so a seed gives
+   the same level. *Done when* output matches the golden data and the bot clears every difficulty in
+   a headless scenario.
+3. **Music as the clock (engine).** Streamed MP3 playback with play/seek/position and output-latency
+   compensation; in headless runs the song clock advances exactly with the tick (deterministic);
+   scenario `"song"` field; decoded-PCM access + a background job for analysis; engine-owned buffers
+   that survive hot reload (beat grid, envelopes) so game state stays plain data. *Done when* a
+   testbed scenario plays, seeks and asserts on beat times.
+4. **Timestamped input (engine).** Pointer/touch events with sub-tick timestamps so games can sub-step
+   (Live Wire uses 240 Hz) without losing swipes; scenarios script swipes at song times. *Done when*
+   a scenario with dropped ticks still registers every swipe (the "12 fps + 0.7 s hitches" test).
+5. **Rendering features (engine).** Runtime-created/updated meshes and instancing; per-material
+   game-supplied shaders with parameters; additive blending; a post chain (engine bloom + game passes
+   such as chromatic aberration, grain, glitch); deterministic particle and trail components;
+   TrueType fonts (FreeType) for UI and text. Each gets a testbed scenario with a screenshot.
+6. **RmlUi integration (engine).** Render interface on our renderer; documents and styles in
+   `assets/ui/` with hot reload; automatic data models from reflection; `g.ui_actions()` queue
+   consumed in `update`; scenarios click by element (`{"frame": N, "click": "#play"}`) and assert on
+   element visibility; `--validate` reports bad bindings, unknown actions and RmlUi warnings; a doc
+   on RmlUi's differences from browser HTML/CSS. *Done when* a testbed menu is driven entirely by a
+   scenario.
+7. **Port visuals, gameplay and UI (game repo).** Pipes (electric static shader, draw-in), ball and
+   trail, sky, grid with beat shockwaves, skyline, gates, camera rig, FX, HUD (immediate mode); menus
+   (`index.html` + `styles.css` -> RML/RCSS); platform services: save data for settings, MP3 file
+   picker (SDL dialog / iOS document picker / web file input), haptics hook. *Done when* screenshots
+   at fixed song times line up with the three.js version.
+8. **Shipping builds (engine + game).** Game statically linked, no dylib or dev tooling. iOS first
+   (Dawn on Metal, playback audio session), then web (Emscripten, `emdawnwebgpu`, miniaudio Web Audio,
+   browser-driven main loop), Android later. *Done when* Live Wire runs on Mac, iPhone and in a
+   browser, and the same scenarios pass on desktop.
+
+**Risks:** Dawn build setup and parity (1); floating-point drift in the analyzer (2); per-device
+audio latency (3); effects cost on phones (5); RmlUi's CSS subset vs what agents expect (6);
+matching the three.js look (7); browser audio autoplay policies and asset loading on the web (8).
+
 ## Transform hierarchy
 
 **Today:** `Transform` is always in world space. There is no parent/child relationship, so attached

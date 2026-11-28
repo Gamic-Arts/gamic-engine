@@ -86,7 +86,8 @@ Put a `PostProcess` component on the camera (the first one found is used):
 
 Order: scene (HDR) → bloom → composite (+sRGB) → your post shader → UI. A post shader defines
 `fn post(uv: vec2f) -> vec4f` using `input(uv)` (the composited image), `param(i)`, `texel()` and
-`globals[i]` (`engine/shaders/post_material.wgsl`):
+`globals[i]` (`engine/shaders/post_material.wgsl`). Game shaders may `#include "file.wgsl"` (relative to
+the shader) to share helpers; error line numbers then count the included lines too.
 
 ```wgsl
 fn post(uv: vec2f) -> vec4f {

@@ -38,12 +38,21 @@ std::string shift_lines(const std::string& msg, int offset) {
     return out + msg.substr(last);
 }
 
-std::string read_file(const std::string& path) {
+// Reads a game shader, expanding `#include "file"` lines relative to the including file.
+std::string read_file(const std::string& path, int depth = 0) {
     std::ifstream in(path);
-    if (!in) return {};
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
+    if (!in || depth > 8) return {};
+    std::ostringstream out;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.rfind("#include \"", 0) == 0) {
+            const std::string inc = line.substr(10, line.find('"', 10) - 10);
+            out << read_file((std::filesystem::path(path).parent_path() / inc).string(), depth + 1);
+        } else {
+            out << line << "\n";
+        }
+    }
+    return out.str();
 }
 
 std::filesystem::file_time_type mtime_of(const std::string& path) {

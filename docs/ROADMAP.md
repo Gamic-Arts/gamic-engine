@@ -192,6 +192,12 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
    ported; 17 MaidWF replays (crew bot runs with and without combat, combat/pet fuzz, evening fuzz
    with 1-4 maids up to day 14) match hash for hash, and FindTarget/Describe match MaidWF's lines.
    Stage 2 has started there: the sim runs inside Gamic as the `maidwf` game.
+   **Stage 2 so far:** the cafe is built from the sim's layout; MaidWF's room protocol runs over
+   the engine's WebSockets (API v9), and two native processes and two browser tabs play one shift
+   through MaidWF's own `room.ts`; VRoid characters come from the .vrm files with MaidWF's clips
+   (`tools/vrm_import.py`: J_Bip skeleton, one atlas); the web build runs at the display rate and
+   downloads ~6 MB gzipped (wasm 4.0, data 2.0). Left: the cafe UI screens, guests and staff as
+   characters, alpha-tested hair/eyes, then the stage 3 comparison with the Unity build.
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

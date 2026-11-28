@@ -63,7 +63,12 @@ rendering and UI work below.
    element visibility; `--validate` reports bad bindings, unknown actions and RmlUi warnings; a doc
    on RmlUi's differences from browser HTML/CSS. *Done when* a testbed menu is driven entirely by a
    scenario.
-7. **Port visuals, gameplay and UI (game repo).** Pipes (electric static shader, draw-in), ball and
+7. **Port visuals, gameplay and UI (game repo).** ✅ Done: every pipe/ball/sky/grid/skyline/gate/FX
+   shader ported to game WGSL materials, camera rig, HUD + judgement popups, menus/ready/pause/results
+   in RML/RCSS, save data, file picker + drag-and-drop, haptics. Autoplay clears the demo song
+   (203/203 perfect, rank S); `livewire_flow`/`livewire_autoplay` goldens; frames at fixed song times
+   line up with the three.js build (bloom now uses luminance and UnrealBloomPass-calibrated strength).
+   Original plan: Pipes (electric static shader, draw-in), ball and
    trail, sky, grid with beat shockwaves, skyline, gates, camera rig, FX, HUD (immediate mode); menus
    (`index.html` + `styles.css` -> RML/RCSS); platform services: save data for settings, MP3 file
    picker (SDL dialog / iOS document picker / web file input), haptics hook. *Done when* screenshots

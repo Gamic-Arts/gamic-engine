@@ -67,7 +67,8 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - No default styles: `display: block` must be set on block elements (div, p, h1...); there is no
   user-agent stylesheet.
 - Layout: block, inline, `flex` (most of flexbox), absolute/relative positioning, tables.
-  **No CSS grid, no floats beyond the basics, no `calc()`**.
+  **No CSS grid, no floats beyond the basics, no `calc()`**. Bare text directly inside a flex
+  container is dropped: wrap it (`<label class="row"><input .../><span>Autoplay</span></label>`).
 - Units: `px`, `dp` (density-independent px; prefer it), `em`, `rem`, `%`, `vw`/`vh`.
 - No JavaScript: interaction is data bindings + `action(...)` events.
 - Effects: `font-effect: glow(2dp #fff) | outline(1dp #000) | shadow(2dp 2dp #000)`,

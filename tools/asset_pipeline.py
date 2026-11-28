@@ -16,7 +16,8 @@ Checks:
   WGSL   shaders/*.wgsl: listed with the functions they define
   Font   TTF/OTF signature
   JSON   scenes/prefabs/scenarios/config parse; every referenced asset path exists
-  Orphans: assets not referenced by any JSON or game source in games/ or src/ (warning)
+  Orphans: assets not referenced by any JSON, UI document, WGSL #include or game source in games/
+           or src/ (warning); fonts/ counts as used when the project has RmlUi documents
 
 The manifest lists every asset with type, size, sha1 and metadata (texture size, mesh vertex/
 triangle counts, joints, animation clips + durations, sound duration) so agents can discover
@@ -244,6 +245,7 @@ def inspect_material(path, rep):
 # ---- references ------------------------------------------------------------------------------
 REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs|materials|shaders|fonts|ui)/[^"]+)"')
 RML_REF_RE = re.compile(r'(?:href|src)="([^"]+)"')
+WGSL_INCLUDE_RE = re.compile(r'^\s*#include\s+"([^"]+)"', re.M)
 
 
 def collect_references(rep):
@@ -266,6 +268,19 @@ def collect_references(rep):
             for m in RML_REF_RE.finditer(f.read()):
                 target = os.path.normpath(os.path.join(os.path.dirname(rel(path)), m.group(1))).replace(os.sep, "/")
                 refs.add((target, rel(path)))
+    # The UI loads every font under fonts/ (families are named in RCSS, not by path).
+    if any(True for _ in walk({".rml"})):
+        for path in walk({".ttf", ".otf"}):
+            if rel(path).startswith("fonts/"):
+                refs.add((rel(path), "ui (fonts/ is loaded for RmlUi documents)"))
+    # Game shaders #include files relative to themselves; names that aren't there are the engine's
+    # own (common.wgsl, ...), which the engine resolves and reports.
+    for path in walk({".wgsl"}):
+        with open(path) as f:
+            for m in WGSL_INCLUDE_RE.finditer(f.read()):
+                target = os.path.normpath(os.path.join(os.path.dirname(rel(path)), m.group(1))).replace(os.sep, "/")
+                if os.path.exists(os.path.join(ASSETS, target)):
+                    refs.add((target, rel(path)))
     # Game sources: games/ (engine repo samples) and src/ (a game repo).
     for d, _, files in (w for top in ("games", "src") for w in os.walk(os.path.join(ROOT, top))):
         for f in files:

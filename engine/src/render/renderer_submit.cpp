@@ -64,7 +64,7 @@ void Renderer::run_post(const wgpu::CommandEncoder& enc) {
     std::vector<uint8_t> slots(kUniformStride * 16, 0);
     uint32_t used = 0;
     auto slot = [&](float tw, float th) {
-        PostUniforms u{{tw, th}, post_.bloom_threshold, std::max(0.05f, post_.bloom_threshold * 0.5f), post_.bloom_strength,
+        PostUniforms u{{tw, th}, post_.bloom_threshold, std::max(0.02f, post_.bloom_threshold * 0.1f), post_.bloom_strength,
                        std::max(0.25f, post_.bloom_radius), post_.output_srgb ? 1.0f : 0.0f, 0};
         std::memcpy(slots.data() + used * kUniformStride, &u, sizeof(u));
         return static_cast<uint32_t>(used++ * kUniformStride);

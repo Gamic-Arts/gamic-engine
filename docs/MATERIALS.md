@@ -78,7 +78,7 @@ Put a `PostProcess` component on the camera (the first one found is used):
 | Field | |
 |---|---|
 | `bloom_strength` | 0 = off; ~0.5–1 for neon |
-| `bloom_threshold` | HDR brightness where bloom starts (1 = only over-bright pixels) |
+| `bloom_threshold` | HDR luminance where bloom starts (1 = only over-bright pixels); strength and threshold behave like three.js `UnrealBloomPass` |
 | `bloom_radius` | upsample filter radius in texels |
 | `output_srgb` | encode linear colors to sRGB (use when your colors are linear, like three.js) |
 | `material` | optional post shader (a material with `"post": true`) |

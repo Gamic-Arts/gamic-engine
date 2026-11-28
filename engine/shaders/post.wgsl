@@ -45,7 +45,7 @@ fn down13(uv: vec2f) -> vec3f {
 @fragment
 fn fs_prefilter(i: VSOut) -> @location(0) vec4f {
     let c = down13(i.uv);
-    let br = max(c.r, max(c.g, c.b));
+    let br = dot(c, vec3f(0.2126, 0.7152, 0.0722)); // luminance, like three.js UnrealBloomPass
     let soft = clamp(br - post.threshold + post.knee, 0.0, 2.0 * post.knee);
     let contrib = max(soft * soft / (4.0 * post.knee + 1e-5), br - post.threshold) / max(br, 1e-5);
     return vec4f(c * max(contrib, 0.0), 1.0);
@@ -75,7 +75,8 @@ fn to_srgb(c: vec3f) -> vec3f {
 fn fs_composite(i: VSOut) -> @location(0) vec4f {
     var c = textureSampleLevel(src, smp, i.uv, 0.0).rgb;
     if (post.strength > 0.0) {
-        c += textureSampleLevel(bloom, smp, i.uv, 0.0).rgb * post.strength;
+        // The mip chain sums 5 levels; 0.6 scales it so `strength` matches UnrealBloomPass (radius 0.25).
+        c += textureSampleLevel(bloom, smp, i.uv, 0.0).rgb * (post.strength * 0.6);
     }
     if (post.srgb > 0.5) {
         c = to_srgb(c);

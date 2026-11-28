@@ -27,26 +27,35 @@ bool write_text_file(const std::string& path, const std::string& text) {
 void App::check_golden(const ScenarioScreenshot& shot, std::vector<std::string>& failures) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    if (args_.update_goldens || !fs::exists(shot.golden, ec)) {
-        fs::create_directories(fs::path(shot.golden).parent_path(), ec);
-        fs::copy_file(shot.path, shot.golden, fs::copy_options::overwrite_existing, ec);
-        if (ec) failures.push_back("cannot write golden " + shot.golden + ": " + ec.message());
-        else GAMIC_INFO("scenario", "golden %s %s", args_.update_goldens ? "updated:" : "created (was missing):",
-                        shot.golden.c_str());
+    // Goldens are checked in next to assets/: relative paths resolve against the project root, not the
+    // working directory (ctest runs from the build dir).
+    fs::path golden_path(shot.golden);
+    if (golden_path.is_relative()) golden_path = fs::absolute(assets_dir_, ec).parent_path() / golden_path;
+    const std::string golden = golden_path.lexically_normal().string();
+    if (args_.update_goldens) {
+        fs::create_directories(fs::path(golden).parent_path(), ec);
+        fs::copy_file(shot.path, golden, fs::copy_options::overwrite_existing, ec);
+        if (ec) failures.push_back("cannot write golden " + golden + ": " + ec.message());
+        else GAMIC_INFO("scenario", "golden updated: %s", golden.c_str());
+        return;
+    }
+    if (!fs::exists(golden, ec)) {
+        failures.push_back("golden " + golden + " does not exist; run the scenario with --update-goldens, look at " +
+                           shot.path + ", and commit the golden");
         return;
     }
     std::string diff_path = fs::path(shot.path).replace_extension(".diff.png").string();
-    ImageDiff d = compare_images(shot.path, shot.golden, diff_path);
+    ImageDiff d = compare_images(shot.path, golden, diff_path);
     char buf[512];
     if (!d.ok) {
-        std::snprintf(buf, sizeof(buf), "screenshot %s vs golden %s: %s", shot.path.c_str(), shot.golden.c_str(),
+        std::snprintf(buf, sizeof(buf), "screenshot %s vs golden %s: %s", shot.path.c_str(), golden.c_str(),
                       d.error.c_str());
         failures.push_back(buf);
     } else if (d.mean_diff > shot.max_mean_diff || d.changed_frac > shot.max_changed_frac) {
         std::snprintf(buf, sizeof(buf),
                       "screenshot %s differs from golden %s: mean diff %.2f (max %.2f), %.2f%% pixels changed "
                       "(max %.2f%%). Red pixels in %s. If the change is intended, rerun with --update-goldens.",
-                      shot.path.c_str(), shot.golden.c_str(), static_cast<double>(d.mean_diff),
+                      shot.path.c_str(), golden.c_str(), static_cast<double>(d.mean_diff),
                       static_cast<double>(shot.max_mean_diff), static_cast<double>(d.changed_frac) * 100.0,
                       static_cast<double>(shot.max_changed_frac) * 100.0, diff_path.c_str());
         failures.push_back(buf);

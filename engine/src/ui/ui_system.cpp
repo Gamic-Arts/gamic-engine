@@ -86,16 +86,24 @@ public:
     Mat4 transform;
     uint32_t next_texture = 0;
 
+    static constexpr Rml::CompiledGeometryHandle kNoGeometry = 0xFFFFFFFFu;
+
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> v, Rml::Span<const int> i) override {
         static_assert(sizeof(Rml::Vertex) == sizeof(UiVertex));
-        return renderer->ui_create_geometry(reinterpret_cast<const UiVertex*>(v.data()), static_cast<uint32_t>(v.size()),
-                                            i.data(), static_cast<uint32_t>(i.size()));
+        const uint32_t h = renderer->ui_create_geometry(reinterpret_cast<const UiVertex*>(v.data()),
+                                                        static_cast<uint32_t>(v.size()), i.data(),
+                                                        static_cast<uint32_t>(i.size()));
+        // No GPU (--no-gpu) or empty geometry: hand RmlUi a non-zero handle (0 is its error value) that draws nothing.
+        return h ? h : kNoGeometry;
     }
     void RenderGeometry(Rml::CompiledGeometryHandle g, Rml::Vector2f t, Rml::TextureHandle tex) override {
+        if (g == kNoGeometry) return;
         renderer->ui_draw(static_cast<uint32_t>(g), {t.x, t.y}, static_cast<uint32_t>(tex), has_transform ? &transform : nullptr,
                           scissor ? region : nullptr);
     }
-    void ReleaseGeometry(Rml::CompiledGeometryHandle g) override { renderer->ui_release_geometry(static_cast<uint32_t>(g)); }
+    void ReleaseGeometry(Rml::CompiledGeometryHandle g) override {
+        if (g != kNoGeometry) renderer->ui_release_geometry(static_cast<uint32_t>(g));
+    }
 
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dims, const Rml::String& source) override {
         int w = 0, h = 0, n = 0;

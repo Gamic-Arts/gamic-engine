@@ -92,6 +92,63 @@ rendering and UI work below.
 audio latency (3); effects cost on phones (5); RmlUi's CSS subset vs what agents expect (6);
 matching the three.js look (7); browser audio autoplay policies and asset loading on the web (8).
 
+## Robin Rogue port (iOS, web, Android)
+
+**Goal:** run Robin Rogue (today a native iOS game in `../vibe-robin-rogue`: SwiftUI + SpriteKit,
+~16k lines of Swift, 229 PNGs, 7 languages) on Gamic, so it can ship on iOS, the web and Android
+from one codebase, with headless scenarios and agent tooling. The Swift version stays the
+reference until the port reaches parity.
+
+**Why it fits:** `Battle/Battle.swift` is already an authoritative, Foundation-only combat sim that
+emits events for the renderer (maps onto `update()` + `render()`); the game already has a headless
+balance simulator and `-autopilot` / `-autorun` modes (they become scenarios); the art is 2D pixel
+sprites from atlases (`Sprite` already supports sub-rects and nearest filtering).
+
+**Decisions:**
+- **Seeded RNG in the Swift version first.** It calls `Double.random` / `randomElement()` unseeded;
+  add a seedable generator there and export golden data (battle traces, generated maps, loot for
+  fixed seeds) to prove the C++ port, as Live Wire did. Balance stats (win rate per class over
+  hundreds of runs) are the second check.
+- **New game repo `robin-rogue`** (sibling folder, `gamic/` submodule), like live-wire.
+- **Platform services through a generic native-plugin hook**, not engine code: the game's iOS target
+  registers Objective-C++ handlers (AdMob + ATT/UMP consent, Game Center, iCloud key-value saves,
+  StoreKit, notifications) that game code calls through the API; web and Android supply their own
+  or none.
+
+**Steps:**
+
+1. **Golden data from the Swift version (reference repo).** Seeded RNG, exporters for battle event
+   traces, maps, items, talents/relic offers. *Done when* a fixed seed reproduces the same run twice.
+2. **Port the logic (game repo).** `Battle/`, `Data/`, `Model/` (~7k lines) -> C++ as a pure library:
+   Swift enums with payloads -> tagged structs, delayed `[weak self]` closures -> timers in state, run
+   / inventory / map -> fixed caps and blobs. *Done when* it matches the golden data and the balance
+   stats, and autopilot clears runs headless for every class.
+3. **Engine features**, each with a testbed scenario:
+   - sound effects played from PCM blobs (the SFX are synthesized) and music crossfade between tracks;
+   - outlined text (damage numbers) in `draw_text_font`;
+   - RmlUi gradients, `box-shadow` and blur (render-interface shaders + offscreen layers; the screens
+     use 19 gradients, 37 shadows, 7 blurs);
+   - touch drag/momentum scrolling in RmlUi containers (13 scroll views);
+   - localization: string tables, RML bindings, CJK font fallback (de, es-419, fr, ja, ko, pt-BR);
+   - the native-plugin hook (see Decisions).
+   A small tween/action system (scale/move/fade sequences) starts game-side and moves into the
+   engine only if a second game needs it.
+4. **Battle scene (game repo).** Sprites, particles, tweens, hit-stop / slow-mo (deterministic, in
+   state), camera trauma and punch zoom, floating numbers, ultimates, act backdrops. *Done when*
+   screenshots at fixed battle times line up with the SpriteKit version.
+5. **Screens (game repo).** The 11 SwiftUI screens -> RML/RCSS (title, class select, map, nodes,
+   rewards, inventory, Hearth, Codex, run end, battle HUD), `TimelineView` animations -> RCSS
+   animations. *Done when* scenarios drive a full run through every screen.
+6. **Audio, platform services, saves.** Port the chiptune composer and SFX synth; ads, Game Center,
+   iCloud, notifications through the plugin hook; read the existing `Codable` profile (UserDefaults
+   / iCloud) so current players keep their progress.
+7. **Shipping builds.** iOS (replacing or alongside the App Store app), web, Android.
+
+**Risks:** the volume of UI (4.6k lines of SwiftUI) and the RmlUi features it needs (3); seven
+languages incl. Japanese and Korean (3); the AdMob SDK and consent flow in the CMake-generated Xcode
+project (6); migrating live players' saves (6); feel parity of SpriteKit's hit-stop/tween-heavy
+combat (4). Rough size: 1.5-2x the Live Wire port (lighter rendering, more content, UI and platform).
+
 ## Transform hierarchy
 
 **Today:** `Transform` is always in world space. There is no parent/child relationship, so attached

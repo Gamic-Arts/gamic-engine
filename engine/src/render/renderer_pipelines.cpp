@@ -341,7 +341,7 @@ struct GamicPostVSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
                                        wgpu::CompareFunction::Always, false, kOutputFormat});
     } else {
         const wgpu::PipelineLayout pl = pipeline_layout({bgl_frame_, bgl_object_, bgl_material_});
-        const wgpu::VertexBufferLayout vb = vbl(kMeshAttrs, 3, sizeof(MeshVertex));
+        const wgpu::VertexBufferLayout vb = vbl(kMeshAttrs, 4, sizeof(MeshVertex));
         pipe = make_pipeline(device_, {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl, wgpu::PrimitiveTopology::TriangleList,
                                        d.blend, true, d.depth_test ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::Always,
                                        d.depth_write, kSceneFormat, d.cull});

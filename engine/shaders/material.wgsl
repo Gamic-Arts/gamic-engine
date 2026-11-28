@@ -11,6 +11,7 @@ struct VertexIn {
     @location(0) position: vec3f,
     @location(1) normal: vec3f,
     @location(2) uv: vec2f,
+    @location(5) color: vec4f, // vertex color (glTF COLOR_0; white when the mesh has none)
     @builtin(instance_index) instance: u32,
 };
 

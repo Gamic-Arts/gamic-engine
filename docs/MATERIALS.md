@@ -31,7 +31,7 @@ The engine puts `engine/shaders/material.wgsl` in front of your file, so you can
 
 | Name | What |
 |---|---|
-| `VertexIn` | `position`, `normal`, `uv`, `instance` (the vertex shader's argument) |
+| `VertexIn` | `position`, `normal`, `uv`, `color` (vertex color, white if none), `instance` (the vertex shader's argument) |
 | `instances[v.instance]` | `model`, `normal_matrix`, `color` (MeshRenderer.color), `extra.x` (emissive), `params[0..2]` (MeshRenderer.params as two vec4) |
 | `globals[0..16]` | vec4s the game sets each frame (`v.globals({...})` in render) |
 | `frame` | `view_proj`, `camera_pos` (`.w` = time), `fog`, light (see `common.wgsl`) |

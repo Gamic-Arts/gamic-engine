@@ -149,6 +149,59 @@ languages incl. Japanese and Korean (3); the AdMob SDK and consent flow in the C
 project (6); migrating live players' saves (6); feel parity of SpriteKit's hit-stop/tween-heavy
 combat (4). Rough size: 1.5-2x the Live Wire port (lighter rendering, more content, UI and platform).
 
+## MaidWF port (browser co-op, 3D)
+
+**Goal (exploratory):** decide whether MaidWF (`../maidwf`, a Unity URP first-person co-op cafe game
+for 1-8 players in the browser, multiplayer relayed by the Cloudflare Worker in `web/worker`) should
+move to Gamic for download size, load time, agent tooling and owning the stack. Unlike Live Wire
+and Robin Rogue, this needs Gamic to grow into a general 3D engine, so it is staged so that each
+stage pays off on its own and the decision comes after a vertical slice.
+
+**Size:** ~105k lines of runtime C# (`Scripts/Game` 83k, of which ~30k are engine-free sim; UI 16.5k;
+input/net/platform/dev 3.4k), editor world builders 13.9k, tests 31.9k, 21 URP shaders, 1.2 GB of art
+(858 prefabs, 750 materials, 12 scenes, 8 VRM characters, 71 clips). Rough effort: 8-15x Live Wire,
+mostly engine work.
+
+**What already fits:** the sim (CafeSim, CafeRules, CafeNav, Kit cores) compiles without Unity in
+`tests/Sim` (a small UnityEngine shim, `dotnet test`); determinism and replay already exist, so
+replays are the golden data; ~1,000 tunables are JSON; host-authoritative state maps onto Gamic's
+plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral and can stay.
+
+**Engine gaps it would close** (each with a testbed scenario, only as the stages below need them):
+- **Networking:** WebSocket client (browser + native), the room protocol, host-to-guest state
+  replication with reconnects and a bandwidth budget.
+- **Rendering:** many point/spot lights (neon street, day arc), PBR materials, fog/sky, sorted
+  transparency (glass), LODs and culling for a city block, maybe baked lighting; 21 shaders to WGSL;
+  60 fps in the browser.
+- **Characters:** VRM loading (glTF extensions), spring bones (hair, skirts), blendshapes, an
+  animation system with crossfades/layers/masks, IK and pose rigs, first-person arms.
+- **Content pipeline:** a Unity editor exporter (glTF + Gamic scene JSON) or native world builders.
+- **Asset streaming:** on-demand asset packs with async loading (75 MB up front, venues streamed),
+  every file under the Worker's 25 MiB limit; see "Threading" (async asset loading).
+- **UI and input:** RmlUi with the design tokens (`Tok`) as RCSS, gamepad input and focus navigation,
+  touch controls; CJK text (shared with Robin Rogue's localization).
+- **Platform:** spatial audio; speech recognition + microphone through the native/browser plugin hook
+  (shared with Robin Rogue).
+
+**Stages:**
+
+1. **Port the sim to C++ (game repo).** The ~30k-line engine-free sim as a pure library, proven by
+   running the same replays through the C# and C++ sims and comparing state, plus the engine-free
+   tests. Useful on its own (headless bots, balance runs). *Done when* replays match.
+2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
+   basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
+   pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size
+   budget.
+3. **Decision.** Compare the slice with the Unity build: frame time, download size and load time,
+   iteration speed. Continue only if the gains are clear.
+4. **Full port** (if continuing): neighborhood and venues via the content pipeline, streaming, every
+   UI screen, combat and activities, the QA suite as scenarios and goldens, then cut over the Worker
+   (its build-file settings change in the same commit, per MaidWF's constraints).
+
+**Risks:** rendering a lit city block at 60 fps in WebGPU (2); VRM character fidelity, spring bones
+and animation feel (2); the volume of prefabs/scenes without a content pipeline (4); network
+replication and reconnect parity (2); the size of the codebase relative to the engine (all).
+
 ## Transform hierarchy
 
 **Today:** `Transform` is always in world space. There is no parent/child relationship, so attached

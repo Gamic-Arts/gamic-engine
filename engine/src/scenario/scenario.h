@@ -60,6 +60,7 @@ struct Scenario {
     uint64_t frames = 60;
     uint64_t seed = 1;
     int width = 0, height = 0; // optional "resolution": [w, h] (virtual; default 1280x720)
+    float safe_area[4] = {};   // optional "safe_area": [left, top, right, bottom] insets, virtual px
     std::vector<ScenarioInput> input;
     std::vector<ScenarioScreenshot> screenshots;
     std::string dump_state; // optional output path

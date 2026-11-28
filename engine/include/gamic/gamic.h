@@ -154,12 +154,18 @@ protected:
 };
 } // namespace detail
 
+// Safe-area insets in virtual px (see GamicFrameInfo).
+struct Insets {
+    float left = 0, top = 0, right = 0, bottom = 0;
+};
+
 // Passed to init / update / on_reload: simulate, change the world, play sounds.
 class Game : public detail::WorldAccess<true> {
 public:
     Game(const GamicEngineAPI* api, const GamicFrameInfo* frame, const GamicInitInfo* init = nullptr)
         : WorldAccess(api), input(api), tick(frame ? frame->tick : 0), dt(frame ? static_cast<float>(frame->dt) : 0.0f),
           time(frame ? frame->time : 0.0), width(frame ? frame->width : 0), height(frame ? frame->height : 0),
+          safe(frame ? Insets{frame->safe_left, frame->safe_top, frame->safe_right, frame->safe_bottom} : Insets{}),
           init_(init) {}
 
     Input input;
@@ -167,6 +173,7 @@ public:
     float dt;      // fixed timestep, seconds
     double time;   // tick * dt
     int32_t width, height; // virtual resolution (UI space)
+    Insets safe;           // virtual px covered by the notch / home indicator (0 on desktop); UI documents: safe_top etc.
 
     // ---- world
     Entity create(const char* name = nullptr) const { return api_->create_entity(name); }
@@ -288,7 +295,9 @@ public:
     }
 
     // UI in input mode: buttons return true on the tick they are clicked. Pair with View::ui().
-    ui::Ui ui(ui::Style style = {}) const { return ui::Ui{api_, width, height, ui::Ui::Mode::Input, style}; }
+    ui::Ui ui(ui::Style style = {}) const {
+        return ui::Ui{api_, width, height, ui::Ui::Mode::Input, style}.safe_area(safe.left, safe.top, safe.right, safe.bottom);
+    }
 
 private:
     const GamicInitInfo* init_;
@@ -298,10 +307,12 @@ private:
 class View : public detail::WorldAccess<false> {
 public:
     View(const GamicEngineAPI* api, const GamicRenderInfo* info)
-        : WorldAccess(api), alpha(info->alpha), width(info->width), height(info->height), dt(info->dt), tick(info->tick) {}
+        : WorldAccess(api), alpha(info->alpha), width(info->width), height(info->height),
+          safe{info->safe_left, info->safe_top, info->safe_right, info->safe_bottom}, dt(info->dt), tick(info->tick) {}
 
     float alpha;           // interpolation factor between the last two ticks
     int32_t width, height; // virtual resolution (UI space)
+    Insets safe;           // see Game::safe
     double dt;             // fixed timestep, seconds
     uint64_t tick;         // ticks simulated so far
 
@@ -352,7 +363,9 @@ public:
     void line(Vec3 a, Vec3 b, GamicColor color) const { api_->debug_line(a, b, color); }
 
     // UI in draw mode: the same layout function as in update, now drawing.
-    ui::Ui ui(ui::Style style = {}) const { return ui::Ui{api_, width, height, ui::Ui::Mode::Draw, style}; }
+    ui::Ui ui(ui::Style style = {}) const {
+        return ui::Ui{api_, width, height, ui::Ui::Mode::Draw, style}.safe_area(safe.left, safe.top, safe.right, safe.bottom);
+    }
 };
 
 namespace detail {

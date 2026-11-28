@@ -298,12 +298,14 @@ int App::run(const Args& args) {
         }
     }
     if (scenario_.width > 0) args_.width = scenario_.width, args_.height = scenario_.height;
+    std::copy(scenario_.safe_area, scenario_.safe_area + 4, safe_);
     std::string error;
     if (!setup(&error)) {
         GAMIC_ERROR("engine", "%s", error.c_str());
         teardown();
         return kExitSetup;
     }
+    ui_.set_safe_area(safe_);
 #ifdef __EMSCRIPTEN__
     if (!args_.headless && !args_.validate && !args_.serve) {
         // The browser owns the loop: one frame per animation frame; the App must outlive main().
@@ -393,7 +395,7 @@ bool App::tick() {
     record_tick();
     input_events_.begin_tick(tick_, timestep_.step, [&](double t) { return music_.time_at(t, timestep_.step); });
     GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
-                     renderer_.height()};
+                     renderer_.height(), safe_[0], safe_[1], safe_[2], safe_[3]};
     const GamicGameExports* ex = game_.exports();
     ui_.begin_tick(static_cast<double>(tick_) * timestep_.step, pointer_pos_, pointer_down_);
     if (!game_.guarded("update", [&] { ex->update(state_.data(), &api_, &fi); })) return false;
@@ -444,14 +446,31 @@ int App::run_windowed() {
     return windowed_end();
 }
 
+// Safe area (notch, home indicator) in virtual px, from SDL's window safe rect.
+void App::update_safe_area() {
+    if (!window_) return;
+    SDL_Rect r{};
+    int ww = 0, wh = 0;
+    if (!SDL_GetWindowSafeArea(window_, &r) || !SDL_GetWindowSize(window_, &ww, &wh) || ww <= 0 || wh <= 0) return;
+    const Vec2 a = window_to_virtual(static_cast<float>(r.x), static_cast<float>(r.y));
+    const Vec2 b = window_to_virtual(static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h));
+    const float W = static_cast<float>(renderer_.width()), H = static_cast<float>(renderer_.height());
+    const float s[4] = {std::max(0.0f, a.x), std::max(0.0f, a.y), std::max(0.0f, W - b.x), std::max(0.0f, H - b.y)};
+    if (std::equal(s, s + 4, safe_)) return;
+    std::copy(s, s + 4, safe_);
+    ui_.set_safe_area(safe_);
+}
+
 void App::fit_to_window() {
-    if (!fit_short_side_ || !window_) return;
+    if (!window_) return;
+    if (!fit_short_side_) return update_safe_area();
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
     if (pw <= 0 || ph <= 0) return;
     const double aspect = static_cast<double>(pw) / ph;
     const int w = aspect >= 1 ? static_cast<int>(std::lround(short_side_ * aspect)) : short_side_;
     const int h = aspect >= 1 ? short_side_ : static_cast<int>(std::lround(short_side_ / aspect));
+    update_safe_area();
     if (w == renderer_.width() && h == renderer_.height()) return;
     renderer_.set_resolution(w, h);
     ui_.resize(renderer_.width(), renderer_.height());

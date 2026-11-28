@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 7u
+#define GAMIC_ENGINE_API_VERSION 8u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -274,6 +274,9 @@ typedef struct GamicFrameInfo {
     double dt;     // fixed timestep in seconds
     double time;   // tick * dt
     int32_t width, height; // virtual resolution (for UI hit-testing in update)
+    // Insets (virtual px) the device covers: notch / Dynamic Island, home indicator, rounded corners.
+    // Keep HUD and buttons inside them. 0 on desktop.
+    float safe_left, safe_top, safe_right, safe_bottom;
 } GamicFrameInfo;
 
 typedef struct GamicRenderInfo {
@@ -281,6 +284,7 @@ typedef struct GamicRenderInfo {
     float alpha; // interpolation factor between previous and current tick
     int32_t width, height; // virtual resolution
     double dt;   // fixed timestep in seconds
+    float safe_left, safe_top, safe_right, safe_bottom; // see GamicFrameInfo
 } GamicRenderInfo;
 
 typedef struct GamicAudioInfo {

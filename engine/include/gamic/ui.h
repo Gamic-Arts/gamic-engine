@@ -54,6 +54,12 @@ public:
         api_->pointer(&pointer_);
     }
 
+    // Safe-area insets (notch, home indicator): anchor() keeps its margins from these edges.
+    Ui& safe_area(float left, float top, float right, float bottom) {
+        safe_[0] = left, safe_[1] = top, safe_[2] = right, safe_[3] = bottom;
+        return *this;
+    }
+
     const Style& style() const { return style_; }
     bool drawing() const { return mode_ == Mode::Draw; }
     Rect screen() const { return {0, 0, w_, h_}; }
@@ -63,8 +69,8 @@ public:
     // A rect of `size` placed at an anchor of the screen with `margin` from the edges.
     Rect anchor(Anchor a, Vec2 size, Vec2 margin = {16, 16}) const {
         int col = static_cast<int>(a) % 3, row = static_cast<int>(a) / 3;
-        float x = col == 0 ? margin.x : col == 1 ? (w_ - size.x) * 0.5f : w_ - size.x - margin.x;
-        float y = row == 0 ? margin.y : row == 1 ? (h_ - size.y) * 0.5f : h_ - size.y - margin.y;
+        float x = col == 0 ? safe_[0] + margin.x : col == 1 ? (w_ - size.x) * 0.5f : w_ - safe_[2] - size.x - margin.x;
+        float y = row == 0 ? safe_[1] + margin.y : row == 1 ? (h_ - size.y) * 0.5f : h_ - safe_[3] - size.y - margin.y;
         return {x, y, size.x, size.y};
     }
 
@@ -138,6 +144,7 @@ private:
     float w_, h_;
     Mode mode_;
     Style style_;
+    float safe_[4] = {};
     GamicPointer pointer_{};
 };
 

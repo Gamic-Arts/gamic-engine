@@ -44,6 +44,9 @@ struct MyGame {
   `ticks[2]`, `ticks.size`. For lists of records use parallel arrays (`float bar_h[16]; int bar_kind[16];`
   then `bar_kind[it_index]` inside the loop) and a count or a zero entry to stop (`data-if`).
   Not bound: vectors, colors, handles, entities.
+- **Engine values** in the model: `safe_left/top/right/bottom`, the safe-area insets in virtual px
+  (notch, home indicator; 0 on desktop), e.g. `data-style-top="(safe_top > 14 ? safe_top : 14) + 'px'"`.
+  Code-drawn HUD: `g.safe`/`v.safe`; `ui::Ui::anchor` already keeps clear of them.
 - **Actions**: `data-event-click="action('name', arg1, arg2)"` → `g.ui_actions()` this tick
   (`a.is("name")`, `a.number(i)`, `a.text(i)`, `a.element()`). Clicks are processed inside the
   tick from the per-tick pointer, so they are deterministic and replay in scenarios.

@@ -176,6 +176,11 @@ struct UiSystem::Impl {
 UiSystem::UiSystem() : impl_(std::make_unique<Impl>()) {}
 UiSystem::~UiSystem() { shutdown(); }
 
+void UiSystem::set_safe_area(const float insets[4]) {
+    std::copy(insets, insets + 4, safe_);
+    if (impl_->model) impl_->model.DirtyAllVariables();
+}
+
 void UiSystem::resize(int width, int height) {
     if (context_) static_cast<Rml::Context*>(context_)->SetDimensions(Rml::Vector2i(width, height));
 }
@@ -238,6 +243,14 @@ void UiSystem::bind_state(const TypeInfo* type, std::vector<uint8_t>* state) {
     Rml::DataModelConstructor ctor = ctx->CreateDataModel("game");
     impl_->defs.clear();
     bind_state_fields(ctor, *type, state, impl_->defs);
+    // Engine values: safe-area insets (e.g. data-style-padding-top="safe_top + 'px'"), unless the state
+    // has fields of the same name.
+    static const char* const kSafe[4] = {"safe_left", "safe_top", "safe_right", "safe_bottom"};
+    for (int i = 0; i < 4; ++i) {
+        bool taken = false;
+        for (const FieldInfo& f : type->fields) taken |= f.name == kSafe[i];
+        if (!taken) ctor.BindFunc(kSafe[i], [this, i](Rml::Variant& v) { v = safe_[i]; });
+    }
     ctor.BindEventCallback("action", [this](Rml::DataModelHandle, Rml::Event& ev, const Rml::VariantList& args) {
         GamicUiAction a{};
         if (!args.empty()) copy_text(a.name, sizeof(a.name), args[0].Get<Rml::String>());

@@ -1,0 +1,17 @@
+{
+  "description": "Portrait phone shape with a notch and home indicator: the HUD (ui::Ui::anchor) stays inside the safe area, so the bottom-right button sits above the 40 px home-indicator inset and clicking there counts.",
+  "game": "testbed",
+  "frames": 30,
+  "resolution": [720, 1280],
+  "safe_area": [0, 60, 0, 40],
+  "input": [
+    {"frame": 10, "pointer": [620, 1196], "down": true},
+    {"frame": 12, "pointer": [620, 1196], "down": false}
+  ],
+  "screenshots": [
+    {"frame": 20, "path": "out/testbed_safe_area/portrait.png", "golden": "tests/golden/testbed_safe_area/portrait.png"}
+  ],
+  "expect": [
+    {"path": "/state/clicks", "op": "==", "value": 1}
+  ]
+}

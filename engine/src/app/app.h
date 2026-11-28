@@ -120,6 +120,8 @@ private:
     bool fit_short_side_ = false; // config/display.json "fit": "short_side"
     int short_side_ = 720;
     void fit_to_window();
+    void update_safe_area();
+    float safe_[4] = {}; // safe-area insets, virtual px: left, top, right, bottom
     std::string screenshot_request_;
     Scenario scenario_;
     std::string assets_dir_;

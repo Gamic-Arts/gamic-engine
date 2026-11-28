@@ -34,6 +34,12 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 return fail(error, "\"resolution\" must be [width, height] in pixels (each >= 16), e.g. [720, 1560]");
             out.width = r[0].get<int>(), out.height = r[1].get<int>();
         }
+        if (doc.contains("safe_area")) {
+            const auto& r = doc["safe_area"];
+            if (!r.is_array() || r.size() != 4)
+                return fail(error, "\"safe_area\" must be [left, top, right, bottom] insets in virtual px, e.g. [0, 80, 0, 50]");
+            for (int i = 0; i < 4; ++i) out.safe_area[i] = r[size_t(i)].get<float>();
+        }
 
         for (const auto& e : doc.value("input", nlohmann::json::array())) {
             ScenarioInput in;

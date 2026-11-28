@@ -1,0 +1,13 @@
+{
+ "description": "Vertex colors: the glTF quad's corners show red, green, blue and yellow, blended across it.",
+ "game": "testbed",
+ "scene": "scenes/testbed_vertex_colors.json",
+ "frames": 2,
+ "screenshots": [
+  {
+   "frame": 2,
+   "path": "out/testbed_vertex_colors/quad.png",
+   "golden": "tests/golden/testbed_vertex_colors.png"
+  }
+ ]
+}

@@ -33,6 +33,7 @@ struct MeshVertex {
     float px, py, pz;
     float nx, ny, nz;
     float u, v;
+    uint8_t rgba[4] = {255, 255, 255, 255}; // vertex color (glTF COLOR_0), multiplied into the lit color
 };
 
 struct MeshData {

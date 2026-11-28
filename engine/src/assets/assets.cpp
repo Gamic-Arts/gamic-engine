@@ -116,9 +116,10 @@ bool Assets::load_gltf(const std::string& path, MeshData& out, std::string* erro
         for (cgltf_size pi = 0; pi < node.mesh->primitives_count; ++pi) {
             const cgltf_primitive& prim = node.mesh->primitives[pi];
             if (prim.type != cgltf_primitive_type_triangles) continue;
-            const cgltf_accessor *pos = nullptr, *nrm = nullptr, *uv = nullptr;
+            const cgltf_accessor *pos = nullptr, *nrm = nullptr, *uv = nullptr, *col = nullptr;
             for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
                 const cgltf_attribute& attr = prim.attributes[a];
+                if (attr.type == cgltf_attribute_type_color && attr.index == 0) col = attr.data;
                 if (attr.type == cgltf_attribute_type_position) pos = attr.data;
                 else if (attr.type == cgltf_attribute_type_normal) nrm = attr.data;
                 else if (attr.type == cgltf_attribute_type_texcoord && attr.index == 0) uv = attr.data;
@@ -135,7 +136,13 @@ bool Assets::load_gltf(const std::string& path, MeshData& out, std::string* erro
                 Vec3 wn = normalize_or_zero(Vec3{M.at(0, 0) * n[0] + M.at(0, 1) * n[1] + M.at(0, 2) * n[2],
                                                  M.at(1, 0) * n[0] + M.at(1, 1) * n[1] + M.at(1, 2) * n[2],
                                                  M.at(2, 0) * n[0] + M.at(2, 1) * n[1] + M.at(2, 2) * n[2]});
-                out.vertices.push_back({wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, t[0], t[1]});
+                MeshVertex mv{wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, t[0], t[1]};
+                if (col) {
+                    float c[4] = {1, 1, 1, 1};
+                    cgltf_accessor_read_float(col, v, c, col->type == cgltf_type_vec3 ? 3 : 4);
+                    for (int k = 0; k < 4; ++k) mv.rgba[k] = static_cast<uint8_t>(std::clamp(c[k], 0.0f, 1.0f) * 255.0f + 0.5f);
+                }
+                out.vertices.push_back(mv);
             }
             if (prim.indices) {
                 for (cgltf_size i = 0; i < prim.indices->count; ++i)

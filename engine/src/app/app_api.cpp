@@ -153,9 +153,12 @@ bool api_music_playing() { return g_app->music().playing(); }
 void api_music_set_volume(float v) { g_app->music().set_volume(v); }
 GamicMaterial api_load_material(const char* path) { return {path ? g_app->assets().material(path) : 0u}; }
 GamicMesh api_create_mesh(const char* name, const GamicVertex* v, uint32_t nv, const uint32_t* idx, uint32_t ni) {
-    static_assert(sizeof(GamicVertex) == sizeof(MeshVertex), "GamicVertex must match MeshVertex");
     MeshData data;
-    if (v && nv) data.vertices.assign(reinterpret_cast<const MeshVertex*>(v), reinterpret_cast<const MeshVertex*>(v) + nv);
+    if (v && nv) {   // game vertices have no color: white
+        data.vertices.reserve(nv);
+        for (uint32_t i = 0; i < nv; ++i)
+            data.vertices.push_back({v[i].position.x, v[i].position.y, v[i].position.z, v[i].normal.x, v[i].normal.y, v[i].normal.z, v[i].uv.x, v[i].uv.y});
+    }
     if (idx && ni) data.indices.assign(idx, idx + ni);
     return {g_app->assets().create_mesh(name ? name : "", data)};
 }

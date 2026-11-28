@@ -51,6 +51,13 @@
       "type": "mesh",
       "vertices": 73
     },
+    "models/vertex_colors.gltf": {
+      "bytes": 1113,
+      "sha1": "f14dc358bd335c8eb3b99267ae1ed84368431eaf",
+      "triangles": 2,
+      "type": "mesh",
+      "vertices": 4
+    },
     "shaders/aberration.wgsl": {
       "bytes": 341,
       "functions": [

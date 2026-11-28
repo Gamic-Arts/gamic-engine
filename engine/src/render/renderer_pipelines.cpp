@@ -181,7 +181,8 @@ wgpu::VertexBufferLayout vbl(const wgpu::VertexAttribute* a, size_t n, uint64_t 
 using VF = wgpu::VertexFormat;
 const wgpu::VertexAttribute kMeshAttrs[] = {attr(VF::Float32x3, offsetof(MeshVertex, px), 0),
                                             attr(VF::Float32x3, offsetof(MeshVertex, nx), 1),
-                                            attr(VF::Float32x2, offsetof(MeshVertex, u), 2)};
+                                            attr(VF::Float32x2, offsetof(MeshVertex, u), 2),
+                                            attr(VF::Unorm8x4, offsetof(MeshVertex, rgba), 5)};
 
 } // namespace
 
@@ -231,7 +232,7 @@ bool Renderer::build_pipelines(std::string* error) {
     const wgpu::VertexAttribute fx_attrs[] = {attr(VF::Float32x3, offsetof(FxVertex, x), 0),
                                               attr(VF::Float32x2, offsetof(FxVertex, u), 1),
                                               attr(VF::Float32x4, offsetof(FxVertex, r), 2)};
-    const wgpu::VertexBufferLayout vb_mesh = vbl(kMeshAttrs, 3, sizeof(MeshVertex));
+    const wgpu::VertexBufferLayout vb_mesh = vbl(kMeshAttrs, 4, sizeof(MeshVertex));
     const wgpu::VertexBufferLayout vb_mesh_pos = vbl(kMeshAttrs, 1, sizeof(MeshVertex));
     const wgpu::VertexBufferLayout vb_skin = vbl(skin_attrs, 5, sizeof(SkinnedVertex));
     const wgpu::VertexBufferLayout vb_skin_shadow = vbl(skin_shadow_attrs, 3, sizeof(SkinnedVertex));

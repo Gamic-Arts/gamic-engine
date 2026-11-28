@@ -1,0 +1,56 @@
+{
+ "game": "testbed",
+ "description": "A quad whose four corners are red, green, blue and yellow (glTF COLOR_0 vertex colors).",
+ "entities": [
+  {
+   "name": "camera",
+   "components": {
+    "Transform": {
+     "position": [
+      0,
+      3,
+      0.01
+     ],
+     "rotation": [
+      -0.7071,
+      0,
+      0,
+      0.7071
+     ]
+    },
+    "Camera": {
+     "fov_y_deg": 60
+    }
+   }
+  },
+  {
+   "name": "sun",
+   "components": {
+    "DirectionalLight": {
+     "direction": [
+      0,
+      -1,
+      0
+     ],
+     "intensity": 1.0
+    }
+   }
+  },
+  {
+   "name": "quad",
+   "components": {
+    "Transform": {
+     "position": [
+      0,
+      0,
+      0
+     ]
+    },
+    "MeshRenderer": {
+     "mesh": "models/vertex_colors.gltf",
+     "color": "#ffffff"
+    }
+   }
+  }
+ ]
+}

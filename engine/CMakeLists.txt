@@ -10,6 +10,7 @@ add_library(gamic_engine STATIC
     src/app/app_api.cpp
     src/app/app_debug.cpp
     src/app/app_render.cpp
+    src/app/app_scenario.cpp
     src/assets/assets.cpp
     src/assets/skeleton.cpp
     src/audio/audio.cpp

@@ -71,11 +71,10 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - Units: `px`, `dp` (density-independent px; prefer it), `em`, `rem`, `%`, `vw`/`vh`.
 - No JavaScript: interaction is data bindings + `action(...)` events.
 - Effects: `font-effect: glow(2dp #fff) | outline(1dp #000) | shadow(2dp 2dp #000)`,
-  `decorator: gradient(...) | image(...) | ninepatch(...)`, `box-shadow`, `filter`, transitions and
-  `@keyframes` animations.
+  `decorator: image(...) | ninepatch(...)`, transitions and `@keyframes` animations.
 - Inputs: `<input type="range|text|checkbox|radio">`, `<select>`; sliders are styled through
   `slidertrack`, `sliderbar`, `sliderarrowdec/inc` children.
 - Colors accept `#rrggbbaa`.
-- **Not supported by Gamic's renderer yet**: gradient decorators (`linear-gradient`, `radial-gradient`,
-  `conic-gradient`) and `filter`/`backdrop-filter` (they need render-interface shaders and layers).
-  Use background colors, borders, `box-shadow`, images and `font-effect` instead.
+- **Not supported by Gamic's renderer yet** (they need render-interface shaders and offscreen layers):
+  `box-shadow`, gradient decorators (`linear-gradient`, `radial-gradient`, `conic-gradient`),
+  `filter`/`backdrop-filter`. Use background colors, borders, images and `font-effect` instead.

@@ -25,7 +25,21 @@ struct ScenarioInput {
 struct ScenarioScreenshot {
     uint64_t frame = 0;
     std::string path;
+    // Optional reference image: the screenshot must match it within the tolerances below.
+    std::string golden;
+    float max_mean_diff = 1.5f;      // mean |a-b| per channel, 0..255
+    float max_changed_frac = 0.01f;  // fraction of pixels with any channel differing by > 24
 };
+
+// Result of comparing two PNGs of the same size.
+struct ImageDiff {
+    bool ok = false;          // both loaded and same size
+    std::string error;        // why not ok
+    float mean_diff = 0;      // mean |a-b| per channel, 0..255
+    float changed_frac = 0;   // fraction of pixels with any channel differing by > 24
+};
+// Compares two PNG files; when `diff_path` is non-empty, writes a visualization (changed pixels red).
+ImageDiff compare_images(const std::string& a, const std::string& b, const std::string& diff_path = {});
 
 struct ScenarioExpect {
     std::string path; // JSON pointer into the state dump, e.g. "/state/score" or "/entities/player/Transform/position/0"

@@ -123,7 +123,7 @@ bool App::setup(std::string* error) {
     }
     sdl_initialized_ = true;
     if (!args_.headless) {
-        window_ = SDL_CreateWindow("gamic", args_.width, args_.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        window_ = SDL_CreateWindow("gamic", args_.width, args_.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_METAL);
         if (!window_) {
             *error = std::string("SDL_CreateWindow failed: ") + SDL_GetError();
             return false;
@@ -175,7 +175,7 @@ bool App::setup(std::string* error) {
 
     if (window_ && renderer_.has_gpu())
         inspector_.init(window_, renderer_.device(), renderer_.swapchain_format());
-    renderer_.set_overlay([this](SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swap) { inspector_.draw(cmd, swap); });
+    renderer_.set_overlay([this](const wgpu::RenderPassEncoder& pass) { inspector_.draw(pass); });
 
     int port = args_.port >= 0 ? args_.port : ((!args_.headless || args_.serve) ? 7777 : 0);
     if (port > 0) {
@@ -461,6 +461,40 @@ int App::run_serve() {
 }
 
 // ---- Headless scenario ------------------------------------------------------------------------
+// Compares a scenario screenshot with its golden image (or replaces the golden with --update-goldens).
+void App::check_golden(const ScenarioScreenshot& shot, std::vector<std::string>& failures) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (args_.update_goldens || !fs::exists(shot.golden, ec)) {
+        fs::create_directories(fs::path(shot.golden).parent_path(), ec);
+        fs::copy_file(shot.path, shot.golden, fs::copy_options::overwrite_existing, ec);
+        if (ec) failures.push_back("cannot write golden " + shot.golden + ": " + ec.message());
+        else GAMIC_INFO("scenario", "golden %s %s", args_.update_goldens ? "updated:" : "created (was missing):",
+                        shot.golden.c_str());
+        return;
+    }
+    std::string diff_path = fs::path(shot.path).replace_extension(".diff.png").string();
+    ImageDiff d = compare_images(shot.path, shot.golden, diff_path);
+    char buf[512];
+    if (!d.ok) {
+        std::snprintf(buf, sizeof(buf), "screenshot %s vs golden %s: %s", shot.path.c_str(), shot.golden.c_str(),
+                      d.error.c_str());
+        failures.push_back(buf);
+    } else if (d.mean_diff > shot.max_mean_diff || d.changed_frac > shot.max_changed_frac) {
+        std::snprintf(buf, sizeof(buf),
+                      "screenshot %s differs from golden %s: mean diff %.2f (max %.2f), %.2f%% pixels changed "
+                      "(max %.2f%%). Red pixels in %s. If the change is intended, rerun with --update-goldens.",
+                      shot.path.c_str(), shot.golden.c_str(), static_cast<double>(d.mean_diff),
+                      static_cast<double>(shot.max_mean_diff), static_cast<double>(d.changed_frac) * 100.0,
+                      static_cast<double>(shot.max_changed_frac) * 100.0, diff_path.c_str());
+        failures.push_back(buf);
+    } else {
+        fs::remove(diff_path, ec);
+        GAMIC_INFO("scenario", "%s matches golden (mean diff %.2f, %.3f%% changed)", shot.path.c_str(),
+                   static_cast<double>(d.mean_diff), static_cast<double>(d.changed_frac) * 100.0);
+    }
+}
+
 int App::run_headless() {
     Scenario& sc = scenario_;
     if (args_.frames) sc.frames = *args_.frames;
@@ -501,11 +535,11 @@ int App::run_headless() {
 
     init_game(sc.seed);
     std::vector<std::string> written;
+    std::vector<std::string> failures;
     bool screenshot_failed = false;
     size_t next_event = 0;
     std::vector<uint8_t> script(action_map_.count(), 0);
 
-    std::vector<std::string> failures;
     for (uint64_t f = 0; f <= sc.frames && !game_.faulted(); ++f) {
         std::vector<ScenarioExpect> now;
         for (const auto& x : sc.expect)
@@ -514,8 +548,12 @@ int App::run_headless() {
             for (auto& m : evaluate_expectations(now, dump())) failures.push_back("[frame " + std::to_string(f) + "] " + m);
         for (const auto& shot : sc.screenshots) {
             if (shot.frame != f) continue;
-            if (!render_frame(1.0f, shot.path)) screenshot_failed = true;
-            else if (renderer_.has_gpu()) written.push_back(shot.path);
+            if (!render_frame(1.0f, shot.path)) {
+                screenshot_failed = true;
+            } else if (renderer_.has_gpu()) {
+                written.push_back(shot.path);
+                if (!shot.golden.empty()) check_golden(shot, failures);
+            }
         }
         while (next_event < events.size() && events[next_event].frame == f) {
             const Event& ev = events[next_event++];

@@ -10,11 +10,10 @@
 #include <functional>
 #include <string>
 
+#include <webgpu/webgpu_cpp.h>
+
 union SDL_Event;
 struct SDL_Window;
-struct SDL_GPUDevice;
-struct SDL_GPUCommandBuffer;
-struct SDL_GPUTexture;
 
 namespace gamic {
 
@@ -35,7 +34,7 @@ struct InspectorContext {
 
 class Inspector {
 public:
-    bool init(SDL_Window* window, SDL_GPUDevice* device, unsigned swapchain_format);
+    bool init(SDL_Window* window, const wgpu::Device& device, wgpu::TextureFormat swapchain_format);
     void shutdown();
     bool process_event(const SDL_Event& e); // true if ImGui wants the input
     bool wants_keyboard() const;
@@ -46,7 +45,7 @@ public:
     void select(GamicEntity e) { selected_ = e; }
 
     void build(InspectorContext& ctx); // call once per frame (between game render and end_frame)
-    void draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain);
+    void draw(const wgpu::RenderPassEncoder& pass); // inside the window pass, after the game image
 
 private:
     bool edit_field(const FieldInfo& f, uint8_t* base, Serializer& s);

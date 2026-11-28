@@ -22,6 +22,7 @@ add_library(gamic_engine STATIC
     src/input/input.cpp
     src/physics/physics.cpp
     src/render/renderer.cpp
+    src/render/renderer_device.cpp
     src/render/third_party_impl.cpp
     src/scenario/scenario.cpp
     src/world/serialize.cpp
@@ -30,12 +31,11 @@ add_library(gamic_engine STATIC
 )
 target_include_directories(gamic_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(gamic_engine PUBLIC
-    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio gamic_imgui Jolt SDL3::SDL3-static)
+    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio gamic_imgui Jolt SDL3::SDL3-static dawn::webgpu_dawn)
 target_compile_definitions(gamic_engine PRIVATE
     GAMIC_DEFAULT_ASSET_DIR="${GAMIC_ASSET_DIR}"
     GAMIC_DEFAULT_GAME="${GAMIC_DEFAULT_GAME}"
-    GAMIC_SHADER_DIR="${GAMIC_SHADER_OUT_DIR}")
-add_dependencies(gamic_engine shaders)
+    GAMIC_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 gamic_set_warnings(gamic_engine)
 # Third-party implementation units: don't hold them to our warning flags.
 set_source_files_properties(src/render/third_party_impl.cpp src/audio/miniaudio_impl.c PROPERTIES COMPILE_OPTIONS "-w")
@@ -47,12 +47,12 @@ add_executable(gamic src/main.cpp)
 target_link_libraries(gamic PRIVATE gamic_engine)
 gamic_set_warnings(gamic)
 
-# Xcode: a "gamic" scheme that runs from the project root (so out/ lands there), and headers + HLSL in the
+# Xcode: a "gamic" scheme that runs from the project root (so out/ lands there), and headers + WGSL in the
 # navigator. Edit the scheme's arguments for --game <name>, --scenario ..., --serve.
 if(CMAKE_GENERATOR STREQUAL "Xcode")
     file(GLOB_RECURSE GAMIC_BROWSE_FILES CONFIGURE_DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/include/*.h ${CMAKE_CURRENT_SOURCE_DIR}/src/*.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.hlsl)
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.wgsl)
     target_sources(gamic_engine PRIVATE ${GAMIC_BROWSE_FILES})
     set_source_files_properties(${GAMIC_BROWSE_FILES} PROPERTIES HEADER_FILE_ONLY ON)
     get_target_property(GAMIC_ENGINE_SOURCES gamic_engine SOURCES)

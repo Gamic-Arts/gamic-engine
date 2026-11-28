@@ -2,7 +2,7 @@
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
-#include <imgui_impl_sdlgpu3.h>
+#include <imgui_impl_wgpu.h>
 
 #include <SDL3/SDL.h>
 
@@ -10,26 +10,25 @@
 
 namespace gamic {
 
-bool Inspector::init(SDL_Window* window, SDL_GPUDevice* device, unsigned swapchain_format) {
+bool Inspector::init(SDL_Window* window, const wgpu::Device& device, wgpu::TextureFormat swapchain_format) {
     if (!window || !device) return false;
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     ImGui::StyleColorsDark();
-    ImGui_ImplSDL3_InitForSDLGPU(window);
-    ImGui_ImplSDLGPU3_InitInfo info{};
-    info.Device = device;
-    info.ColorTargetFormat = static_cast<SDL_GPUTextureFormat>(swapchain_format);
-    info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
-    ImGui_ImplSDLGPU3_Init(&info);
+    ImGui_ImplSDL3_InitForOther(window);
+    ImGui_ImplWGPU_InitInfo info;
+    info.Device = device.Get();
+    info.RenderTargetFormat = static_cast<WGPUTextureFormat>(swapchain_format);
+    ImGui_ImplWGPU_Init(&info);
     ready_ = true;
     return true;
 }
 
 void Inspector::shutdown() {
     if (!ready_) return;
-    ImGui_ImplSDLGPU3_Shutdown();
+    ImGui_ImplWGPU_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
     ready_ = false;
@@ -92,7 +91,7 @@ bool Inspector::edit_field(const FieldInfo& f, uint8_t* base, Serializer& s) {
 void Inspector::build(InspectorContext& ctx) {
     frame_built_ = false;
     if (!ready_ || !visible_) return;
-    ImGui_ImplSDLGPU3_NewFrame();
+    ImGui_ImplWGPU_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     frame_built_ = true;
@@ -161,18 +160,11 @@ void Inspector::build(InspectorContext& ctx) {
     ImGui::Render();
 }
 
-void Inspector::draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain) {
+void Inspector::draw(const wgpu::RenderPassEncoder& pass) {
     if (!frame_built_) return;
     ImDrawData* dd = ImGui::GetDrawData();
     if (!dd || dd->DisplaySize.x <= 0 || dd->DisplaySize.y <= 0) return;
-    ImGui_ImplSDLGPU3_PrepareDrawData(dd, cmd);
-    SDL_GPUColorTargetInfo target{};
-    target.texture = swapchain;
-    target.load_op = SDL_GPU_LOADOP_LOAD;
-    target.store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &target, 1, nullptr);
-    ImGui_ImplSDLGPU3_RenderDrawData(dd, cmd, pass);
-    SDL_EndGPURenderPass(pass);
+    ImGui_ImplWGPU_RenderDrawData(dd, pass.Get());
 }
 
 } // namespace gamic

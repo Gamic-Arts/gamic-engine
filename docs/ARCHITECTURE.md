@@ -8,7 +8,7 @@ gamic (executable)                                   libgame_<name>.dylib (hot r
 ├─ World: sparse-set ECS of reflected POD components          state_type (reflected struct)
 ├─ Serializer: JSON <-> fields/components/scenes/dumps        components[] (reflected structs)
 ├─ Assets: path <-> handle (textures, meshes, sounds)         init / on_reload / update / render
-├─ Renderer (SDL GPU, Metal): shadow + main pass -> offscreen target -> window / PNG
+├─ Renderer (WebGPU/Dawn): shadow + main pass -> offscreen target -> window / PNG
 ├─ PhysicsWorld (Jolt): RigidBody + CharacterController <-> bodies
 ├─ Audio (miniaudio) · DebugServer (TCP JSON lines) · Inspector (ImGui)
 └─ GameModule: dlopen copy, reload on change, crash guard
@@ -67,14 +67,20 @@ All passes target a fixed-size offscreen color+depth texture (default 1280×720)
 3. readback to PNG (screenshots) and/or letterboxed blit to the swapchain; ImGui draws on the
    swapchain afterward so it never appears in screenshots.
 
-Shaders are authored in **HLSL** (`engine/shaders/*.hlsl`, SDL GPU register conventions) and
-compiled at build time by **SDL_shadercross** (DXC → SPIR-V → SPIRV-Cross) to MSL and SPIR-V in
-`build/<preset>/shaders/`. The renderer picks MSL on Metal and SPIR-V on Vulkan, and reloads the
-compiled files when they change. A failed pipeline build keeps the old pipelines when it happens
-during a reload, and fails startup when it happens at init. `tools/build_shadercross.sh` builds the
-toolchain once. Without it, CMake copies the committed outputs in `engine/shaders/compiled/`, and
-ctest `shaders.up_to_date` keeps those in sync. Note: shadercross assigns vertex input locations in
-declaration order, not by semantic number.
+The renderer is written against **WebGPU** (`webgpu_cpp.h`) and runs on **Dawn**, Chrome's
+implementation: Metal on Apple, Vulkan/D3D12 elsewhere, and the browser's own WebGPU on the web
+(`emdawnwebgpu`). Dawn is a pinned prebuilt release (`cmake/Dependencies.cmake`). SDL3 still owns the
+window; the surface is created from SDL's Metal layer.
+
+Shaders are **WGSL** (`engine/shaders/*.wgsl`), read at startup and compiled by Dawn, so there is no
+shader build step. A loader expands `#include "file"` lines (shared structs live in `common.wgsl`).
+Uniforms use dynamic-offset uniform buffers (256-byte slots per draw) because WebGPU has no push
+constants. Shader files hot-reload in windowed mode; a failed compile or pipeline build logs the
+error with the file name and keeps the previous pipelines (at startup it is fatal).
+
+Screenshots are regression-tested: scenario screenshots name a `golden` PNG in `tests/golden/` and
+fail when the mean per-channel difference or the share of changed pixels exceeds a tolerance; a
+`.diff.png` next to the screenshot marks changed pixels red.
 
 ## Skeletal animation
 
@@ -117,9 +123,9 @@ contacts that began during the previous tick (user data = entity ids).
 
 ## Known limits / next steps
 
-- Only macOS/Metal has been run. Shaders already compile to SPIR-V for Vulkan (Linux). Windows
-  D3D12 needs DXIL, which shadercross produces on Windows. The platform-specific engine code is the
-  POSIX debug socket, `dlopen` hot reload and signal crash guard: port those for Windows.
+- Only macOS/Metal has been run. Dawn covers Vulkan/D3D12 (pin those packages in
+  `cmake/Dependencies.cmake`); the platform-specific engine code is the POSIX debug socket, `dlopen`
+  hot reload, the signal crash guard and the Metal surface: port those for other platforms.
 - No transform hierarchy, animation blending, or texture tiling yet; add when a game needs them.
 - Planned work (transform hierarchy, threading) is tracked in [ROADMAP](ROADMAP.md).
 - glTF loader merges all triangle primitives into one mesh (materials ignored; use MeshRenderer).

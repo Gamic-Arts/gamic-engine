@@ -10,8 +10,8 @@ two sample games used by its tests, **testbed** (3D) and **orbs** (2D), and the 
 - Deterministic headless scenarios with assertions (including mid-run) and PNG screenshots
 - A live debug server (`tools/gamicctl.py`) and an MCP bridge (`.mcp.json`), so agents can inspect,
   edit, step and screenshot a running game
-- SDL3 GPU renderer: shadows, glTF meshes, GPU-skinned skeletal animation, sprites, debug lines.
-  HLSL shaders are compiled by SDL_shadercross to MSL and SPIR-V and hot-reload.
+- WebGPU renderer (Dawn): shadows, glTF meshes, GPU-skinned skeletal animation, sprites, debug lines.
+  WGSL shaders hot-reload; the same renderer targets Metal, Vulkan, D3D12 and the browser.
 - Immediate-mode in-game UI (`gamic/ui.h`) that's scriptable in scenarios
 - Jolt Physics, miniaudio, a Dear ImGui inspector, and input recording that turns a play session
   into a test
@@ -22,8 +22,8 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 ./build/dev/bin/gamic            # testbed;  --game orbs for the 2D sample
 ```
 
-Requires macOS (Metal), CMake ≥ 3.24, Ninja, Python 3. To edit shaders, run `tools/build_shadercross.sh`
-once. Without it, the committed compiled shaders are used. Optional: `brew install ccache`.
+Requires macOS on Apple silicon (Metal), CMake ≥ 3.24, Ninja, Python 3. Dawn (WebGPU) is downloaded
+as a pinned prebuilt release on first configure. Optional: `brew install ccache`.
 
 **Xcode:** `cmake --preset xcode && open build/xcode/gamic.xcodeproj`. Run the `gamic` scheme (it starts
 in the repo root with `--game testbed`; edit the scheme's arguments for orbs, scenarios or `--serve`).

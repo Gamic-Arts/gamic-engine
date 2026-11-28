@@ -65,6 +65,7 @@ private:
     Vec2 window_to_virtual(float x, float y) const;
     int run_windowed();
     int run_headless();
+    void check_golden(const ScenarioScreenshot& shot, std::vector<std::string>& failures);
     int run_serve();
     nlohmann::json dump();
 

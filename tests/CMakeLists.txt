@@ -6,10 +6,3 @@ add_test(NAME unit COMMAND gamic_tests)
 
 # Scenarios, validation, determinism and asset checks for the sample games in this repo.
 gamic_add_game_tests(GAMES orbs testbed DETERMINISM orbs_smoke testbed_physics testbed_character)
-
-# The committed shader fallbacks must match what shadercross produces from the HLSL.
-if(GAMIC_SHADERCROSS)
-    add_test(NAME shaders.up_to_date
-        COMMAND ${CMAKE_COMMAND} -DA=${GAMIC_SHADER_OUT_DIR} -DB=${GAMIC_SHADER_COMMITTED_DIR}
-                -P ${CMAKE_CURRENT_SOURCE_DIR}/compare_dirs.cmake)
-endif()

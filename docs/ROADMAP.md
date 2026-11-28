@@ -12,7 +12,8 @@ rendering and UI work below.
 **Decisions:**
 - **Renderer on WebGPU via Dawn** (`webgpu.h`), replacing SDL's GPU API: one renderer for Metal,
   Vulkan, D3D12 and the browser (`emdawnwebgpu`). SDL3 stays as the platform layer (window, input,
-  touch, lifecycle). Shaders stay HLSL: HLSL -> SPIR-V -> WGSL via Tint, with committed outputs as today.
+  touch, lifecycle). Shaders are WGSL (the prebuilt Tint can't read SPIR-V, and WGSL is what the browser
+  needs anyway): Dawn compiles them at load time, so there is no shader toolchain or build step.
 - **Screens and menus in RmlUi** (HTML/CSS subset, MIT): markup + styles in `assets/ui/`, bound to
   reflected state, clicks queued as actions handled in `update`. Immediate-mode `gamic::ui` stays for
   HUD and in-world UI.
@@ -22,8 +23,8 @@ rendering and UI work below.
 
 **Steps** (1 and 2 are independent and can run in parallel; 3-5 are engine; 6-8 need them):
 
-1. **Dawn renderer (engine).** Pinned Dawn, built once per platform and cached. Rewrite
-   `engine/src/render` on `webgpu.h`; shader build emits SPIR-V + WGSL. Add a screenshot-diff test.
+1. **Dawn renderer (engine).** ✅ Done: pinned prebuilt Dawn, renderer on `webgpu_cpp.h`, WGSL shaders
+   with hot reload, golden-image screenshot tests (output matched the old renderer pixel for pixel).
    *Done when* every testbed/orbs scenario passes and screenshots match today's within tolerance.
    Arena then bumps its submodule and re-runs its tests.
 2. **Port the pure logic (game repo).** `analyze.ts` (STFT, tempo, beat tracking, sections, envelopes),

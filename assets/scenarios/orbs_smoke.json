@@ -10,8 +10,8 @@
     { "frame": 120, "action": "move_up",    "down": false }
   ],
   "screenshots": [
-    { "frame": 0,   "path": "out/orbs_smoke/start.png" },
-    { "frame": 240, "path": "out/orbs_smoke/end.png" }
+    { "frame": 0,   "path": "out/orbs_smoke/start.png", "golden": "tests/golden/orbs_smoke/start.png" },
+    { "frame": 240, "path": "out/orbs_smoke/end.png", "golden": "tests/golden/orbs_smoke/end.png" }
   ],
   "dump_state": "out/orbs_smoke/state.json",
   "expect": [

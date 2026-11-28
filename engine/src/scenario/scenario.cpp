@@ -1,7 +1,11 @@
 #include "scenario/scenario.h"
 
+#include <stb_image.h>
+#include <stb_image_write.h>
+
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 
 namespace gamic {
@@ -44,6 +48,9 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
             ScenarioScreenshot s;
             s.frame = e.at("frame").get<uint64_t>();
             s.path = e.at("path").get<std::string>();
+            s.golden = e.value("golden", std::string{});
+            s.max_mean_diff = e.value("max_mean_diff", s.max_mean_diff);
+            s.max_changed_frac = e.value("max_changed_frac", s.max_changed_frac);
             out.screenshots.push_back(std::move(s));
         }
         for (const auto& e : doc.value("expect", nlohmann::json::array())) {
@@ -127,6 +134,46 @@ std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>
         if (!ok) failures.push_back(x.path + ": expected " + x.op + " " + x.value.dump() + ", actual " + actual.dump());
     }
     return failures;
+}
+
+ImageDiff compare_images(const std::string& a, const std::string& b, const std::string& diff_path) {
+    ImageDiff r;
+    int aw = 0, ah = 0, bw = 0, bh = 0, n = 0;
+    stbi_uc* pa = stbi_load(a.c_str(), &aw, &ah, &n, 4);
+    stbi_uc* pb = stbi_load(b.c_str(), &bw, &bh, &n, 4);
+    if (!pa || !pb) {
+        r.error = std::string("cannot load ") + (!pa ? a : b);
+    } else if (aw != bw || ah != bh) {
+        r.error = a + " is " + std::to_string(aw) + "x" + std::to_string(ah) + " but " + b + " is " +
+                  std::to_string(bw) + "x" + std::to_string(bh);
+    } else {
+        const size_t pixels = static_cast<size_t>(aw) * static_cast<size_t>(ah);
+        uint64_t sum = 0;
+        size_t changed = 0;
+        std::vector<stbi_uc> vis;
+        if (!diff_path.empty()) vis.assign(pa, pa + pixels * 4);
+        for (size_t i = 0; i < pixels; ++i) {
+            int worst = 0;
+            for (int c = 0; c < 3; ++c) {
+                int d = std::abs(int(pa[i * 4 + c]) - int(pb[i * 4 + c]));
+                sum += static_cast<uint64_t>(d);
+                worst = std::max(worst, d);
+            }
+            if (worst > 24) {
+                ++changed;
+                if (!vis.empty()) vis[i * 4] = 255, vis[i * 4 + 1] = 0, vis[i * 4 + 2] = 0, vis[i * 4 + 3] = 255;
+            } else if (!vis.empty()) { // dim unchanged pixels so differences stand out
+                for (int c = 0; c < 3; ++c) vis[i * 4 + c] = static_cast<stbi_uc>(vis[i * 4 + c] / 3);
+            }
+        }
+        r.ok = true;
+        r.mean_diff = static_cast<float>(static_cast<double>(sum) / static_cast<double>(pixels * 3));
+        r.changed_frac = static_cast<float>(static_cast<double>(changed) / static_cast<double>(pixels));
+        if (!vis.empty()) stbi_write_png(diff_path.c_str(), aw, ah, 4, vis.data(), aw * 4);
+    }
+    stbi_image_free(pa);
+    stbi_image_free(pb);
+    return r;
 }
 
 } // namespace gamic

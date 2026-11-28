@@ -1,6 +1,6 @@
 # Gamic Engine — LLM-friendly C++ game engine
 
-C++20 engine (SDL3 GPU, HLSL shaders via SDL_shadercross, Jolt Physics, miniaudio, Dear ImGui) with
+C++20 engine (SDL3 platform layer, WebGPU via Dawn with WGSL shaders, Jolt Physics, miniaudio, Dear ImGui) with
 hot-reloadable game dylibs, a reflected ECS, JSON scenes, skeletal animation, an in-game UI layer,
 and agent tooling (headless scenarios, debug server, MCP bridge, asset pipeline).
 Games live in their own repos and include this one as a git submodule (`gamic/`; see README
@@ -19,9 +19,7 @@ ctest --preset dev                      # unit + every scenario + validation + d
 ./build/dev/bin/gamic --validate --game testbed                     # check all scenes/prefabs/scenarios
 ./build/dev/bin/gamic --serve                                       # headless, paused, remote-controlled
 cmake --build --preset dev --target game_testbed                   # rebuild only the game (hot reload)
-cmake --build --preset dev --target shaders                        # recompile HLSL (running engine hot-reloads)
 python3 tools/asset_pipeline.py manifest                           # after adding/changing assets
-tools/build_shadercross.sh                                         # one-time: HLSL toolchain (DXC + SPIRV-Cross)
 ```
 
 Presets: `dev`, `release`, `asan` (ASan+UBSan; crash guard disabled), `xcode` (build/xcode/gamic.xcodeproj,
@@ -37,7 +35,9 @@ binaries in build/xcode/bin/Debug; agents should keep using `dev`).
    (use `"frame": N` to assert mid-run). Every scenario file is automatically a ctest.
 5. Changed a scene/prefab? `gamic --validate --game <name>` reports bad component/field names.
    Added/changed an asset? `python3 tools/asset_pipeline.py manifest` (ctest `assets.pipeline` checks it).
-   Changed HLSL? also `cmake --build --preset dev --target update_compiled_shaders` (committed fallbacks).
+   Changed WGSL? A running windowed engine hot-reloads it and logs compile errors with the file name.
+   Screenshot scenarios compare against `tests/golden/` (`"golden"`); after an intended visual change,
+   rerun with `--update-goldens`, look at the new PNGs, and commit them.
    UI/inspector changes: `{"cmd":"screenshot","window":true}` captures what the window shows.
 6. `ctest --preset dev` before declaring done.
 
@@ -53,12 +53,11 @@ engine/include/gamic/gamic.h      game-facing C++ layer: Game/View contexts, GAM
 engine/include/gamic/game.h       lower-level helpers: GAMIC_REFLECT, Entity, gamic::Ecs, Rng, debug draw, aliases
 engine/include/gamic/math.h       Vec2/Vec3/Quat/Mat4 (RH, +Y up, -Z forward, depth 0..1)
 engine/include/gamic/ui.h         immediate-mode in-game UI (panels, labels, progress bars, buttons)
-engine/shaders/*.hlsl              HLSL shaders -> build/<preset>/shaders/*.msl|.spv via shadercross
-engine/shaders/compiled/           committed shader outputs (used when shadercross isn't installed)
+engine/shaders/*.wgsl              WGSL shaders, compiled by Dawn at load time (`#include "common.wgsl"` supported)
 engine/src/app/        main loop + modes (app.cpp), API table (app_api), render systems (app_render),
                        debug commands / validate / record (app_debug)
 engine/src/world/      ECS (world), reflection + migration (types), JSON (serialize)
-engine/src/render/     SDL GPU renderer: shadow pass, meshes, sprites, lines, UI text, screenshots
+engine/src/render/     WebGPU (Dawn) renderer: shadow pass, meshes, sprites, lines, UI text, screenshots
 engine/src/assets/     path <-> handle registry, builtin meshes, glTF (cgltf), skinning + clips (skeleton)
 engine/src/physics/    Jolt bodies + CharacterVirtual synced with ECS components
 engine/src/audio/      miniaudio playback (disabled headless)
@@ -68,7 +67,7 @@ engine/src/{core,input,scenario}/  logging/args/timestep, action input, scenario
 games/testbed/src/testbed.cpp      3D test game  games/orbs/src/orbs.cpp   2D sample
 cmake/Gamic.cmake      gamic_add_game / gamic_add_game_tests for game repos
 assets/                config/ scenes/ prefabs/ scenarios/ textures/ models/ sounds/ (all text/PNG/WAV/glTF)
-tools/                 gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py, build_shadercross.sh
+tools/                 gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py
 docs/                  ARCHITECTURE, SCENES, SCENARIOS, DEBUG_SERVER, ROADMAP (planned engine work)
 ```
 

@@ -1,11 +1,12 @@
-// Renderer on SDL3's GPU API (Metal on macOS).
+// Renderer on WebGPU (Dawn): Metal on Apple, Vulkan/D3D12 elsewhere, the browser's WebGPU on the web.
 //
 // Everything renders into an offscreen color+depth target at a fixed virtual resolution. That
 // image is (a) blitted letterboxed to the window if there is one and/or (b) read back to a PNG.
 // Headless and windowed runs therefore produce identical pixels.
 //
 // Passes per frame: shadow map (meshes) -> main: meshes, world sprites, debug lines, screen UI.
-// Shaders live in engine/shaders/*.metal and hot-reload when the files change.
+// Shaders are WGSL in engine/shaders/*.wgsl, compiled by Dawn at load time; they hot-reload when the
+// files change (a broken edit logs the error and keeps the previous pipelines).
 //
 // With no GPU (`--no-gpu`) the renderer runs in "null" mode: all calls are accepted and dropped.
 #pragma once
@@ -21,14 +22,8 @@
 #include <string>
 #include <vector>
 
-struct SDL_GPUDevice;
-struct SDL_GPUTexture;
-struct SDL_GPUGraphicsPipeline;
-struct SDL_GPUSampler;
-struct SDL_GPUBuffer;
-struct SDL_GPUTransferBuffer;
-struct SDL_GPUCommandBuffer;
-struct SDL_GPURenderPass;
+#include <webgpu/webgpu_cpp.h>
+
 struct SDL_Window;
 
 namespace gamic {
@@ -76,7 +71,7 @@ public:
     bool has_gpu() const { return device_ != nullptr; }
     int width() const { return width_; }
     int height() const { return height_; }
-    SDL_GPUDevice* device() const { return device_; }
+    const wgpu::Device& device() const { return device_; }
     SDL_Window* window() const { return window_; }
 
     // Resource registration by asset id (ids are assigned by Assets; 0 = white / none).
@@ -99,10 +94,10 @@ public:
     void draw_text(Vec2 pos, float scale, GamicColor color, const char* text);
     Vec2 measure_text(const char* text, float scale) const;
 
-    // Optional hook to draw extra UI (e.g. ImGui) directly onto the swapchain after the blit.
-    using OverlayFn = std::function<void(SDL_GPUCommandBuffer*, SDL_GPUTexture* swapchain)>;
+    // Optional hook to draw extra UI (e.g. ImGui) onto the window after the game image.
+    using OverlayFn = std::function<void(const wgpu::RenderPassEncoder& pass)>;
     void set_overlay(OverlayFn fn) { overlay_ = std::move(fn); }
-    unsigned swapchain_format() const;
+    wgpu::TextureFormat swapchain_format() const { return surface_format_; }
     // Next end_frame also writes what the WINDOW shows (letterboxed game + overlay/inspector) to a PNG.
     void capture_window_next(const std::string& path) { window_capture_path_ = path; }
 
@@ -145,58 +140,72 @@ private:
         int32_t joint_slot; // index into joint_data_ (in units of kMaxJoints), -1 = none
     };
     struct GpuMesh {
-        SDL_GPUBuffer* vb = nullptr;
-        SDL_GPUBuffer* ib = nullptr;
+        wgpu::Buffer vb, ib;
         uint32_t index_count = 0;
         bool skinned = false;
     };
-    void draw_mesh_list(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmd, bool shadow_pass, bool skinned,
-                        const Mat4& light_vp);
+    struct GpuTexture {
+        wgpu::Texture texture;
+        wgpu::BindGroup sprite_group;   // texture + nearest sampler (sprites, UI)
+        wgpu::BindGroup material_group; // texture + linear sampler + shadow map (meshes)
+    };
+    struct Pipelines {
+        wgpu::RenderPipeline mesh, mesh_skinned, shadow, shadow_skinned, sprite_world, sprite_screen, line, blit;
+    };
     struct ShaderFile {
         std::string name;
         std::filesystem::file_time_type mtime{};
     };
 
+    // renderer_device.cpp: device, surface, resources, pipelines
+    bool create_device(const RendererDesc& desc, std::string* error);
     bool create_static_resources(std::string* error);
     bool build_pipelines(std::string* error);
-    void release_pipelines();
-    SDL_GPUTexture* create_texture_rgba(const uint8_t* pixels, int w, int h);
-    SDL_GPUBuffer* create_static_buffer(uint32_t usage, const void* data, uint32_t bytes);
-    bool ensure_dynamic_capacity(uint32_t bytes);
-    bool write_png(const std::string& path, SDL_GPUTransferBuffer* download);
+    std::string load_shader_source(const std::string& name, std::string* error) const;
+    void create_texture(uint32_t id, const uint8_t* pixels, int w, int h);
+    wgpu::Buffer create_buffer(wgpu::BufferUsage usage, const void* data, uint64_t bytes, const char* label);
+    void ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage, const char* label);
+    bool wait(const wgpu::Future& f);
+    bool read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba);
+    void configure_surface();
+
+    // renderer.cpp: frame building and submission
+    void draw_mesh_list(const wgpu::RenderPassEncoder& pass, bool shadow_pass, bool skinned);
     void push_screen_quad(uint32_t texture, const SpriteVertex q[4]);
-    SDL_GPUTexture* texture_or_white(uint32_t id) const;
+    const GpuTexture& texture_or_white(uint32_t id) const;
+    void present(const wgpu::CommandEncoder& enc, const wgpu::TextureView& target, uint32_t w, uint32_t h);
 
     int width_ = 1280, height_ = 720;
     std::string shader_dir_;
     SDL_Window* window_ = nullptr;
-    SDL_GPUDevice* device_ = nullptr;
 
-    SDL_GPUGraphicsPipeline* pipe_mesh_ = nullptr;
-    SDL_GPUGraphicsPipeline* pipe_shadow_ = nullptr;
-    SDL_GPUGraphicsPipeline* pipe_sprite_world_ = nullptr;
-    SDL_GPUGraphicsPipeline* pipe_sprite_screen_ = nullptr;
-    SDL_GPUGraphicsPipeline* pipe_line_ = nullptr;
-    SDL_GPUGraphicsPipeline* pipe_mesh_skinned_ = nullptr;
-    SDL_GPUGraphicsPipeline* pipe_shadow_skinned_ = nullptr;
-    unsigned shader_format_ = 0; // SDL_GPUShaderFormat chosen at init (MSL on Metal, SPIR-V on Vulkan)
+    wgpu::Instance instance_;
+    wgpu::Adapter adapter_;
+    wgpu::Device device_;
+    wgpu::Queue queue_;
+    wgpu::Surface surface_;
+    wgpu::TextureFormat surface_format_ = wgpu::TextureFormat::Undefined;
+    uint32_t surface_w_ = 0, surface_h_ = 0;
+    void* metal_view_ = nullptr; // SDL_MetalView backing the surface (Apple)
+
+    wgpu::BindGroupLayout bgl_frame_, bgl_object_, bgl_material_, bgl_camera_, bgl_texture_;
+    Pipelines pipes_;
     std::vector<ShaderFile> shader_files_;
     double next_shader_poll_ = 0;
 
-    SDL_GPUSampler* sampler_nearest_ = nullptr;
-    SDL_GPUSampler* sampler_linear_ = nullptr;
-    SDL_GPUSampler* sampler_shadow_ = nullptr;
-    SDL_GPUTexture* color_target_ = nullptr;
-    SDL_GPUTexture* depth_target_ = nullptr;
-    SDL_GPUTexture* shadow_map_ = nullptr;
-    SDL_GPUBuffer* quad_index_buffer_ = nullptr;
-    SDL_GPUBuffer* dynamic_buffer_ = nullptr;
-    SDL_GPUTransferBuffer* dynamic_transfer_ = nullptr;
-    uint32_t dynamic_capacity_ = 0;
+    wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_;
+    wgpu::Texture color_target_, depth_target_, shadow_map_;
+    wgpu::TextureView color_view_, depth_view_, shadow_view_;
+    wgpu::BindGroup color_blit_group_;
+    wgpu::Buffer quad_index_buffer_;
+    wgpu::Buffer frame_uniforms_;
+    wgpu::Buffer object_uniforms_, joint_uniforms_, camera_uniforms_, vertex_buffer_;
+    uint64_t object_capacity_ = 0, joint_capacity_ = 0, vertex_capacity_ = 0;
+    wgpu::BindGroup frame_group_, object_group_, camera_group_;
     bool warned_limit_ = false;
 
-    std::vector<SDL_GPUTexture*> textures_; // by asset id; [0] = white
-    std::vector<GpuMesh> meshes_;           // by asset id; [0] = none
+    std::vector<GpuTexture> textures_; // by asset id; [0] = white
+    std::vector<GpuMesh> meshes_;      // by asset id; [0] = none
 
     FrameParams frame_;
     GamicColor clear_color_{0.08f, 0.08f, 0.1f, 1.0f};

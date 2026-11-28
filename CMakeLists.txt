@@ -39,7 +39,6 @@ endif()
 include(cmake/CPM.cmake)
 include(cmake/Dependencies.cmake)
 include(cmake/Warnings.cmake)
-include(cmake/Shaders.cmake)
 include(cmake/Gamic.cmake)
 
 add_subdirectory(engine)

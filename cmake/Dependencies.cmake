@@ -55,7 +55,31 @@ CPMAddPackage(
 add_library(gamic_miniaudio INTERFACE)
 target_include_directories(gamic_miniaudio SYSTEM INTERFACE ${miniaudio_SOURCE_DIR})
 
-# Dear ImGui (inspector) with the SDL3 platform + SDL GPU renderer backends.
+# Dawn (WebGPU) — prebuilt release, pinned by tag + commit. One renderer for Metal/Vulkan/D3D12 and,
+# via emdawnwebgpu, the browser. Shaders are WGSL (engine/shaders), compiled by Dawn at load time.
+set(GAMIC_DAWN_TAG v20261110.181728)
+set(GAMIC_DAWN_COMMIT 37f80f91a029d37019995d4bfa9141fa73fe1cc6)
+if(APPLE AND NOT IOS)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+        set(_gamic_dawn_pkg macos-latest)
+        set(_gamic_dawn_sha 4ae29af28f6c376dab9af430013ea9b42d303c3943335df83b74de91d84ebf9b)
+    else()
+        message(FATAL_ERROR "gamic: no pinned Dawn build for Intel macOS yet (add the macos-15-intel package hash in "
+                            "cmake/Dependencies.cmake)")
+    endif()
+else()
+    message(FATAL_ERROR "gamic: no pinned Dawn build for ${CMAKE_SYSTEM_NAME} yet; see cmake/Dependencies.cmake")
+endif()
+CPMAddPackage(
+    NAME dawn
+    URL https://github.com/google/dawn/releases/download/${GAMIC_DAWN_TAG}/Dawn-${GAMIC_DAWN_COMMIT}-${_gamic_dawn_pkg}-Release.tar.gz
+    URL_HASH SHA256=${_gamic_dawn_sha}
+    DOWNLOAD_ONLY YES
+)
+find_package(Threads REQUIRED)
+find_package(Dawn CONFIG REQUIRED PATHS ${dawn_SOURCE_DIR}/lib/cmake/Dawn NO_DEFAULT_PATH)
+
+# Dear ImGui (inspector) with the SDL3 platform + WebGPU renderer backends.
 CPMAddPackage(
     NAME imgui
     URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.0.tar.gz
@@ -68,11 +92,15 @@ add_library(gamic_imgui STATIC
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     ${imgui_SOURCE_DIR}/imgui_demo.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_wgpu.cpp
 )
 target_include_directories(gamic_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_link_libraries(gamic_imgui PUBLIC SDL3::SDL3-static)
+target_compile_definitions(gamic_imgui PUBLIC IMGUI_IMPL_WEBGPU_BACKEND_DAWN)
+target_link_libraries(gamic_imgui PUBLIC SDL3::SDL3-static dawn::webgpu_dawn)
 target_compile_options(gamic_imgui PRIVATE -w)
+if(APPLE) # its optional surface helper includes Cocoa
+    set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_wgpu.cpp PROPERTIES COMPILE_OPTIONS "-xobjective-c++")
+endif()
 
 # Jolt Physics. Single-threaded job system + cross-platform determinism for replayable runs.
 CPMAddPackage(

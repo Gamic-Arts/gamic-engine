@@ -20,6 +20,7 @@ struct Args {
     bool validate = false;
     bool physics_debug = false;
     bool audio = true;
+    bool update_goldens = false; // scenario: overwrite golden images with this run's screenshots
     int port = -1; // -1 = default (7777 when windowed or serving), 0 = off
     std::string game;   // name ("testbed") or path to a .dylib
     std::string scene;  // scene override passed to the game's init

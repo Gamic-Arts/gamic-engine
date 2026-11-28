@@ -35,6 +35,7 @@ Headless options:
   --screenshot <n>:<path>   Write a PNG after n ticks. Repeatable.
   --dump-state <path>       Write the game's JSON state dump at the end.
   --no-gpu                  Simulation only; skip all rendering.
+  --update-goldens          Copy this run's screenshots over their "golden" reference images.
 
 General:
   --game <name|path>        Game name (libgame_<name>.dylib next to gamic) or a .dylib path. default: )" GAMIC_DEFAULT_GAME R"(
@@ -79,6 +80,7 @@ bool parse_args(int argc, const char* const* argv, Args& out, std::string* error
         else if (!std::strcmp(a, "--validate")) out.validate = out.headless = out.no_gpu = true;
         else if (!std::strcmp(a, "--debug-physics")) out.physics_debug = true;
         else if (!std::strcmp(a, "--no-audio")) out.audio = false;
+        else if (!std::strcmp(a, "--update-goldens")) out.update_goldens = true;
         else if (!std::strcmp(a, "--game")) {
             if (!(v = need(i, a))) return false;
             out.game = v;
@@ -123,7 +125,10 @@ bool parse_args(int argc, const char* const* argv, Args& out, std::string* error
                 if (error) *error = std::string("--screenshot expects <frame>:<path>, got ") + v;
                 return false;
             }
-            out.screenshots.push_back({n, colon + 1});
+            ScenarioScreenshot shot;
+            shot.frame = n;
+            shot.path = colon + 1;
+            out.screenshots.push_back(std::move(shot));
         } else if (!std::strcmp(a, "--size")) {
             if (!(v = need(i, a))) return false;
             int w = 0, h = 0;

@@ -4,8 +4,8 @@
   "scene": "scenes/testbed_animation.json",
   "frames": 72,
   "screenshots": [
-    { "frame": 0,  "path": "out/testbed_animation/t0.png" },
-    { "frame": 24, "path": "out/testbed_animation/t24.png" }
+    { "frame": 0,  "path": "out/testbed_animation/t0.png", "golden": "tests/golden/testbed_animation/t0.png" },
+    { "frame": 24, "path": "out/testbed_animation/t24.png", "golden": "tests/golden/testbed_animation/t24.png" }
   ],
   "expect": [
     { "path": "/entities/plant_sway/Animator/time", "op": ">", "value": 1.19 },

@@ -176,37 +176,26 @@ wgpu::BindGroupEntry sampler_entry(uint32_t binding, const wgpu::Sampler& s) {
 }
 } // namespace
 
-bool Renderer::create_static_resources(std::string* error) {
-    auto make_sampler = [&](wgpu::FilterMode filter, bool compare) {
-        wgpu::SamplerDescriptor sd;
-        sd.minFilter = sd.magFilter = filter;
-        sd.mipmapFilter = wgpu::MipmapFilterMode::Nearest;
-        sd.addressModeU = sd.addressModeV = sd.addressModeW = wgpu::AddressMode::ClampToEdge;
-        if (compare) sd.compare = wgpu::CompareFunction::LessEqual;
-        return device_.CreateSampler(&sd);
-    };
-    sampler_nearest_ = make_sampler(wgpu::FilterMode::Nearest, false);
-    sampler_linear_ = make_sampler(wgpu::FilterMode::Linear, false);
-    sampler_shadow_ = make_sampler(wgpu::FilterMode::Linear, true);
+wgpu::Texture Renderer::make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h,
+                                    const char* label) {
+    wgpu::TextureDescriptor td;
+    td.label = label;
+    td.size = {w, h, 1};
+    td.format = fmt;
+    td.usage = usage;
+    return device_.CreateTexture(&td);
+}
 
-    auto make_target = [&](wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h, const char* label) {
-        wgpu::TextureDescriptor td;
-        td.label = label;
-        td.size = {w, h, 1};
-        td.format = fmt;
-        td.usage = usage;
-        return device_.CreateTexture(&td);
-    };
+// Render targets sized by the virtual resolution (recreated by set_resolution).
+void Renderer::create_size_targets() {
     const auto W = static_cast<uint32_t>(width_), H = static_cast<uint32_t>(height_);
     using U = wgpu::TextureUsage;
     scene_target_ = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, W, H, "scene (HDR)");
     depth_target_ = make_target(kDepthFormat, U::RenderAttachment, W, H, "scene depth");
-    shadow_map_ = make_target(kDepthFormat, U::RenderAttachment | U::TextureBinding, kShadowSize, kShadowSize, "shadow map");
     output_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding | U::CopySrc, W, H, "display image");
     post_temp_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding, W, H, "post input");
     scene_view_ = scene_target_.CreateView();
     depth_view_ = depth_target_.CreateView();
-    shadow_view_ = shadow_map_.CreateView();
     output_view_ = output_.CreateView();
     post_temp_view_ = post_temp_.CreateView();
     for (int i = 0; i < kBloomLevels; ++i) {
@@ -215,6 +204,35 @@ bool Renderer::create_static_resources(std::string* error) {
         bloom_[i] = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, bloom_w_[i], bloom_h_[i], "bloom mip");
         bloom_view_[i] = bloom_[i].CreateView();
     }
+}
+
+void Renderer::set_resolution(int w, int h) {
+    w = std::clamp(w, 16, 8192), h = std::clamp(h, 16, 8192);
+    if (w == width_ && h == height_) return;
+    width_ = w, height_ = h;
+    if (!device_) return;
+    create_size_targets();
+    output_blit_group_ = make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_linear_)});
+}
+
+bool Renderer::create_static_resources(std::string* error) {
+    auto make_sampler = [&](wgpu::FilterMode filter, bool compare, wgpu::AddressMode address = wgpu::AddressMode::ClampToEdge) {
+        wgpu::SamplerDescriptor sd;
+        sd.minFilter = sd.magFilter = filter;
+        sd.mipmapFilter = wgpu::MipmapFilterMode::Nearest;
+        sd.addressModeU = sd.addressModeV = sd.addressModeW = address;
+        if (compare) sd.compare = wgpu::CompareFunction::LessEqual;
+        return device_.CreateSampler(&sd);
+    };
+    sampler_nearest_ = make_sampler(wgpu::FilterMode::Nearest, false);
+    sampler_linear_ = make_sampler(wgpu::FilterMode::Linear, false);
+    sampler_shadow_ = make_sampler(wgpu::FilterMode::Nearest, false); // mesh.wgsl compares depth itself
+    sampler_repeat_ = make_sampler(wgpu::FilterMode::Linear, false, wgpu::AddressMode::Repeat);
+
+    shadow_map_ = make_target(kDepthFormat, wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
+                              kShadowSize, kShadowSize, "shadow map");
+    shadow_view_ = shadow_map_.CreateView();
+    create_size_targets();
 
     // Bind group layouts (see the @group/@binding declarations in engine/shaders/*.wgsl).
     auto layout = [&](std::initializer_list<wgpu::BindGroupLayoutEntry> entries, const char* label) {
@@ -261,7 +279,7 @@ bool Renderer::create_static_resources(std::string* error) {
     bgl_frame_ = layout({uniform(0, VF, sizeof(FrameUniforms), false), uniform(1, VF, sizeof(globals_), false)}, "frame");
     bgl_object_ = layout({storage(0, VF), uniform(1, wgpu::ShaderStage::Vertex, kJointBlock, true)}, "object");
     bgl_material_ = layout({texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering),
-                            texture(2, wgpu::TextureSampleType::Depth), sampler(3, wgpu::SamplerBindingType::Comparison)},
+                            texture(2, wgpu::TextureSampleType::Depth), sampler(3, wgpu::SamplerBindingType::NonFiltering)},
                            "material");
     bgl_camera_ = layout({uniform(0, wgpu::ShaderStage::Vertex, sizeof(Mat4), true)}, "camera");
     bgl_texture_ = layout({texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering)},
@@ -327,6 +345,7 @@ void Renderer::create_texture(uint32_t id, const uint8_t* pixels, int w, int h) 
     wgpu::TextureView view = t.texture.CreateView();
     t.nearest_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_nearest_)});
     t.linear_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_linear_)});
+    t.ui_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_repeat_)});
     t.material_group = make_group(bgl_material_, {view_entry(0, view), sampler_entry(1, sampler_linear_),
                                                   view_entry(2, shadow_view_), sampler_entry(3, sampler_shadow_)});
 }
@@ -393,7 +412,7 @@ void Renderer::shutdown() {
     scene_view_ = depth_view_ = shadow_view_ = output_view_ = post_temp_view_ = nullptr;
     scene_target_ = depth_target_ = shadow_map_ = output_ = post_temp_ = nullptr;
     for (int i = 0; i < kBloomLevels; ++i) bloom_view_[i] = nullptr, bloom_[i] = nullptr;
-    sampler_nearest_ = sampler_linear_ = sampler_shadow_ = nullptr;
+    sampler_nearest_ = sampler_linear_ = sampler_shadow_ = sampler_repeat_ = nullptr;
     bgl_frame_ = bgl_object_ = bgl_material_ = bgl_camera_ = bgl_texture_ = bgl_post_ = bgl_post_mat_ = bgl_globals_ = bgl_ui_ = nullptr;
     if (surface_) surface_.Unconfigure();
     surface_ = nullptr;

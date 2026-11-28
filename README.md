@@ -67,6 +67,26 @@ GAMIC_GAME(MyGame, "mygame")
 Run tools from the game repo root (`gamic/tools/gamicctl.py`, `gamic/tools/asset_pipeline.py`);
 they treat the current directory as the project. The `arena` repo is the reference example.
 
+## Shipping builds
+
+`GAMIC_SHIPPING=ON` turns each `gamic_add_game` into a standalone app: the game is linked into the
+executable (no dylib, hot reload, debug server, inspector or tests) and the project's `assets/` plus
+the engine's shaders are bundled with it. Same game code, same CMakeLists; the target is still
+`game_<name>`. Presets (copy them into a game repo's `CMakePresets.json`):
+
+| Preset | Output | Notes |
+|---|---|---|
+| `ship-mac` | `build/ship-mac/bin/<game>.app` | Release; still runs `--scenario` for checks |
+| `ios-sim` | `build/ios-sim/bin/<game>.app` | Ninja, ad-hoc signed; `xcrun simctl install booted <app>` |
+| `ios` | `build/ios/<game>.xcodeproj` | devices: `GAMIC_IOS_TEAM=<team id> cmake --preset ios`, then build/run in Xcode |
+| `web` | `build/web/bin/<game>.html` (+ `.js`, `.wasm`, `.data`) | needs `$EMSDK`; serve the folder over HTTP |
+
+Per game, before `gamic_add_game`: `set(GAMIC_APP_NAME "My Game")`, `set(GAMIC_BUNDLE_ID com.me.mygame)`,
+`set(GAMIC_ORIENTATIONS "UIInterfaceOrientationPortrait")` (iOS; default landscape).
+Phones have other aspect ratios than 16:9: `assets/config/display.json` with `{"fit": "short_side"}`
+makes the virtual resolution follow the window (short side 720), so games read `g.width`/`g.height`
+instead of assuming 1280x720; scenarios test other shapes with `"resolution": [720, 1560]`.
+
 Docs: [CLAUDE.md](CLAUDE.md) (commands, verification loop, rules) ·
 [ARCHITECTURE](docs/ARCHITECTURE.md) · [SCENES](docs/SCENES.md) · [SCENARIOS](docs/SCENARIOS.md) ·
 [DEBUG_SERVER](docs/DEBUG_SERVER.md) · [ROADMAP](docs/ROADMAP.md)

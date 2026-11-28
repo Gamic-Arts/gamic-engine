@@ -8,6 +8,7 @@
         <h1>TESTBED</h1>
         <p id="plays">Played {{ plays }} times</p>
         <p class="dim" data-if="plays > 0">Volume {{ volume }}</p>
+        <div id="history" class="row"><span class="tick" data-for="t : play_ticks" data-if="t > 0">#{{ it_index + 1 }} @{{ t }}</span></div>
         <input type="range" id="volume" min="0" max="10" step="1" data-value="volume"/>
         <div class="row">
             <button id="play" data-event-click="action('play')">Play</button>

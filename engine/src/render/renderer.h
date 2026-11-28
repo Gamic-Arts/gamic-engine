@@ -122,6 +122,8 @@ public:
 
     bool has_gpu() const { return device_ != nullptr; }
     int width() const { return width_; }
+    // Change the virtual resolution (render targets are recreated; no-op when unchanged).
+    void set_resolution(int w, int h);
     int height() const { return height_; }
     const wgpu::Device& device() const { return device_; }
     SDL_Window* window() const { return window_; }
@@ -216,6 +218,7 @@ private:
         wgpu::BindGroup nearest_group;  // texture + nearest sampler (sprites, UI rects)
         wgpu::BindGroup linear_group;   // texture + linear sampler (effects, fonts)
         wgpu::BindGroup material_group; // texture + linear sampler + shadow map (meshes)
+        wgpu::BindGroup ui_group;       // texture + linear repeating sampler (RmlUi; `repeat` image decorators)
     };
     struct GpuMaterial {
         MaterialDesc desc;
@@ -249,6 +252,8 @@ private:
     // renderer_device.cpp: device, surface, resources, readback
     bool create_device(const RendererDesc& desc, std::string* error);
     bool create_static_resources(std::string* error);
+    void create_size_targets();
+    wgpu::Texture make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h, const char* label);
     void create_texture(uint32_t id, const uint8_t* pixels, int w, int h);
     wgpu::Buffer create_buffer(wgpu::BufferUsage usage, const void* data, uint64_t bytes, const char* label);
     void ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage, const char* label);
@@ -291,7 +296,7 @@ private:
     std::vector<ShaderFile> shader_files_;
     double next_shader_poll_ = 0;
 
-    wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_;
+    wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_, sampler_repeat_;
     wgpu::Texture scene_target_, depth_target_, shadow_map_, output_, post_temp_;
     wgpu::TextureView scene_view_, depth_view_, shadow_view_, output_view_, post_temp_view_;
     wgpu::Texture bloom_[kBloomLevels];

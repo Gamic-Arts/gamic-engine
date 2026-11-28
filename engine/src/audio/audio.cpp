@@ -10,7 +10,9 @@
 namespace gamic {
 
 struct Audio::Impl {
+    ma_context context{};
     ma_engine engine{};
+    bool context_ready = false;
     bool ready = false;
     std::list<ma_sound> voices;
 };
@@ -20,8 +22,18 @@ Audio::~Audio() { shutdown(); }
 
 bool Audio::init(bool enabled) {
     if (!enabled) return true;
-    if (ma_engine_init(nullptr, &impl_->engine) != MA_SUCCESS) {
+    // iOS: the Playback session category plays with the silent switch on (games are mostly music) and
+    // ignores other apps' audio routing quirks; other platforms ignore it.
+    ma_context_config cc = ma_context_config_init();
+    cc.coreaudio.sessionCategory = ma_ios_session_category_playback;
+    cc.coreaudio.sessionCategoryOptions = ma_ios_session_category_option_mix_with_others;
+    impl_->context_ready = ma_context_init(nullptr, 0, &cc, &impl_->context) == MA_SUCCESS;
+    ma_engine_config ec = ma_engine_config_init();
+    ec.pContext = impl_->context_ready ? &impl_->context : nullptr;
+    if (ma_engine_init(&ec, &impl_->engine) != MA_SUCCESS) {
         GAMIC_WARN("audio", "no audio device; sounds disabled");
+        if (impl_->context_ready) ma_context_uninit(&impl_->context);
+        impl_->context_ready = false;
         return false;
     }
     impl_->ready = true;
@@ -34,6 +46,8 @@ void Audio::shutdown() {
     for (auto& v : impl_->voices) ma_sound_uninit(&v);
     impl_->voices.clear();
     ma_engine_uninit(&impl_->engine);
+    if (impl_->context_ready) ma_context_uninit(&impl_->context);
+    impl_->context_ready = false;
     impl_->ready = false;
 }
 

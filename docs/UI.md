@@ -40,7 +40,10 @@ struct MyGame {
 - **Data model `game`** = your reflected state. Bound: i32/u32/u64, f32, bool, `char[N]` strings
   (enum fields as their names). Use `{{ field }}`, `data-if`, `data-class-x="expr"`,
   `data-style-width="..."`, and two-way `data-value` on inputs (writes the state inside the tick).
-  Not bound: vectors, colors, handles, arrays.
+  Fixed arrays of those (`int ticks[4]`) bind as arrays: `data-for="t : ticks"` (with `it_index`),
+  `ticks[2]`, `ticks.size`. For lists of records use parallel arrays (`float bar_h[16]; int bar_kind[16];`
+  then `bar_kind[it_index]` inside the loop) and a count or a zero entry to stop (`data-if`).
+  Not bound: vectors, colors, handles, entities.
 - **Actions**: `data-event-click="action('name', arg1, arg2)"` → `g.ui_actions()` this tick
   (`a.is("name")`, `a.number(i)`, `a.text(i)`, `a.element()`). Clicks are processed inside the
   tick from the per-tick pointer, so they are deterministic and replay in scenarios.
@@ -72,7 +75,9 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - Units: `px`, `dp` (density-independent px; prefer it), `em`, `rem`, `%`, `vw`/`vh`.
 - No JavaScript: interaction is data bindings + `action(...)` events.
 - Effects: `font-effect: glow(2dp #fff) | outline(1dp #000) | shadow(2dp 2dp #000)`,
-  `decorator: image(...) | ninepatch(...)`, transitions and `@keyframes` animations.
+  `decorator: image(...) | ninepatch(...)`, transitions and `@keyframes` animations. Image
+  decorators tile with `repeat` (`decorator: image(stripe.png repeat); image-color: #5ad1ff;` gives
+  tinted stripes, the stand-in for `repeating-linear-gradient`).
 - Inputs: `<input type="range|text|checkbox|radio">`, `<select>`; sliders are styled through
   `slidertrack`, `sliderbar`, `sliderarrowdec/inc` children.
 - Colors accept `#rrggbbaa`.

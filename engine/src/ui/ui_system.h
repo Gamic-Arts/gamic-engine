@@ -32,6 +32,7 @@ public:
     ~UiSystem();
     bool init(Renderer* renderer, Assets* assets, int width, int height, const std::string& assets_dir, std::string* error);
     void shutdown();
+    void resize(int width, int height); // virtual resolution changed
     bool ready() const { return context_ != nullptr; }
 
     // (Re)creates the "game" data model over the state; reloads open documents so they bind to it.

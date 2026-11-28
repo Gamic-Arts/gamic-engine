@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Info.plist of a shipping build (macOS and iOS); filled in by gamic_add_shipping_app. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleExecutable</key><string>@GAMIC_PLIST_EXECUTABLE@</string>
+    <key>CFBundleIdentifier</key><string>@GAMIC_BUNDLE_ID@</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>@GAMIC_APP_NAME@</string>
+    <key>CFBundleDisplayName</key><string>@GAMIC_APP_NAME@</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSRequiresIPhoneOS</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>UILaunchScreen</key><dict/>
+    <key>UIRequiresFullScreen</key><true/>
+    <key>UIStatusBarHidden</key><true/>
+    <key>UIApplicationSupportsIndirectInputEvents</key><true/>
+    <key>UIFileSharingEnabled</key><true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>@GAMIC_PLIST_ORIENTATIONS@</array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>@GAMIC_PLIST_ORIENTATIONS@</array>
+</dict>
+</plist>

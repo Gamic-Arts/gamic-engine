@@ -244,7 +244,7 @@ def inspect_material(path, rep):
 
 # ---- references ------------------------------------------------------------------------------
 REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs|materials|shaders|fonts|ui)/[^"]+)"')
-RML_REF_RE = re.compile(r'(?:href|src)="([^"]+)"')
+RML_REF_RE = re.compile(r'(?:href|src)="([^"]+)"|\b(?:image|url)\(\s*"?([^\s")]+)')
 WGSL_INCLUDE_RE = re.compile(r'^\s*#include\s+"([^"]+)"', re.M)
 
 
@@ -262,11 +262,12 @@ def collect_references(rep):
         with open(path) as f:
             for m in REF_RE.finditer(f.read()):
                 refs.add((m.group(1), rel(path)))
-    # UI documents reference stylesheets/images relative to themselves.
+    # UI documents reference stylesheets/images relative to themselves (href/src, RCSS image()/url()).
     for path in walk({".rml", ".rcss"}):
         with open(path) as f:
             for m in RML_REF_RE.finditer(f.read()):
-                target = os.path.normpath(os.path.join(os.path.dirname(rel(path)), m.group(1))).replace(os.sep, "/")
+                ref = m.group(1) or m.group(2)
+                target = os.path.normpath(os.path.join(os.path.dirname(rel(path)), ref)).replace(os.sep, "/")
                 refs.add((target, rel(path)))
     # The UI loads every font under fonts/ (families are named in RCSS, not by path).
     if any(True for _ in walk({".rml"})):

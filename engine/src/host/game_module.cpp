@@ -54,6 +54,11 @@ void install_crash_guard() {
 
 bool GameModule::guarded(const char* what, const std::function<void()>& fn) {
     if (faulted_ || !exports_) return false;
+#ifdef GAMIC_SHIPPING
+    (void)what; // shipping builds have no crash guard: a crash is a crash
+    fn();
+    return true;
+#endif
     sigjmp_buf jmp;
     if (sigsetjmp(jmp, 1) == 0) {
         g_guard_jmp = &jmp;
@@ -72,6 +77,36 @@ bool GameModule::guarded(const char* what, const std::function<void()>& fn) {
 
 // ---- Loading ----------------------------------------------------------------------------------
 GameModule::~GameModule() { close_current(); }
+
+namespace {
+bool check_exports(const GamicGameExports* ex, const std::string& where, std::string* error) {
+    if (!ex) {
+        if (error) *error = std::string("missing entry point ") + GAMIC_GAME_ENTRY_SYMBOL + " in " + where;
+        return false;
+    }
+    if (ex->api_version != GAMIC_ENGINE_API_VERSION) {
+        if (error)
+            *error = "game built against engine API v" + std::to_string(ex->api_version) + ", engine is v" +
+                     std::to_string(GAMIC_ENGINE_API_VERSION) + " — rebuild everything";
+        return false;
+    }
+    if (!ex->init || !ex->update || !ex->render || !ex->on_reload || !ex->state_type ||
+        (ex->component_count && !ex->components)) {
+        if (error) *error = "game exports table is incomplete (null function pointer or missing state_type)";
+        return false;
+    }
+    return true;
+}
+} // namespace
+
+bool GameModule::load_static(GamicGetGameExportsFn get, std::string* error) {
+    path_ = "(linked in)";
+    const GamicGameExports* ex = get ? get() : nullptr;
+    if (!check_exports(ex, path_, error)) return false;
+    exports_ = ex;
+    generation_ = 1;
+    return true;
+}
 
 bool GameModule::open_copy(void** handle, const GamicGameExports** exports, std::string* copy_path,
                            std::string* error) {
@@ -95,23 +130,7 @@ bool GameModule::open_copy(void** handle, const GamicGameExports** exports, std:
     }
     auto get = reinterpret_cast<GamicGetGameExportsFn>(dlsym(h, GAMIC_GAME_ENTRY_SYMBOL));
     const GamicGameExports* ex = get ? get() : nullptr;
-    if (!ex) {
-        if (error) *error = std::string("missing entry point ") + GAMIC_GAME_ENTRY_SYMBOL + " in " + path_;
-        dlclose(h);
-        fs::remove(copy, ec);
-        return false;
-    }
-    if (ex->api_version != GAMIC_ENGINE_API_VERSION) {
-        if (error)
-            *error = "game built against engine API v" + std::to_string(ex->api_version) + ", engine is v" +
-                     std::to_string(GAMIC_ENGINE_API_VERSION) + " — rebuild everything";
-        dlclose(h);
-        fs::remove(copy, ec);
-        return false;
-    }
-    if (!ex->init || !ex->update || !ex->render || !ex->on_reload || !ex->state_type ||
-        (ex->component_count && !ex->components)) {
-        if (error) *error = "game exports table is incomplete (null function pointer or missing state_type)";
+    if (!check_exports(ex, path_, error)) {
         dlclose(h);
         fs::remove(copy, ec);
         return false;
@@ -162,6 +181,7 @@ bool GameModule::reload(std::string* error) {
 }
 
 bool GameModule::poll_reload(std::string* error) {
+    if (!handle_) return false; // linked-in game
     auto now = std::chrono::steady_clock::now();
     if (now - last_poll_ < std::chrono::milliseconds(200)) return false;
     last_poll_ = now;

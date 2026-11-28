@@ -6,6 +6,10 @@ set(GAMIC_ROOT ${CMAKE_CURRENT_LIST_DIR}/.. CACHE INTERNAL "Gamic engine source 
 # gamic_add_game(<name> <sources...>)
 # Builds a hot-reloadable game dylib: <build>/bin/libgame_<name>.dylib, next to the gamic executable.
 function(gamic_add_game name)
+    if(GAMIC_SHIPPING)
+        gamic_add_shipping_app(${name} ${ARGN})
+        return()
+    endif()
     add_library(game_${name} SHARED ${ARGN})
     target_link_libraries(game_${name} PRIVATE gamic_game_api gamic_json)
     set_target_properties(game_${name} PROPERTIES
@@ -21,11 +25,77 @@ function(gamic_add_game name)
     add_dependencies(gamic game_${name})
 endfunction()
 
+# Shipping build of a game (GAMIC_SHIPPING=ON; called by gamic_add_game): target game_<name>, an app <name> with
+# the game and engine linked in, and the project's assets/ + the engine's shaders (as gamic_shaders/)
+# bundled: <name>.app on macOS/iOS, <name>.html + .wasm + .data in the browser.
+# Optional cache variables: GAMIC_APP_NAME (display name), GAMIC_BUNDLE_ID, GAMIC_ORIENTATIONS (iOS,
+# e.g. "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight").
+function(gamic_add_shipping_app name)
+    if(IOS OR (APPLE AND NOT EMSCRIPTEN))
+        add_executable(game_${name} MACOSX_BUNDLE ${ARGN} ${GAMIC_ROOT}/engine/src/ship_main.cpp)
+    else()
+        add_executable(game_${name} ${ARGN} ${GAMIC_ROOT}/engine/src/ship_main.cpp)
+    endif()
+    # Same target name as the dev dylib, so a game's CMakeLists works unchanged in both modes.
+    set(app game_${name})
+    target_link_libraries(${app} PRIVATE gamic_engine)
+    set_target_properties(${app} PROPERTIES OUTPUT_NAME ${name} CXX_EXTENSIONS OFF RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+    gamic_set_warnings(${app})
+    if(NOT GAMIC_APP_NAME)
+        set(GAMIC_APP_NAME ${name})
+    endif()
+    if(NOT GAMIC_BUNDLE_ID)
+        set(GAMIC_BUNDLE_ID "dev.gamic.${name}")
+    endif()
+    if(NOT GAMIC_ORIENTATIONS)
+        set(GAMIC_ORIENTATIONS "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight")
+    endif()
+
+    if(EMSCRIPTEN)
+        set_target_properties(${app} PROPERTIES SUFFIX ".html")
+        target_link_options(${app} PRIVATE
+            "--preload-file=${GAMIC_ASSET_DIR}@/assets"
+            "--preload-file=${GAMIC_ROOT}/engine/shaders@/gamic_shaders"
+            "--shell-file=${GAMIC_ROOT}/cmake/web_shell.html"
+            "-sALLOW_MEMORY_GROWTH=1" "-sSTACK_SIZE=1048576" "-sASYNCIFY=1" "-sEXIT_RUNTIME=0")
+        set_property(TARGET ${app} APPEND PROPERTY LINK_DEPENDS ${GAMIC_ROOT}/cmake/web_shell.html)
+        return()
+    endif()
+
+    # Apple: Info.plist + resources copied into the bundle after linking.
+    string(REPLACE " " "</string><string>" _orientations "${GAMIC_ORIENTATIONS}")
+    set(GAMIC_PLIST_ORIENTATIONS "<string>${_orientations}</string>")
+    set(GAMIC_PLIST_EXECUTABLE ${name})
+    configure_file(${GAMIC_ROOT}/cmake/ShipInfo.plist.in ${CMAKE_CURRENT_BINARY_DIR}/${name}-Info.plist @ONLY)
+    set_target_properties(${app} PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/${name}-Info.plist
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${GAMIC_BUNDLE_ID}
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    if(IOS)
+        set(_res "$<TARGET_BUNDLE_DIR:${app}>")
+    else()
+        set(_res "$<TARGET_BUNDLE_CONTENT_DIR:${app}>/Resources")
+    endif()
+    add_custom_command(TARGET ${app} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ASSET_DIR} ${_res}/assets
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ROOT}/engine/shaders ${_res}/gamic_shaders
+        COMMENT "Bundling assets and engine shaders into ${name}")
+    if(IOS AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        # Ninja builds (simulator): ad-hoc sign so the simulator will install the app.
+        add_custom_command(TARGET ${app} POST_BUILD
+            COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:${app}>
+            COMMENT "Ad-hoc signing ${name}.app")
+    endif()
+endfunction()
+
 # gamic_add_game_tests(GAMES <names...> [DETERMINISM <scenario names...>])
 # Registers ctests for a project's assets: every assets/scenarios/*.json as scenario.<name>,
 # validate.<game> per game, determinism.<scenario> (two runs, byte-identical dumps), and
 # assets.pipeline (asset validation + manifest freshness). Call after enable_testing().
 function(gamic_add_game_tests)
+    if(GAMIC_SHIPPING)
+        return() # scenarios run against the dev build (`gamic`), which shipping configures don't have
+    endif()
     cmake_parse_arguments(ARG "" "" "GAMES;DETERMINISM" ${ARGN})
     file(GLOB scenarios CONFIGURE_DEPENDS ${GAMIC_ASSET_DIR}/scenarios/*.json)
     foreach(scenario ${scenarios})

@@ -5,7 +5,7 @@
 @group(2) @binding(0) var albedo: texture_2d<f32>;
 @group(2) @binding(1) var albedo_smp: sampler;
 @group(2) @binding(2) var shadow_map: texture_depth_2d;
-@group(2) @binding(3) var shadow_smp: sampler_comparison;
+@group(2) @binding(3) var shadow_smp: sampler; // unused: depth compares are done by hand (below)
 
 struct VSOut {
     @builtin(position) pos: vec4f,
@@ -43,6 +43,21 @@ fn vs_skinned(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) 
     return finish(skin * vec4f(pos, 1.0), skin * vec4f(normal, 0.0), uv, ii);
 }
 
+// Depth-compare of the 4 texels around uv, blended bilinearly: what a LessEqual comparison sampler
+// returns, done by hand because some Metal drivers (the iOS simulator) have no compare samplers.
+fn shadow_tap(uv: vec2f, depth: f32) -> f32 {
+    let size = vec2f(textureDimensions(shadow_map));
+    let st = uv * size - 0.5;
+    let i = vec2i(floor(st));
+    let f = fract(st);
+    let m = vec2i(size) - 1;
+    let s00 = select(0.0, 1.0, depth <= textureLoad(shadow_map, clamp(i, vec2i(0), m), 0));
+    let s10 = select(0.0, 1.0, depth <= textureLoad(shadow_map, clamp(i + vec2i(1, 0), vec2i(0), m), 0));
+    let s01 = select(0.0, 1.0, depth <= textureLoad(shadow_map, clamp(i + vec2i(0, 1), vec2i(0), m), 0));
+    let s11 = select(0.0, 1.0, depth <= textureLoad(shadow_map, clamp(i + vec2i(1, 1), vec2i(0), m), 0));
+    return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+}
+
 fn shadow_factor(light_pos: vec4f, texel: f32, ndl: f32) -> f32 {
     let p = light_pos.xyz / light_pos.w;
     let uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
@@ -53,7 +68,7 @@ fn shadow_factor(light_pos: vec4f, texel: f32, ndl: f32) -> f32 {
     var sum = 0.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
-            sum += textureSampleCompareLevel(shadow_map, shadow_smp, uv + vec2f(f32(x), f32(y)) * texel, p.z - bias);
+            sum += shadow_tap(uv + vec2f(f32(x), f32(y)) * texel, p.z - bias);
         }
     }
     return sum / 9.0;

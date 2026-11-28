@@ -11,6 +11,10 @@
 #include <fstream>
 #include <iostream>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #ifndef GAMIC_DEFAULT_ASSET_DIR
 #define GAMIC_DEFAULT_ASSET_DIR "assets"
 #endif
@@ -128,8 +132,23 @@ std::string App::resolve_game_path() const {
     return (fs::path(base ? base : "") / ("libgame_" + g + ".dylib")).string();
 }
 
+#ifdef GAMIC_SHIPPING
+// Shipping builds bundle assets/ and the engine's shaders (as gamic_shaders/) next to the executable
+// (app bundle resources on Apple platforms, the preloaded file system on the web).
+static std::string bundled(const char* name) {
+    const char* base = SDL_GetBasePath();
+    return (fs::path(base ? base : "") / name).string();
+}
+#endif
+
 bool App::setup(std::string* error) {
+#ifdef GAMIC_SHIPPING
+    assets_dir_ = args_.assets_dir.empty() ? bundled("assets") : args_.assets_dir;
+    args_.hot_reload = false;
+    args_.port = 0;
+#else
     assets_dir_ = args_.assets_dir.empty() ? GAMIC_DEFAULT_ASSET_DIR : args_.assets_dir;
+#endif
     physics_debug_ = args_.physics_debug;
     GAMIC_INFO("engine", "assets: %s", assets_dir_.c_str());
 
@@ -140,7 +159,14 @@ bool App::setup(std::string* error) {
     }
     sdl_initialized_ = true;
     if (!args_.headless) {
-        window_ = SDL_CreateWindow("gamic", args_.width, args_.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_METAL);
+        SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#if defined(__APPLE__)
+        flags |= SDL_WINDOW_METAL;
+#endif
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
+        flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
+#endif
+        window_ = SDL_CreateWindow("gamic", args_.width, args_.height, flags);
         if (!window_) {
             *error = std::string("SDL_CreateWindow failed: ") + SDL_GetError();
             return false;
@@ -153,7 +179,11 @@ bool App::setup(std::string* error) {
     rd.use_gpu = !args_.no_gpu;
     rd.debug_gpu = args_.gpu_debug;
     rd.window = window_;
+#ifdef GAMIC_SHIPPING
+    rd.shader_dir = bundled("gamic_shaders");
+#else
     rd.shader_dir = GAMIC_SHADER_DIR;
+#endif
     std::string render_error;
     if (!renderer_.init(rd, &render_error)) {
         // Only a missing GPU may degrade to the null renderer; shader/pipeline errors are real bugs.
@@ -182,6 +212,30 @@ bool App::setup(std::string* error) {
     for (const GamicTypeDesc* d : kBuiltinTypes)
         if (!world_.register_type(type_from_desc(*d, true), nullptr, error)) return false;
 
+    // Optional display config: "fit": "letterbox" (default: fixed virtual resolution, scaled to fit) or
+    // "short_side" (the virtual resolution follows the window's aspect; its short side stays at
+    // min(width, height), so a 16:9 window is still 1280x720 and a portrait phone gets 720 x ~1560).
+    {
+        const fs::path display = fs::path(assets_dir_) / "config" / "display.json";
+        std::error_code ec;
+        if (fs::exists(display, ec)) {
+            try {
+                std::ifstream in(display);
+                const auto j = nlohmann::json::parse(in);
+                const std::string fit = j.value("fit", "letterbox");
+                if (fit != "letterbox" && fit != "short_side") {
+                    *error = display.string() + ": \"fit\" must be \"letterbox\" or \"short_side\", got \"" + fit + "\"";
+                    return false;
+                }
+                fit_short_side_ = fit == "short_side";
+            } catch (const std::exception& ex) {
+                *error = display.string() + ": " + ex.what();
+                return false;
+            }
+        }
+        short_side_ = std::min(args_.width, args_.height);
+    }
+
     std::string input_path = (fs::path(assets_dir_) / "config" / "input.json").string();
     if (!action_map_.load_file(input_path, error)) return false;
     actions_.resize(action_map_.count());
@@ -191,15 +245,18 @@ bool App::setup(std::string* error) {
 
     build_api();
     install_crash_guard();
-    std::string game_path = resolve_game_path();
-    if (!game_.load(game_path, error)) return false;
+    std::string game_path = static_game_ ? std::string("(linked in)") : resolve_game_path();
+    if (static_game_ ? !game_.load_static(static_game_, error) : !game_.load(game_path, error)) return false;
     if (!register_game_types(false, error)) return false;
     platform_.init(game_.exports()->name, args_.headless);
     GAMIC_INFO("host", "loaded game \"%s\" from %s (state %u bytes, %u component types)", game_.exports()->name,
               game_path.c_str(), state_type_.size, game_.exports()->component_count);
 
+#ifndef GAMIC_SHIPPING
     if (window_ && renderer_.has_gpu())
         inspector_.init(window_, renderer_.device(), renderer_.swapchain_format());
+#endif
+    if (window_) SDL_SetWindowTitle(window_, game_.exports()->name);
     renderer_.set_overlay([this](const wgpu::RenderPassEncoder& pass) { inspector_.draw(pass); });
 
     int port = args_.port >= 0 ? args_.port : ((!args_.headless || args_.serve) ? 7777 : 0);
@@ -240,12 +297,23 @@ int App::run(const Args& args) {
             return kExitSetup;
         }
     }
+    if (scenario_.width > 0) args_.width = scenario_.width, args_.height = scenario_.height;
     std::string error;
     if (!setup(&error)) {
         GAMIC_ERROR("engine", "%s", error.c_str());
         teardown();
         return kExitSetup;
     }
+#ifdef __EMSCRIPTEN__
+    if (!args_.headless && !args_.validate && !args_.serve) {
+        // The browser owns the loop: one frame per animation frame; the App must outlive main().
+        windowed_begin();
+        emscripten_set_main_loop_arg([](void* app) {
+            if (!static_cast<App*>(app)->windowed_frame()) emscripten_cancel_main_loop();
+        }, this, 0, false);
+        return kExitOk;
+    }
+#endif
     int code = args_.validate ? run_validate() : args_.serve ? run_serve() : args_.headless ? run_headless() : run_windowed();
     teardown();
     return code;
@@ -370,12 +438,43 @@ void App::sample_keyboard() {
 }
 
 int App::run_windowed() {
+    windowed_begin();
+    while (windowed_frame()) {
+    }
+    return windowed_end();
+}
+
+void App::fit_to_window() {
+    if (!fit_short_side_ || !window_) return;
+    int pw = 0, ph = 0;
+    SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+    if (pw <= 0 || ph <= 0) return;
+    const double aspect = static_cast<double>(pw) / ph;
+    const int w = aspect >= 1 ? static_cast<int>(std::lround(short_side_ * aspect)) : short_side_;
+    const int h = aspect >= 1 ? short_side_ : static_cast<int>(std::lround(short_side_ / aspect));
+    if (w == renderer_.width() && h == renderer_.height()) return;
+    renderer_.set_resolution(w, h);
+    ui_.resize(renderer_.width(), renderer_.height());
+    GAMIC_INFO("render", "virtual resolution %dx%d (window %dx%d px)", renderer_.width(), renderer_.height(), pw, ph);
+}
+
+void App::windowed_begin() {
+    fit_to_window();
     scene_override_ = args_.scene;
     init_game(args_.seed.value_or(1));
-    double last = now_seconds();
-    std::string screenshot_request;
+    loop_last_ = now_seconds();
+    screenshot_request_.clear();
+}
 
-    while (!quit_) {
+int App::windowed_end() {
+    write_recording();
+    return kExitOk;
+}
+
+bool App::windowed_frame() {
+    std::string& screenshot_request = screenshot_request_;
+    fit_to_window();
+    {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (inspector_.process_event(e)) continue;
@@ -420,6 +519,7 @@ int App::run_windowed() {
                 fly_pitch_ = clampf(fly_pitch_ - e.motion.yrel * 0.004f, -1.5f, 1.5f);
             }
             if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat) continue;
+#ifndef GAMIC_SHIPPING // dev hotkeys
             switch (e.key.scancode) {
             case SDL_SCANCODE_ESCAPE: quit_ = true; break;
             case SDL_SCANCODE_P: paused_ = !paused_; break;
@@ -447,6 +547,7 @@ int App::run_windowed() {
             }
             default: break;
             }
+#endif
             for (int a = 0; a < action_map_.count(); ++a)
                 for (int sc : action_map_.scancodes(a))
                     if (sc == static_cast<int>(e.key.scancode) && !fly_cam_) latched_down_[a] = 1;
@@ -469,8 +570,8 @@ int App::run_windowed() {
         poll_debug_server();
 
         double now = now_seconds();
-        double dt = std::min(now - last, 0.25);
-        last = now;
+        double dt = std::min(now - loop_last_, 0.25);
+        loop_last_ = now;
         if (dt > 0) fps_ = fps_ * 0.95f + static_cast<float>(1.0 / dt) * 0.05f;
         if (fly_cam_) update_fly_camera(static_cast<float>(dt));
 
@@ -499,14 +600,15 @@ int App::run_windowed() {
         pending_window_captures_.clear();
         screenshot_request.clear();
 
+#ifndef GAMIC_SHIPPING
         char title[160];
         std::snprintf(title, sizeof(title), "gamic — %s — tick %llu%s%s%s", game_.exports()->name,
                       static_cast<unsigned long long>(tick_), paused_ ? " [paused]" : "",
                       game_.faulted() ? " [CRASHED]" : "", args_.record.empty() ? "" : " [REC]");
         SDL_SetWindowTitle(window_, title);
+#endif
     }
-    write_recording();
-    return kExitOk;
+    return !quit_;
 }
 
 // ---- Serve (headless, remote-controlled) ------------------------------------------------------

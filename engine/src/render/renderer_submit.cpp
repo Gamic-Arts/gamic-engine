@@ -321,7 +321,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
             if (!g.vb) continue;
             const auto offset = static_cast<uint32_t>(i * kUniformStride);
             pass.SetBindGroup(0, ui_group_, 1, &offset);
-            pass.SetBindGroup(1, texture_or_white(d.texture).linear_group);
+            pass.SetBindGroup(1, texture_or_white(d.texture).ui_group);
             int x0 = 0, y0 = 0, x1 = width_, y1 = height_;
             if (d.scissor) {
                 x0 = std::clamp(d.sx, 0, width_), y0 = std::clamp(d.sy, 0, height_);

@@ -14,7 +14,15 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(GAMIC_BUILD_TESTS "Build the engine's own unit + scenario tests" ${GAMIC_TOP_LEVEL})
+# Shipping: each game becomes a standalone app (game linked in, assets bundled; no dylib, hot reload,
+# debug server, inspector or tests). Required for iOS and the web; see README "Shipping builds".
+option(GAMIC_SHIPPING "Build games as standalone apps" OFF)
+if(GAMIC_SHIPPING)
+    set(_gamic_tests_default OFF)
+else()
+    set(_gamic_tests_default ${GAMIC_TOP_LEVEL})
+endif()
+option(GAMIC_BUILD_TESTS "Build the engine's own unit + scenario tests" ${_gamic_tests_default})
 option(GAMIC_SANITIZE "Build with AddressSanitizer + UBSan" OFF)
 # The project using the engine owns the assets and picks the game `gamic` runs with no --game.
 set(GAMIC_ASSET_DIR "${CMAKE_SOURCE_DIR}/assets" CACHE PATH "Project assets directory")

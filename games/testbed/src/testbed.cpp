@@ -36,6 +36,7 @@ struct Testbed {
     float drag_time = 0;
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int volume = 5;               // bound two-way to the menu's slider
+    int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
     uint32_t menu = 0;            // UI document id
 
     void init(Game& g) {
@@ -51,7 +52,10 @@ struct Testbed {
         if (hud(g.ui())) clicks++;
         update_effects_demo(g);
         for (const UiAction& a : g.ui_actions()) {
-            if (a.is("play")) plays++;
+            if (a.is("play")) {
+                if (plays < 4) play_ticks[plays] = int(g.tick);
+                plays++;
+            }
             if (a.is("hide")) g.ui_show(menu, false);
         }
         update_music(g);
@@ -176,6 +180,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, plays, volume, menu)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, plays, volume, play_ticks, menu)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter)

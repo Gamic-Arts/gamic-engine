@@ -20,6 +20,7 @@ ctest --preset dev                      # unit + every scenario + validation + d
 ./build/dev/bin/gamic --serve                                       # headless, paused, remote-controlled
 cmake --build --preset dev --target game_testbed                   # rebuild only the game (hot reload)
 python3 tools/asset_pipeline.py manifest                           # after adding/changing assets
+cmake --preset ios-sim && cmake --build --preset ios-sim           # shipping app (also ship-mac, ios, web)
 ```
 
 Presets: `dev`, `release`, `asan` (ASan+UBSan; crash guard disabled), `xcode` (build/xcode/gamic.xcodeproj,
@@ -154,6 +155,8 @@ The engine owns game state and the world and keeps them across reloads.
 - Errors must be actionable: say what failed, where, and list valid alternatives.
 - Engine logging: `GAMIC_INFO/WARN/ERROR("category", fmt, ...)`. Game: `gamic::logf(api, level, ...)`.
 - Input is action-based (`assets/config/input.json`); never read raw keys in game code.
+- Screen size: read `g.width`/`g.height` (virtual px), never assume 1280x720 — with
+  `assets/config/display.json` `{"fit": "short_side"}` it follows the window (portrait phones).
 - Third-party deps are pinned in `cmake/Dependencies.cmake` only.
 
 ## Don't

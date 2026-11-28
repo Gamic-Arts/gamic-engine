@@ -16,6 +16,8 @@ public:
     ~GameModule();
 
     bool load(const std::string& dylib_path, std::string* error);
+    // Shipping builds: the game is linked into the executable; no dylib, no hot reload.
+    bool load_static(GamicGetGameExportsFn get, std::string* error);
     // Call periodically; reloads if the dylib changed on disk and has been stable briefly.
     // Returns true when a new version was loaded.
     bool poll_reload(std::string* error);

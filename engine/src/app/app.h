@@ -46,6 +46,11 @@ public:
     App();
     ~App();
     int run(const Args& args);
+    // Shipping builds link the game in: call before run() instead of loading a dylib.
+    void set_static_game(GamicGetGameExportsFn get) { static_game_ = get; }
+    // One iteration of the windowed loop (events, ticks, render); false once the app should quit.
+    // Browser builds call it from the page's animation-frame loop.
+    bool windowed_frame();
 
     // ---- used by the engine API trampolines (app_api.cpp)
     World& world() { return world_; }
@@ -85,6 +90,8 @@ private:
     void update_animators(float dt);
     Vec2 window_to_virtual(float x, float y) const;
     int run_windowed();
+    void windowed_begin();
+    int windowed_end();
     int run_headless();
     void check_golden(const ScenarioScreenshot& shot, std::vector<std::string>& failures);
     int run_serve();
@@ -108,6 +115,12 @@ private:
     void write_recording();
 
     Args args_;
+    GamicGetGameExportsFn static_game_ = nullptr;
+    double loop_last_ = 0;
+    bool fit_short_side_ = false; // config/display.json "fit": "short_side"
+    int short_side_ = 720;
+    void fit_to_window();
+    std::string screenshot_request_;
     Scenario scenario_;
     std::string assets_dir_;
     SDL_Window* window_ = nullptr;

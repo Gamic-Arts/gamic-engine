@@ -28,6 +28,12 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
         out.frames = doc.value("frames", uint64_t{60});
         out.seed = doc.value("seed", uint64_t{1});
         out.dump_state = doc.value("dump_state", "");
+        if (doc.contains("resolution")) {
+            const auto& r = doc["resolution"];
+            if (!r.is_array() || r.size() != 2 || r[0].get<int>() < 16 || r[1].get<int>() < 16)
+                return fail(error, "\"resolution\" must be [width, height] in pixels (each >= 16), e.g. [720, 1560]");
+            out.width = r[0].get<int>(), out.height = r[1].get<int>();
+        }
 
         for (const auto& e : doc.value("input", nlohmann::json::array())) {
             ScenarioInput in;

@@ -16,14 +16,18 @@
       "displayName": "Release",
       "inherits": "dev",
       "binaryDir": "${sourceDir}/build/release",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     },
     {
       "name": "asan",
       "displayName": "Debug + ASan/UBSan",
       "inherits": "dev",
       "binaryDir": "${sourceDir}/build/asan",
-      "cacheVariables": { "GAMIC_SANITIZE": "ON" }
+      "cacheVariables": {
+        "GAMIC_SANITIZE": "ON"
+      }
     },
     {
       "name": "xcode",
@@ -31,18 +35,124 @@
       "inherits": "dev",
       "generator": "Xcode",
       "binaryDir": "${sourceDir}/build/xcode"
+    },
+    {
+      "name": "ship-mac",
+      "displayName": "Shipping macOS app (build/ship-mac/bin/<game>.app)",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/ship-mac",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GAMIC_SHIPPING": "ON"
+      }
+    },
+    {
+      "name": "ios-sim",
+      "displayName": "Shipping iOS app for the simulator (Ninja, ad-hoc signed)",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/ios-sim",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GAMIC_SHIPPING": "ON",
+        "CMAKE_SYSTEM_NAME": "iOS",
+        "CMAKE_OSX_SYSROOT": "iphonesimulator",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "16.0"
+      }
+    },
+    {
+      "name": "ios",
+      "displayName": "Shipping iOS app for devices (Xcode project; set GAMIC_IOS_TEAM to your Apple team id)",
+      "inherits": "dev",
+      "generator": "Xcode",
+      "binaryDir": "${sourceDir}/build/ios",
+      "cacheVariables": {
+        "GAMIC_SHIPPING": "ON",
+        "CMAKE_SYSTEM_NAME": "iOS",
+        "CMAKE_OSX_SYSROOT": "iphoneos",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "16.0",
+        "CMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM": "$env{GAMIC_IOS_TEAM}",
+        "CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE": "Automatic"
+      }
+    },
+    {
+      "name": "web",
+      "displayName": "Shipping web build (Emscripten; needs $EMSDK)",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/web",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GAMIC_SHIPPING": "ON"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "dev", "configurePreset": "dev" },
-    { "name": "release", "configurePreset": "release" },
-    { "name": "asan", "configurePreset": "asan" },
-    { "name": "xcode", "configurePreset": "xcode", "configuration": "Debug" }
+    {
+      "name": "dev",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "xcode",
+      "configurePreset": "xcode",
+      "configuration": "Debug"
+    },
+    {
+      "name": "ship-mac",
+      "configurePreset": "ship-mac"
+    },
+    {
+      "name": "ios-sim",
+      "configurePreset": "ios-sim"
+    },
+    {
+      "name": "ios",
+      "configurePreset": "ios",
+      "configuration": "Release"
+    },
+    {
+      "name": "web",
+      "configurePreset": "web"
+    }
   ],
   "testPresets": [
-    { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
-    { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } },
-    { "name": "xcode", "configurePreset": "xcode", "configuration": "Debug", "output": { "outputOnFailure": true } }
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "xcode",
+      "configurePreset": "xcode",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }

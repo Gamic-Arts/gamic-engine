@@ -59,25 +59,59 @@ target_include_directories(gamic_miniaudio SYSTEM INTERFACE ${miniaudio_SOURCE_D
 # via emdawnwebgpu, the browser. Shaders are WGSL (engine/shaders), compiled by Dawn at load time.
 set(GAMIC_DAWN_TAG v20261110.181728)
 set(GAMIC_DAWN_COMMIT 37f80f91a029d37019995d4bfa9141fa73fe1cc6)
-if(APPLE AND NOT IOS)
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-        set(_gamic_dawn_pkg macos-latest)
-        set(_gamic_dawn_sha 4ae29af28f6c376dab9af430013ea9b42d303c3943335df83b74de91d84ebf9b)
-    else()
+find_package(Threads REQUIRED)
+if(EMSCRIPTEN)
+    # Browser: emdawnwebgpu maps webgpu.h onto navigator.gpu (an Emscripten "port").
+    CPMAddPackage(
+        NAME emdawnwebgpu
+        URL https://github.com/google/dawn/releases/download/${GAMIC_DAWN_TAG}/emdawnwebgpu_pkg-${GAMIC_DAWN_TAG}.zip
+        URL_HASH SHA256=e1ca8224db0e9a62ba043d52a29dc9f1c33ab1437d6ae8f549318879073301cb
+        DOWNLOAD_ONLY YES
+    )
+    add_library(gamic_dawn INTERFACE)
+    target_compile_options(gamic_dawn INTERFACE "--use-port=${emdawnwebgpu_SOURCE_DIR}/emdawnwebgpu.port.py")
+    target_link_options(gamic_dawn INTERFACE "--use-port=${emdawnwebgpu_SOURCE_DIR}/emdawnwebgpu.port.py")
+    add_library(dawn::webgpu_dawn ALIAS gamic_dawn)
+elseif(APPLE)
+    # The macOS package has the headers (and the macOS library); iOS links the xcframework's slice.
+    if(NOT CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "arm64|aarch64" AND NOT IOS)
         message(FATAL_ERROR "gamic: no pinned Dawn build for Intel macOS yet (add the macos-15-intel package hash in "
                             "cmake/Dependencies.cmake)")
+    endif()
+    CPMAddPackage(
+        NAME dawn
+        URL https://github.com/google/dawn/releases/download/${GAMIC_DAWN_TAG}/Dawn-${GAMIC_DAWN_COMMIT}-macos-latest-Release.tar.gz
+        URL_HASH SHA256=4ae29af28f6c376dab9af430013ea9b42d303c3943335df83b74de91d84ebf9b
+        DOWNLOAD_ONLY YES
+    )
+    if(IOS)
+        CPMAddPackage(
+            NAME dawn_apple
+            URL https://github.com/google/dawn/releases/download/${GAMIC_DAWN_TAG}/dawn-apple-${GAMIC_DAWN_COMMIT}.xcframework.tar.gz
+            URL_HASH SHA256=50e52fd132ed11d926c7cea260f01a5e49596b1ac8279004153be2fcc2b73727
+            DOWNLOAD_ONLY YES
+        )
+        if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+            set(_gamic_dawn_slice ios-arm64_x86_64-simulator)
+        else()
+            set(_gamic_dawn_slice ios-arm64)
+        endif()
+        file(GLOB _gamic_dawn_lib "${dawn_apple_SOURCE_DIR}/${_gamic_dawn_slice}/libwebgpu_dawn.a"
+                                  "${dawn_apple_SOURCE_DIR}/*/${_gamic_dawn_slice}/libwebgpu_dawn.a")
+        if(NOT _gamic_dawn_lib)
+            message(FATAL_ERROR "gamic: ${_gamic_dawn_slice}/libwebgpu_dawn.a not found in ${dawn_apple_SOURCE_DIR}")
+        endif()
+        add_library(dawn::webgpu_dawn STATIC IMPORTED GLOBAL)
+        set_target_properties(dawn::webgpu_dawn PROPERTIES
+            IMPORTED_LOCATION "${_gamic_dawn_lib}"
+            INTERFACE_INCLUDE_DIRECTORIES "${dawn_SOURCE_DIR}/include"
+            INTERFACE_LINK_LIBRARIES "-framework Foundation;-framework CoreFoundation;-framework IOSurface;-framework QuartzCore;-framework Metal;-framework UIKit;Threads::Threads")
+    else()
+        find_package(Dawn CONFIG REQUIRED PATHS ${dawn_SOURCE_DIR}/lib/cmake/Dawn NO_DEFAULT_PATH)
     endif()
 else()
     message(FATAL_ERROR "gamic: no pinned Dawn build for ${CMAKE_SYSTEM_NAME} yet; see cmake/Dependencies.cmake")
 endif()
-CPMAddPackage(
-    NAME dawn
-    URL https://github.com/google/dawn/releases/download/${GAMIC_DAWN_TAG}/Dawn-${GAMIC_DAWN_COMMIT}-${_gamic_dawn_pkg}-Release.tar.gz
-    URL_HASH SHA256=${_gamic_dawn_sha}
-    DOWNLOAD_ONLY YES
-)
-find_package(Threads REQUIRED)
-find_package(Dawn CONFIG REQUIRED PATHS ${dawn_SOURCE_DIR}/lib/cmake/Dawn NO_DEFAULT_PATH)
 
 # FreeType: TrueType/OpenType text (engine fonts; RmlUi uses it too). No optional codecs.
 CPMAddPackage(

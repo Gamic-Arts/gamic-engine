@@ -1,5 +1,5 @@
 {
-  "description": "RmlUi document: text bound to game state, clicking #play by element id sends an action, #hide hides the document (golden image of the menu).",
+  "description": "RmlUi document: text bound to game state, clicking #play by element id sends an action, #hide hides the document ; a data-for list over a fixed int array (play_ticks) shows each play's tick (golden image of the menu).",
   "game": "testbed",
   "scene": "scenes/testbed_menu.json",
   "frames": 40,
@@ -47,6 +47,17 @@
       "path": "/ui/elements/plays/text",
       "op": "==",
       "value": "Played 2 times",
+      "frame": 20
+    },
+    {
+      "path": "/state/play_ticks",
+      "op": "==",
+      "value": [
+        11,
+        15,
+        0,
+        0
+      ],
       "frame": 20
     },
     {

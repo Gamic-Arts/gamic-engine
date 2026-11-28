@@ -59,6 +59,7 @@ struct Scenario {
     std::string scene; // optional: scene override passed to the game's init
     uint64_t frames = 60;
     uint64_t seed = 1;
+    int width = 0, height = 0; // optional "resolution": [w, h] (virtual; default 1280x720)
     std::vector<ScenarioInput> input;
     std::vector<ScenarioScreenshot> screenshots;
     std::string dump_state; // optional output path

@@ -3,6 +3,7 @@
 #include "assets/assets.h"
 #include "core/log.h"
 #include "render/renderer.h"
+#include "ui/ui_model.h"
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Weverything" // third-party headers
@@ -168,11 +169,16 @@ struct UiSystem::Impl {
     SystemBridge system;
     std::vector<std::vector<uint8_t>> font_data; // RmlUi keeps pointers into these
     Rml::DataModelHandle model;
+    std::vector<std::unique_ptr<Rml::VariableDefinition>> defs; // the model's variable definitions
     bool initialised = false;
 };
 
 UiSystem::UiSystem() : impl_(std::make_unique<Impl>()) {}
 UiSystem::~UiSystem() { shutdown(); }
+
+void UiSystem::resize(int width, int height) {
+    if (context_) static_cast<Rml::Context*>(context_)->SetDimensions(Rml::Vector2i(width, height));
+}
 
 bool UiSystem::init(Renderer* renderer, Assets* assets, int width, int height, const std::string& assets_dir, std::string* error) {
     assets_dir_ = assets_dir;
@@ -230,87 +236,8 @@ void UiSystem::bind_state(const TypeInfo* type, std::vector<uint8_t>* state) {
     ctx->Update(); // finishes closing
     ctx->RemoveDataModel("game");
     Rml::DataModelConstructor ctor = ctx->CreateDataModel("game");
-    for (const FieldInfo& f : type->fields) {
-        if (f.count != 1 && f.type != GAMIC_FIELD_STRING) continue;
-        const FieldInfo field = f;
-        auto ptr = [this, field]() { return state_->data() + field.offset; };
-        switch (f.type) {
-        case GAMIC_FIELD_I32:
-        case GAMIC_FIELD_U32:
-        case GAMIC_FIELD_U64:
-        case GAMIC_FIELD_F32:
-        case GAMIC_FIELD_BOOL:
-        case GAMIC_FIELD_STRING:
-            ctor.BindFunc(
-                f.name,
-                [ptr, field](Rml::Variant& v) {
-                    const uint8_t* p = ptr();
-                    switch (field.type) {
-                    case GAMIC_FIELD_I32: {
-                        int32_t x;
-                        std::memcpy(&x, p, 4);
-                        if (!field.enum_names.empty() && x >= 0 && size_t(x) < field.enum_names.size()) v = field.enum_names[size_t(x)];
-                        else v = x;
-                        break;
-                    }
-                    case GAMIC_FIELD_U32: {
-                        uint32_t x;
-                        std::memcpy(&x, p, 4);
-                        if (x < field.enum_names.size()) v = field.enum_names[x];
-                        else v = static_cast<int64_t>(x);
-                        break;
-                    }
-                    case GAMIC_FIELD_U64: {
-                        uint64_t x;
-                        std::memcpy(&x, p, 8);
-                        v = static_cast<int64_t>(x);
-                        break;
-                    }
-                    case GAMIC_FIELD_F32: {
-                        float x;
-                        std::memcpy(&x, p, 4);
-                        v = x;
-                        break;
-                    }
-                    case GAMIC_FIELD_BOOL: v = *p != 0; break;
-                    default: v = Rml::String(reinterpret_cast<const char*>(p), strnlen(reinterpret_cast<const char*>(p), field.size));
-                    }
-                },
-                [ptr, field](const Rml::Variant& v) { // two-way bindings (data-value) write the state
-                    uint8_t* p = ptr();
-                    switch (field.type) {
-                    case GAMIC_FIELD_I32: {
-                        const auto x = v.Get<int32_t>();
-                        std::memcpy(p, &x, 4);
-                        break;
-                    }
-                    case GAMIC_FIELD_U32: {
-                        const auto x = v.Get<uint32_t>();
-                        std::memcpy(p, &x, 4);
-                        break;
-                    }
-                    case GAMIC_FIELD_U64: {
-                        const auto x = static_cast<uint64_t>(v.Get<int64_t>());
-                        std::memcpy(p, &x, 8);
-                        break;
-                    }
-                    case GAMIC_FIELD_F32: {
-                        const auto x = v.Get<float>();
-                        std::memcpy(p, &x, 4);
-                        break;
-                    }
-                    case GAMIC_FIELD_BOOL: *p = v.Get<bool>() ? 1 : 0; break;
-                    default: {
-                        const auto s = v.Get<Rml::String>();
-                        std::memset(p, 0, field.size);
-                        std::memcpy(p, s.data(), std::min<size_t>(s.size(), field.size - 1));
-                    }
-                    }
-                });
-            break;
-        default: break; // vectors, colors, handles, entities: not bound
-        }
-    }
+    impl_->defs.clear();
+    bind_state_fields(ctor, *type, state, impl_->defs);
     ctor.BindEventCallback("action", [this](Rml::DataModelHandle, Rml::Event& ev, const Rml::VariantList& args) {
         GamicUiAction a{};
         if (!args.empty()) copy_text(a.name, sizeof(a.name), args[0].Get<Rml::String>());

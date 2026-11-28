@@ -34,6 +34,7 @@ add_library(gamic_engine STATIC
     src/render/renderer_submit.cpp
     src/render/third_party_impl.cpp
     src/scenario/scenario.cpp
+    src/ui/ui_model.cpp
     src/ui/ui_system.cpp
     src/world/serialize.cpp
     src/world/types.cpp
@@ -51,6 +52,16 @@ gamic_set_warnings(gamic_engine)
 set_source_files_properties(src/render/third_party_impl.cpp src/audio/miniaudio_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 if(APPLE)
     target_link_libraries(gamic_engine PUBLIC "-framework CoreAudio" "-framework AudioToolbox")
+endif()
+if(IOS)
+    target_link_libraries(gamic_engine PUBLIC "-framework AVFoundation")
+    # miniaudio's iOS backend uses AVAudioSession (Objective-C).
+    set_property(SOURCE src/audio/miniaudio_impl.c APPEND PROPERTY COMPILE_OPTIONS "-xobjective-c")
+endif()
+if(GAMIC_SHIPPING)
+    target_compile_definitions(gamic_engine PUBLIC GAMIC_SHIPPING=1)
+    # Games link ship_main.cpp themselves (gamic_add_game); there is no `gamic` dev executable.
+    return()
 endif()
 
 add_executable(gamic src/main.cpp)

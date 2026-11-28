@@ -1,0 +1,13 @@
+{
+  "description": "WebSocket client: the probe connects to the local echo server, sends three pings once open and gets all three back. Needs the server: run through tools/ws_scenario.py (ctest net.websocket).",
+  "game": "testbed",
+  "scene": "scenes/testbed_ws.json",
+  "frames": 240,
+  "realtime": true,
+  "expect": [
+    { "path": "/entities/probe/WsProbe/status", "op": "==", "value": 1 },
+    { "path": "/entities/probe/WsProbe/sent", "op": "==", "value": 3 },
+    { "path": "/entities/probe/WsProbe/received", "op": "==", "value": 3 },
+    { "path": "/entities/probe/WsProbe/last", "op": "==", "value": "ping 3" }
+  ]
+}

@@ -18,6 +18,18 @@ struct Counter {
 };
 GAMIC_COMPONENT(Counter, hits)
 
+// WebSocket probe (scenes/testbed_ws.json): connects to `url`, sends "ping <n>" once open, counts the
+// messages that come back (the ws test runs an echo server: tools/ws_echo_server.py).
+struct WsProbe {
+    char url[96] = "";
+    uint32_t ws = 0;
+    int status = 0;   // 0 connecting, 1 open, 2 closed
+    int sent = 0;
+    int received = 0;
+    char last[64] = "";
+};
+GAMIC_COMPONENT(WsProbe, url, ws, status, sent, received, last)
+
 struct Testbed {
     int clicks = 0;               // presses of the UI button
     int jumps = 0;
@@ -60,6 +72,7 @@ struct Testbed {
         }
         update_music(g);
         read_input_events(g);
+        update_ws_probes(g);
 
         g.each<Walker, CharacterController, Transform>(
             [&](Entity walker, Walker& w, CharacterController& cc, Transform& t) {
@@ -168,6 +181,18 @@ struct Testbed {
         }
     }
 
+    static void update_ws_probes(Game& g) {
+        g.each<WsProbe>([&](Entity, WsProbe& p) {
+            if (p.ws == 0 && p.url[0]) p.ws = g.ws_open(p.url);
+            p.status = int(g.ws_status(p.ws));
+            if (p.status == 1 && p.sent < 3) g.ws_send(p.ws, static_cast<const char*>(format("ping %d", ++p.sent)));
+            while (auto m = g.ws_receive(p.ws)) {
+                p.received++;
+                std::snprintf(p.last, sizeof p.last, "%s", m->c_str());
+            }
+        });
+    }
+
     // One layout for both phases: in update it reports the click, in render it draws.
     bool hud(const ui::Ui& ui) const {
         ui::Rect stats = ui.anchor(ui::Anchor::TopLeft, {320, 56});
@@ -182,4 +207,4 @@ struct Testbed {
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
             swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, plays, volume, play_ticks, menu)
 
-GAMIC_GAME(Testbed, "testbed", Walker, Counter)
+GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

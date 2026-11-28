@@ -19,6 +19,7 @@
 #include "host/game_module.h"
 #include "input/input.h"
 #include "input/input_events.h"
+#include "net/websocket.h"
 #include "physics/physics.h"
 #include "platform/platform.h"
 #include "render/renderer.h"
@@ -65,6 +66,7 @@ public:
     Fonts& fonts() { return fonts_; }
     UiSystem& ui() { return ui_; }
     Platform& platform() { return platform_; }
+    WebSockets& websockets() { return websockets_; }
     SDL_Window* window() const { return window_; }
     uint64_t current_tick() const { return tick_; }
     double step_seconds() const { return timestep_.step; }
@@ -141,6 +143,7 @@ private:
     Fonts fonts_;
     UiSystem ui_;
     Platform platform_;
+    WebSockets websockets_; // game connections: survive hot reload, closed by init_game (reset)
     std::map<std::string, std::vector<uint8_t>> blobs_;
     DebugServer server_;
     Inspector inspector_;

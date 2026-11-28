@@ -1,0 +1,7 @@
+{
+  "game": "testbed",
+  "description": "WebSocket probe: connects to the echo server the ws test starts (tools/ws_echo_server.py, port 7781).",
+  "entities": [
+    { "name": "probe", "components": { "WsProbe": { "url": "ws://127.0.0.1:7781/echo" } } }
+  ]
+}

@@ -360,6 +360,7 @@ void App::init_game(uint64_t seed) {
     physics_->reset();
     music_.clear();
     blobs_.clear();
+    websockets_.close_all();
     input_events_.clear();
     effects_.reset();
     ui_.clear();
@@ -423,6 +424,7 @@ nlohmann::json App::dump() {
         for (const auto& [name, bytes] : blobs_) b[name] = bytes.size();
         j["blobs"] = b;
     }
+    if (websockets_.count() > 0) j["websockets"] = websockets_.count();
     return j;
 }
 

@@ -25,6 +25,7 @@ add_library(gamic_engine STATIC
     src/host/game_module.cpp
     src/input/input.cpp
     src/input/input_events.cpp
+    src/net/websocket.cpp
     src/physics/physics.cpp
     src/platform/platform.cpp
     src/render/fonts.cpp
@@ -51,7 +52,13 @@ gamic_set_warnings(gamic_engine)
 # Third-party implementation units: don't hold them to our warning flags.
 set_source_files_properties(src/render/third_party_impl.cpp src/audio/miniaudio_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 if(APPLE)
-    target_link_libraries(gamic_engine PUBLIC "-framework CoreAudio" "-framework AudioToolbox")
+    target_link_libraries(gamic_engine PUBLIC "-framework CoreAudio" "-framework AudioToolbox" "-framework Foundation")
+    # WebSockets: NSURLSessionWebSocketTask (Objective-C++, ARC).
+    target_sources(gamic_engine PRIVATE src/net/websocket_apple.mm)
+    set_source_files_properties(src/net/websocket_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+endif()
+if(EMSCRIPTEN)
+    target_link_options(gamic_engine PUBLIC "-lwebsocket.js")   # the browser's WebSocket (emscripten/websocket.h)
 endif()
 if(IOS)
     target_link_libraries(gamic_engine PUBLIC "-framework AVFoundation")

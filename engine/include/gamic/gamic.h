@@ -28,6 +28,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -245,6 +246,23 @@ public:
         return p ? std::span<T>{static_cast<T*>(p), static_cast<size_t>(bytes / sizeof(T))} : std::span<T>{};
     }
     void blob_free(const char* name) const { api_->blob_free(name); }
+
+    // ---- WebSocket clients (text messages). Connect in the background; read with ws_receive each tick.
+    enum class WsStatus : uint32_t { Connecting = 0, Open = 1, Closed = 2 };
+    uint32_t ws_open(const char* url) const { return api_->ws_open(url); } // 0 for a bad URL
+    WsStatus ws_status(uint32_t ws) const { return static_cast<WsStatus>(api_->ws_status(ws)); }
+    bool ws_send(uint32_t ws, std::string_view text) const { return api_->ws_send(ws, text.data(), static_cast<uint32_t>(text.size())); }
+    std::optional<std::string> ws_receive(uint32_t ws) const { // the oldest waiting message, if any
+        char small[1024];
+        uint32_t n = api_->ws_receive(ws, small, sizeof small);
+        if (n == 0) return std::nullopt;
+        if (n < sizeof small) return std::string(small, std::strlen(small) == 0 ? 0 : n);
+        std::string big(n + 1, '\0');
+        n = api_->ws_receive(ws, big.data(), n + 1);
+        big.resize(n);
+        return big;
+    }
+    void ws_close(uint32_t ws) const { api_->ws_close(ws); }
     // Decodes WAV/MP3/FLAC (asset path or absolute) into a blob of interleaved floats.
     std::optional<GamicAudioInfo> decode_audio(const char* path, const char* blob_name) const {
         GamicAudioInfo info{};

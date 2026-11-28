@@ -102,6 +102,12 @@ void api_draw_rect(GamicVec2 p, GamicVec2 size, GamicColor c, GamicTexture t) {
 void api_debug_line(GamicVec3 a, GamicVec3 b, GamicColor c) {
     if (g_app->in_render()) g_app->renderer().debug_line(a, b, c);
 }
+uint32_t api_ws_open(const char* url) { return url ? g_app->websockets().open(url) : 0; }
+uint32_t api_ws_status(uint32_t ws) { return static_cast<uint32_t>(g_app->websockets().status(ws)); }
+bool api_ws_send(uint32_t ws, const char* text, uint32_t bytes) { return text && g_app->websockets().send(ws, std::string_view(text, bytes)); }
+uint32_t api_ws_receive(uint32_t ws, char* out, uint32_t cap) { return g_app->websockets().receive(ws, out, cap); }
+void api_ws_close(uint32_t ws) { g_app->websockets().close(ws); }
+
 void* api_blob_alloc(const char* name, uint64_t bytes) { return name ? g_app->blob_alloc(name, bytes) : nullptr; }
 void* api_blob_get(const char* name, uint64_t* bytes) { return name ? g_app->blob_get(name, bytes) : nullptr; }
 void api_blob_free(const char* name) {
@@ -279,6 +285,11 @@ void App::build_api() {
     api_.draw_rect = api_draw_rect;
     api_.debug_line = api_debug_line;
     api_.blob_alloc = api_blob_alloc;
+    api_.ws_open = api_ws_open;
+    api_.ws_status = api_ws_status;
+    api_.ws_send = api_ws_send;
+    api_.ws_receive = api_ws_receive;
+    api_.ws_close = api_ws_close;
     api_.blob_get = api_blob_get;
     api_.blob_free = api_blob_free;
     api_.decode_audio = api_decode_audio;

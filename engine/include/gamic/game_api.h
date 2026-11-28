@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 8u
+#define GAMIC_ENGINE_API_VERSION 9u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -418,6 +418,19 @@ typedef struct GamicEngineAPI {
     bool (*save_data)(const char* name, const void* data, uint32_t bytes);
     uint32_t (*load_data)(const char* name, void* out, uint32_t cap); // returns the stored size (0 = none)
     void (*haptic)(uint32_t kind); // 0 light, 1 medium, 2 heavy (no-op without a haptic device)
+
+    // WebSocket clients (text messages; multiplayer relays such as a room server). ws_open returns a
+    // connection id (0 + logged error for a URL that is not ws:// or wss://); it connects in the
+    // background. Status: 0 connecting, 1 open, 2 closed or failed. ws_send queues a message (false
+    // unless open). ws_receive copies the oldest waiting message into out, NUL-terminated, and returns
+    // its size (0 = nothing waiting; a message that does not fit in cap stays queued and its size is
+    // returned: call again with a bigger buffer). Connections survive hot reload; reset closes them.
+    // Timing comes from the network, so headless runs that use them are not deterministic.
+    uint32_t (*ws_open)(const char* url);
+    uint32_t (*ws_status)(uint32_t ws);
+    bool (*ws_send)(uint32_t ws, const char* text, uint32_t bytes);
+    uint32_t (*ws_receive)(uint32_t ws, char* out, uint32_t cap);
+    void (*ws_close)(uint32_t ws);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

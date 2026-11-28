@@ -27,6 +27,7 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
         out.scene = doc.value("scene", "");
         out.frames = doc.value("frames", uint64_t{60});
         out.seed = doc.value("seed", uint64_t{1});
+        out.realtime = doc.value("realtime", false);
         out.dump_state = doc.value("dump_state", "");
         if (doc.contains("resolution")) {
             const auto& r = doc["resolution"];

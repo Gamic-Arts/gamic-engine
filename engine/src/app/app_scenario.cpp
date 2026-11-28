@@ -4,9 +4,11 @@
 #include "core/log.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <thread>
 
 namespace gamic {
 namespace fs = std::filesystem;
@@ -117,7 +119,10 @@ int App::run_headless() {
     size_t next_event = 0;
     std::vector<uint8_t> script(action_map_.count(), 0);
 
+    const auto started = std::chrono::steady_clock::now();
     for (uint64_t f = 0; f <= sc.frames && !game_.faulted(); ++f) {
+        if (sc.realtime) // network tests: tick f happens no earlier than f steps after the start
+            std::this_thread::sleep_until(started + std::chrono::duration<double>(static_cast<double>(f) * timestep_.step));
         std::vector<ScenarioExpect> now;
         for (const auto& x : sc.expect)
             if (x.frame == static_cast<int64_t>(f) && f != sc.frames) now.push_back(x);

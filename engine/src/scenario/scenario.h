@@ -59,6 +59,7 @@ struct Scenario {
     std::string scene; // optional: scene override passed to the game's init
     uint64_t frames = 60;
     uint64_t seed = 1;
+    bool realtime = false;     // optional: pace ticks to the wall clock (network tests: replies take real time)
     int width = 0, height = 0; // optional "resolution": [w, h] (virtual; default 1280x720)
     float safe_area[4] = {};   // optional "safe_area": [left, top, right, bottom] insets, virtual px
     std::vector<ScenarioInput> input;

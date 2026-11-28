@@ -46,6 +46,31 @@ const GamicTypeDesc* const kBuiltinTypes[] = {
 App::App() = default;
 App::~App() = default;
 
+// SDL_TOUCH_MOUSEID without its C-style cast: mouse events synthesized from touches (we use the finger events).
+constexpr SDL_MouseID kTouchMouse = static_cast<SDL_MouseID>(-1);
+
+double App::sim_time_at(double wall_seconds) const {
+    if (paused_) return static_cast<double>(tick_) * timestep_.step; // delivered on the next stepped tick
+    return frame_sim_ + std::max(0.0, wall_seconds - frame_wall_);
+}
+
+void App::push_pointer_event(uint32_t kind, uint32_t id, Vec2 pos, double time, uint64_t deliver) {
+    GamicInputEvent ev{};
+    ev.kind = kind;
+    ev.pointer_id = id;
+    ev.position = pos;
+    ev.time = time;
+    input_events_.push(ev, deliver);
+}
+
+void App::push_action_event(int action, bool down, double time, uint64_t deliver) {
+    GamicInputEvent ev{};
+    ev.kind = down ? GAMIC_ACTION_DOWN : GAMIC_ACTION_UP;
+    ev.action = action_id(action_map_.name(action).c_str());
+    ev.time = time;
+    input_events_.push(ev, deliver);
+}
+
 GamicPointer App::api_pointer() const {
     return {pointer_pos_, pointer_down_, pointer_down_ && !pointer_prev_, !pointer_down_ && pointer_prev_};
 }
@@ -264,6 +289,7 @@ void App::init_game(uint64_t seed) {
     physics_->reset();
     music_.clear();
     blobs_.clear();
+    input_events_.clear();
     state_ = state_type_.defaults;
     if (state_.empty()) state_.resize(1);
     prev_owner_.clear();
@@ -294,6 +320,7 @@ bool App::tick() {
     pointer_down_ = pointer_raw_ || pointer_latched_;
     pointer_latched_ = false;
     record_tick();
+    input_events_.begin_tick(tick_, timestep_.step, [&](double t) { return music_.time_at(t, timestep_.step); });
     GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
                      renderer_.height()};
     const GamicGameExports* ex = game_.exports();
@@ -343,12 +370,40 @@ int App::run_windowed() {
         while (SDL_PollEvent(&e)) {
             if (inspector_.process_event(e)) continue;
             if (e.type == SDL_EVENT_QUIT) quit_ = true;
-            if (e.type == SDL_EVENT_MOUSE_MOTION) pointer_pos_ = window_to_virtual(e.motion.x, e.motion.y);
-            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT && !fly_cam_) {
+            const double ev_time = sim_time_at(static_cast<double>(e.common.timestamp) * 1e-9);
+            if (e.type == SDL_EVENT_MOUSE_MOTION && e.motion.which != kTouchMouse) {
+                pointer_pos_ = window_to_virtual(e.motion.x, e.motion.y);
+                if (pointer_raw_) push_pointer_event(GAMIC_POINTER_MOVE, 0, pointer_pos_, ev_time);
+            }
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT && !fly_cam_ &&
+                e.button.which != kTouchMouse) {
                 pointer_pos_ = window_to_virtual(e.button.x, e.button.y);
                 pointer_raw_ = pointer_latched_ = true;
+                push_pointer_event(GAMIC_POINTER_DOWN, 0, pointer_pos_, ev_time);
             }
-            if (e.type == SDL_EVENT_MOUSE_BUTTON_UP && e.button.button == SDL_BUTTON_LEFT) pointer_raw_ = false;
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_UP && e.button.button == SDL_BUTTON_LEFT && e.button.which != kTouchMouse &&
+                pointer_raw_) {
+                pointer_raw_ = false;
+                push_pointer_event(GAMIC_POINTER_UP, 0, window_to_virtual(e.button.x, e.button.y), ev_time);
+            }
+            if (e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP) {
+                int ww = 0, wh = 0;
+                SDL_GetWindowSize(window_, &ww, &wh);
+                const Vec2 p = window_to_virtual(e.tfinger.x * static_cast<float>(ww), e.tfinger.y * static_cast<float>(wh));
+                const auto id = static_cast<uint32_t>(e.tfinger.fingerID) | 1u; // never 0 (= mouse)
+                const uint32_t kind = e.type == SDL_EVENT_FINGER_DOWN ? GAMIC_POINTER_DOWN
+                                      : e.type == SDL_EVENT_FINGER_UP ? GAMIC_POINTER_UP
+                                                                      : GAMIC_POINTER_MOVE;
+                push_pointer_event(kind, id, p, ev_time);
+                pointer_pos_ = p;
+                if (kind == GAMIC_POINTER_DOWN) pointer_raw_ = pointer_latched_ = true;
+                if (kind == GAMIC_POINTER_UP) pointer_raw_ = false;
+            }
+            if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat && !fly_cam_ &&
+                !inspector_.wants_keyboard())
+                for (int a = 0; a < action_map_.count(); ++a)
+                    for (int sc : action_map_.scancodes(a))
+                        if (sc == static_cast<int>(e.key.scancode)) push_action_event(a, e.type == SDL_EVENT_KEY_DOWN, ev_time);
             if (e.type == SDL_EVENT_MOUSE_MOTION && fly_cam_ && (e.motion.state & SDL_BUTTON_RMASK)) {
                 fly_yaw_ -= e.motion.xrel * 0.004f;
                 fly_pitch_ = clampf(fly_pitch_ - e.motion.yrel * 0.004f, -1.5f, 1.5f);
@@ -415,6 +470,8 @@ int App::run_windowed() {
             sample_keyboard();
             tick();
         }
+        frame_wall_ = now;
+        frame_sim_ = static_cast<double>(tick_) * timestep_.step + (paused_ ? 0.0 : timestep_.accumulator);
         audio_.update();
 
         std::string shot = screenshot_request;
@@ -515,15 +572,19 @@ int App::run_headless() {
     scene_override_ = sc.scene;
 
     struct Event {
-        uint64_t frame;
-        int action; // -1 = pointer event
+        uint64_t frame; // tick it is delivered to
+        int action;     // -1 = pointer event
         bool down;
         Vec2 pos;
+        double time;    // when it happened (s)
+        bool move;
     };
     std::vector<Event> events;
     for (const auto& in : sc.input) {
+        const double time = in.time >= 0 ? in.time : static_cast<double>(in.frame) * timestep_.step;
+        const uint64_t deliver = in.deliver_frame >= 0 ? static_cast<uint64_t>(in.deliver_frame) : in.frame;
         if (in.has_pointer) {
-            events.push_back({in.frame, -1, in.down, {in.pointer_x, in.pointer_y}});
+            events.push_back({deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move});
             continue;
         }
         int idx = action_map_.index_of_name(in.action);
@@ -534,7 +595,7 @@ int App::run_headless() {
                        static_cast<unsigned long long>(in.frame), known.c_str());
             return kExitSetup;
         }
-        events.push_back({in.frame, idx, in.down, {}});
+        events.push_back({deliver, idx, in.down, {}, time, false});
     }
     std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.frame < b.frame; });
 
@@ -569,10 +630,15 @@ int App::run_headless() {
             const Event& ev = events[next_event++];
             if (ev.action >= 0) {
                 script[ev.action] = ev.down ? 1 : 0;
+                push_action_event(ev.action, ev.down, ev.time, ev.frame);
+            } else if (ev.move) {
+                pointer_pos_ = ev.pos;
+                push_pointer_event(GAMIC_POINTER_MOVE, 0, ev.pos, ev.time, ev.frame);
             } else {
                 pointer_pos_ = ev.pos;
                 pointer_raw_ = ev.down;
                 if (ev.down) pointer_latched_ = true;
+                push_pointer_event(ev.down ? GAMIC_POINTER_DOWN : GAMIC_POINTER_UP, 0, ev.pos, ev.time, ev.frame);
             }
         }
         if (f == sc.frames) break;

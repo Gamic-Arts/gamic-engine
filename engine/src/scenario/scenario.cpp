@@ -31,7 +31,18 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
 
         for (const auto& e : doc.value("input", nlohmann::json::array())) {
             ScenarioInput in;
-            in.frame = e.at("frame").get<uint64_t>();
+            if (e.contains("time")) {
+                in.time = e["time"].get<double>();
+                if (in.time < 0) return fail(error, "input \"time\" must be >= 0 (seconds)");
+                in.frame = static_cast<uint64_t>(in.time * 60.0 + 1e-9); // the tick containing it (60 Hz)
+            } else {
+                in.frame = e.at("frame").get<uint64_t>();
+            }
+            in.deliver_frame = e.value("deliver_frame", int64_t{-1});
+            if (in.deliver_frame >= 0 && static_cast<uint64_t>(in.deliver_frame) < in.frame)
+                return fail(error, "input \"deliver_frame\" " + std::to_string(in.deliver_frame) +
+                                       " is before the event happens (frame " + std::to_string(in.frame) + ")");
+            in.move = e.value("move", false);
             if (e.contains("pointer")) {
                 const auto& p = e["pointer"];
                 if (!p.is_array() || p.size() != 2) return fail(error, "\"pointer\" must be [x, y] in virtual pixels");

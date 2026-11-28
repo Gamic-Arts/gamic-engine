@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 4u
+#define GAMIC_ENGINE_API_VERSION 5u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -186,6 +186,24 @@ typedef struct GamicPointer {
     bool released; // went up this tick
 } GamicPointer;
 
+// Timestamped input (see input_events). Pointer = mouse or touch; action = an input.json action.
+typedef enum GamicInputEventKind {
+    GAMIC_POINTER_DOWN = 0,
+    GAMIC_POINTER_MOVE = 1, // only while down
+    GAMIC_POINTER_UP = 2,
+    GAMIC_ACTION_DOWN = 3,
+    GAMIC_ACTION_UP = 4,
+} GamicInputEventKind;
+
+typedef struct GamicInputEvent {
+    uint32_t kind;          // GamicInputEventKind
+    GamicActionId action;   // action events
+    uint32_t pointer_id;    // pointer events: 0 = mouse, otherwise a touch finger
+    GamicVec2 position;     // pointer events: virtual pixels (same space as draw_rect)
+    double time;            // when it happened, in simulation seconds (sub-tick); may predate this tick
+    double music_time;      // song position at that moment (see music_time)
+} GamicInputEvent;
+
 typedef struct GamicFrameInfo {
     uint64_t tick; // index of the tick being simulated (0-based)
     double dt;     // fixed timestep in seconds
@@ -286,6 +304,11 @@ typedef struct GamicEngineAPI {
     double (*music_time)(void);
     bool (*music_playing)(void);
     void (*music_set_volume)(float volume);
+
+    // Input events delivered to this tick, oldest first, with sub-tick timestamps: use them when the
+    // exact moment matters (rhythm judging, swipe recognition). An event can arrive a tick or more after
+    // it happened (frame hitch); its `time` is still when it happened. Returns the total count.
+    uint32_t (*input_events)(GamicInputEvent* out, uint32_t cap);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

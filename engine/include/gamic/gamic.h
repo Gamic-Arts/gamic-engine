@@ -67,6 +67,20 @@ public:
         return p;
     }
 
+    // Events delivered this tick, oldest first, with sub-tick timestamps (`time`, `music_time`).
+    // Use them when the exact moment matters (rhythm judging, swipes); `pressed`/`down` otherwise.
+    std::vector<GamicInputEvent> events() const {
+        std::vector<GamicInputEvent> out(16);
+        uint32_t n = api_->input_events(out.data(), static_cast<uint32_t>(out.size()));
+        if (n > out.size()) {
+            out.resize(n);
+            n = api_->input_events(out.data(), n);
+        }
+        out.resize(n);
+        return out;
+    }
+    static bool is(const GamicInputEvent& e, const char* action) { return e.action == action_id(action); }
+
 private:
     const GamicEngineAPI* api_;
 };

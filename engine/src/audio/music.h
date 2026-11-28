@@ -35,6 +35,10 @@ public:
     double duration() const { return rate_ ? static_cast<double>(frames_) / rate_ : 0; }
     // Song seconds at the start of `tick` (fixed step `dt`).
     double time(uint64_t tick, double dt) const;
+    // Song seconds at simulation time `sim_seconds` (sub-tick), given the current play state.
+    double time_at(double sim_seconds, double dt) const {
+        return playing_ ? start_time_ + (sim_seconds - static_cast<double>(start_tick_) * dt) : paused_time_;
+    }
 
     // Once per rendered frame: keep the audible output aligned with `clock` (song seconds now).
     void sync(double clock, bool hold);

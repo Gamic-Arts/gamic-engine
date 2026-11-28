@@ -97,6 +97,15 @@ the player hears matches the clock, small drift is corrected by nudging pitch (Â
 (> 80 ms) by seeking; `/music/drift_ms` and `/music/resyncs` in the dump show how well it holds.
 Engine pause (P) holds the audio. `View::music_time()` interpolates like transforms.
 
+## Timestamped input
+
+Besides per-tick action/pointer state, each tick gets the input events that happened during it
+(`input_events`): pointer/touch down/move/up and action down/up, each with the simulation time it
+happened at (sub-tick) and the song position then. Windowed, SDL event timestamps are mapped to
+simulation time (anchored at the end of each frame's ticks); tick k receives events with
+`time < (k+1)Â·dt`. Scenarios can place events at exact times and deliver them late (`deliver_frame`)
+to prove a game judges by timestamp rather than by the tick that saw the event.
+
 ## Skeletal animation
 
 Skinned glTF files (JOINTS_0/WEIGHTS_0 + a skin) load into a `Skeleton`: joints, inverse bind

@@ -145,6 +145,12 @@ void api_music_pause() { g_app->music().pause(g_app->current_tick(), g_app->step
 double api_music_time() { return g_app->music().time(g_app->current_tick(), g_app->step_seconds()); }
 bool api_music_playing() { return g_app->music().playing(); }
 void api_music_set_volume(float v) { g_app->music().set_volume(v); }
+uint32_t api_get_input_events(GamicInputEvent* out, uint32_t cap) {
+    const auto& ev = g_app->api_input_events();
+    if (out)
+        for (uint32_t i = 0; i < cap && i < ev.size(); ++i) out[i] = ev[i];
+    return static_cast<uint32_t>(ev.size());
+}
 } // namespace
 
 // ---- Blobs ------------------------------------------------------------------------------------
@@ -212,6 +218,7 @@ void App::build_api() {
     api_.music_time = api_music_time;
     api_.music_playing = api_music_playing;
     api_.music_set_volume = api_music_set_volume;
+    api_.input_events = api_get_input_events;
 }
 
 } // namespace gamic

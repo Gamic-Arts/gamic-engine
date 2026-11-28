@@ -115,6 +115,9 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
 - **Music clock** (rhythm games): `g.music_set(blob, channels, rate)`, `g.music_play(from)`,
   `g.music_time()`. Song time is derived from ticks (deterministic in scenarios); windowed, the engine
   keeps the audible song aligned with it. Dumps show `/music/{playing,time,duration}` and `/blobs/<name>`.
+- **Timestamped input**: `g.input.events()` gives this tick's pointer/touch and action events with
+  sub-tick `time` and `music_time` (when it happened, even if delivered late after a hitch). Use it
+  when the exact moment matters (judging, swipes); `pressed`/`down` otherwise.
 - Prefer data in scenes/prefabs (tuning values in components) over constants in code.
 - In-game UI: write ONE layout method taking `const ui::Ui&`; call it with `g.ui()` in update (buttons
   return clicks) and `v.ui()` in render (draws). Pointer input is per-tick and scriptable

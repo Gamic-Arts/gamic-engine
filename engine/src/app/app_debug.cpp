@@ -152,13 +152,19 @@ json App::handle_command(const json& req, int client, bool* deferred) {
             return err("unknown action \"" + action + "\" (known: " + known + ")");
         }
         injected_[idx] = req.value("down", true) ? 1 : 0;
+        push_action_event(idx, injected_[idx] != 0, static_cast<double>(tick_) * timestep_.step);
         return {{"ok", true}, {"action", action}, {"down", injected_[idx] != 0}};
     }
     if (cmd == "pointer") {
         pointer_pos_ = {req.value("x", pointer_pos_.x), req.value("y", pointer_pos_.y)};
+        const double now = static_cast<double>(tick_) * timestep_.step;
         if (req.contains("down")) {
+            const bool was = pointer_raw_;
             pointer_raw_ = req["down"].get<bool>();
             if (pointer_raw_) pointer_latched_ = true;
+            if (pointer_raw_ != was) push_pointer_event(pointer_raw_ ? GAMIC_POINTER_DOWN : GAMIC_POINTER_UP, 0, pointer_pos_, now);
+        } else if (pointer_raw_) {
+            push_pointer_event(GAMIC_POINTER_MOVE, 0, pointer_pos_, now);
         }
         return {{"ok", true}, {"x", pointer_pos_.x}, {"y", pointer_pos_.y}, {"down", pointer_raw_}};
     }
@@ -280,7 +286,11 @@ void App::record_tick() {
     if (record_prev_.size() != raw_actions_.size()) record_prev_.assign(raw_actions_.size(), 0);
     for (size_t a = 0; a < raw_actions_.size(); ++a)
         if (raw_actions_[a] != record_prev_[a]) {
-            recording_.push_back({tick_, action_map_.name(static_cast<int>(a)), raw_actions_[a] != 0});
+            ScenarioInput in;
+            in.frame = tick_;
+            in.action = action_map_.name(static_cast<int>(a));
+            in.down = raw_actions_[a] != 0;
+            recording_.push_back(std::move(in));
             record_prev_[a] = raw_actions_[a];
         }
 }

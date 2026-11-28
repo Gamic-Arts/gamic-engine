@@ -40,7 +40,9 @@ rendering and UI work below.
    scenario `"song"` field; decoded-PCM access + a background job for analysis; engine-owned buffers
    that survive hot reload (beat grid, envelopes) so game state stays plain data. *Done when* a
    testbed scenario plays, seeks and asserts on beat times.
-4. **Timestamped input (engine).** Pointer/touch events with sub-tick timestamps so games can sub-step
+4. **Timestamped input (engine).** ✅ Done: `input_events` (pointer/touch/action with sub-tick `time`
+   and `music_time`; windowed SDL timestamps mapped to sim time), scenario `time`/`deliver_frame`/`move`,
+   `testbed_input_timing` scenario. Original plan: Pointer/touch events with sub-tick timestamps so games can sub-step
    (Live Wire uses 240 Hz) without losing swipes; scenarios script swipes at song times. *Done when*
    a scenario with dropped ticks still registers every swipe (the "12 fps + 0.7 s hitches" test).
 5. **Rendering features (engine).** Runtime-created/updated meshes and instancing; per-material

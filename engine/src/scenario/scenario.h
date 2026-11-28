@@ -16,9 +16,12 @@ namespace gamic {
 
 struct ScenarioInput {
     uint64_t frame = 0;
+    double time = -1;          // optional exact time (s, sub-tick); then frame = the tick containing it
+    int64_t deliver_frame = -1; // optional: deliver this late (emulates a hitch; the timestamp stays `time`)
     std::string action; // empty for pointer events
     bool down = true;
     bool has_pointer = false; // {"frame": N, "pointer": [x, y], "down": true} — virtual pixels
+    bool move = false;        // pointer move (drag) without changing down state: {"pointer": [x, y], "move": true}
     float pointer_x = 0, pointer_y = 0;
 };
 

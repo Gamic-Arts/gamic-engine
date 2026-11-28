@@ -28,6 +28,12 @@ struct Testbed {
     int beats = 0;                // click-track beats (every 0.5 s) seen while playing
     int beat_tick = -1;           // tick on which the latest beat started
     int last_beat = -1;
+    int swipes = 0;               // pointer drags of > 22 px, recognized from timestamped events
+    float swipe_time = -1;        // when the latest swipe started (event time, not tick time)
+    int swipe_tick = -1;          // tick that delivered it (later than swipe_time after a hitch)
+    float jump_time = -1;         // exact time of the latest "jump" key press
+    Vec2 drag_start;
+    float drag_time = 0;
 
     void init(Game& g) {
         g.load_start_scene("scenes/testbed.json");
@@ -38,6 +44,7 @@ struct Testbed {
     void update(Game& g) {
         if (hud(g.ui())) clicks++;
         update_music(g);
+        read_input_events(g);
 
         g.each<Walker, CharacterController, Transform>(
             [&](Entity walker, Walker& w, CharacterController& cc, Transform& t) {
@@ -89,6 +96,19 @@ struct Testbed {
         }
     }
 
+    // Timestamped events: swipes keep the moment they started even if they arrive late.
+    void read_input_events(Game& g) {
+        for (const GamicInputEvent& e : g.input.events()) {
+            if (e.kind == GAMIC_POINTER_DOWN) drag_start = e.position, drag_time = float(e.time);
+            if (e.kind == GAMIC_POINTER_UP && length(Vec2(e.position) - drag_start) > 22) {
+                swipes++;
+                swipe_time = drag_time;
+                swipe_tick = int(g.tick);
+            }
+            if (e.kind == GAMIC_ACTION_DOWN && Input::is(e, "jump")) jump_time = float(e.time);
+        }
+    }
+
     void render(View& v) const {
         v.clear(rgba(0.5f, 0.62f, 0.75f));
         hud(v.ui());
@@ -105,6 +125,7 @@ struct Testbed {
         return ui.button(ui.anchor(ui::Anchor::BottomRight, {170, 44}), "Click");
     }
 };
-GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat)
+GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter)

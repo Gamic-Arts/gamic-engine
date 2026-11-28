@@ -15,6 +15,7 @@
 #include "debug/inspector.h"
 #include "host/game_module.h"
 #include "input/input.h"
+#include "input/input_events.h"
 #include "physics/physics.h"
 #include "render/renderer.h"
 #include "scenario/scenario.h"
@@ -59,6 +60,7 @@ public:
     std::string assets_dir() const { return assets_dir_; }
     bool api_action(GamicActionId id, int kind) const;
     GamicPointer api_pointer() const;
+    const std::vector<GamicInputEvent>& api_input_events() const { return input_events_.current(); }
     bool in_render() const { return in_render_; }
 
 private:
@@ -118,6 +120,12 @@ private:
     std::vector<uint8_t> latched_down_;
     std::vector<uint8_t> injected_; // debug-server input injection
 
+    // timestamped events for the game (input_events); windowed timestamps map wall clock -> sim time
+    InputEventQueue input_events_;
+    double frame_wall_ = 0, frame_sim_ = 0; // at the end of the last frame's ticks
+    double sim_time_at(double wall_seconds) const;
+    void push_pointer_event(uint32_t kind, uint32_t id, Vec2 pos, double time, uint64_t deliver = InputEventQueue::kByTime);
+    void push_action_event(int action, bool down, double time, uint64_t deliver = InputEventQueue::kByTime);
     // pointer (virtual px): raw state from mouse/scenario/debug server, sampled per tick
     Vec2 pointer_pos_;
     bool pointer_raw_ = false, pointer_latched_ = false, pointer_down_ = false, pointer_prev_ = false;

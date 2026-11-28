@@ -1,0 +1,91 @@
+{
+  "description": "Timestamped input: a swipe made at 1.2345 s is delivered 0.7 s late (a frame hitch) but keeps its true time; a key press lands at an exact sub-tick time.",
+  "game": "testbed",
+  "frames": 170,
+  "input": [
+    {
+      "time": 1.2345,
+      "deliver_frame": 120,
+      "pointer": [
+        600,
+        300
+      ],
+      "down": true
+    },
+    {
+      "time": 1.3,
+      "deliver_frame": 120,
+      "pointer": [
+        680,
+        300
+      ],
+      "move": true
+    },
+    {
+      "time": 1.35,
+      "deliver_frame": 120,
+      "pointer": [
+        760,
+        300
+      ],
+      "down": false
+    },
+    {
+      "time": 2.51,
+      "action": "jump",
+      "down": true
+    },
+    {
+      "frame": 160,
+      "action": "jump",
+      "down": false
+    }
+  ],
+  "expect": [
+    {
+      "path": "/state/swipes",
+      "op": "==",
+      "value": 0,
+      "frame": 119
+    },
+    {
+      "path": "/state/swipes",
+      "op": "==",
+      "value": 1,
+      "frame": 121
+    },
+    {
+      "path": "/state/swipe_tick",
+      "op": "==",
+      "value": 120
+    },
+    {
+      "path": "/state/swipe_time",
+      "op": ">",
+      "value": 1.2344
+    },
+    {
+      "path": "/state/swipe_time",
+      "op": "<",
+      "value": 1.2346
+    },
+    {
+      "path": "/state/jump_time",
+      "op": "==",
+      "value": -1,
+      "frame": 150
+    },
+    {
+      "path": "/state/jump_time",
+      "op": ">",
+      "value": 2.5099,
+      "frame": 151
+    },
+    {
+      "path": "/state/jump_time",
+      "op": "<",
+      "value": 2.5101,
+      "frame": 151
+    }
+  ]
+}

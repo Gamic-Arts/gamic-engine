@@ -13,6 +13,8 @@ add_library(gamic_engine STATIC
     src/assets/assets.cpp
     src/assets/skeleton.cpp
     src/audio/audio.cpp
+    src/audio/decode.cpp
+    src/audio/music.cpp
     src/audio/miniaudio_impl.c
     src/core/args.cpp
     src/core/log.cpp

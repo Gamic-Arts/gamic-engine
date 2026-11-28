@@ -60,6 +60,16 @@ std::string Audio::device_name() const {
     return "default";
 }
 
+void* Audio::engine_handle() const { return impl_->ready ? &impl_->engine : nullptr; }
+
+double Audio::output_latency() const {
+    if (!impl_->ready) return 0;
+    ma_device* dev = ma_engine_get_device(&impl_->engine);
+    if (!dev || dev->playback.internalSampleRate == 0) return 0;
+    return static_cast<double>(dev->playback.internalPeriodSizeInFrames) * dev->playback.internalPeriods /
+           dev->playback.internalSampleRate;
+}
+
 uint32_t Audio::active_voices() const {
     uint32_t n = 0;
     for (auto& v : impl_->voices) n += ma_sound_is_playing(&v) ? 1u : 0u;

@@ -8,6 +8,7 @@
 
 #include "assets/assets.h"
 #include "audio/audio.h"
+#include "audio/music.h"
 #include "core/args.h"
 #include "core/timestep.h"
 #include "debug/debug_server.h"
@@ -24,6 +25,7 @@
 #include <gamic/math.h>
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,6 +49,14 @@ public:
     Renderer& renderer() { return renderer_; }
     PhysicsWorld& physics() { return *physics_; }
     Audio& audio() { return audio_; }
+    Music& music() { return music_; }
+    uint64_t current_tick() const { return tick_; }
+    double step_seconds() const { return timestep_.step; }
+    // Engine-owned named byte buffers (see GamicEngineAPI blob_*).
+    void* blob_alloc(const std::string& name, uint64_t bytes);
+    void* blob_get(const std::string& name, uint64_t* bytes);
+    void blob_free(const std::string& name);
+    std::string assets_dir() const { return assets_dir_; }
     bool api_action(GamicActionId id, int kind) const;
     GamicPointer api_pointer() const;
     bool in_render() const { return in_render_; }
@@ -97,6 +107,8 @@ private:
     std::unique_ptr<Serializer> serializer_;
     std::unique_ptr<PhysicsWorld> physics_;
     Audio audio_;
+    Music music_;
+    std::map<std::string, std::vector<uint8_t>> blobs_;
     DebugServer server_;
     Inspector inspector_;
 

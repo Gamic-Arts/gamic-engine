@@ -1,6 +1,6 @@
 // "testbed" — minimal 3D game that exercises engine features for the engine's own tests:
 // rigid bodies, a character controller, sensor contacts, raycasts, skinned animation, the UI layer
-// and sound. Not a real game; see the arena repo for one. Scene: assets/scenes/testbed.json.
+// sound, blobs and the music clock. Not a real game; see the arena repo for one. Scene: assets/scenes/testbed.json.
 #include <gamic/gamic.h>
 
 using namespace gamic;
@@ -23,11 +23,21 @@ struct Testbed {
     int jumps = 0;
     int sensor_hits = 0;          // walker entered any Counter sensor
     float probe_distance = -1.0f; // distance from the walker's feet to the ground (-1 = nothing below)
+    int decoded_frames = 0;       // sample frames decode_audio found in sounds/jump.wav
+    float music_time = 0;         // song position this tick ("music" plays the click track, "music_seek" jumps to 4 s)
+    int beats = 0;                // click-track beats (every 0.5 s) seen while playing
+    int beat_tick = -1;           // tick on which the latest beat started
+    int last_beat = -1;
 
-    void init(Game& g) { g.load_start_scene("scenes/testbed.json"); }
+    void init(Game& g) {
+        g.load_start_scene("scenes/testbed.json");
+        if (auto jump = g.decode_audio("sounds/jump.wav", "jump.pcm")) decoded_frames = int(jump->frames);
+        make_click_track(g);
+    }
 
     void update(Game& g) {
         if (hud(g.ui())) clicks++;
+        update_music(g);
 
         g.each<Walker, CharacterController, Transform>(
             [&](Entity walker, Walker& w, CharacterController& cc, Transform& t) {
@@ -55,6 +65,30 @@ struct Testbed {
             });
     }
 
+    // 8 s of mono 22.05 kHz with a 10 ms click every 0.5 s (120 BPM), written straight into a blob.
+    static void make_click_track(Game& g) {
+        constexpr int kRate = 22050;
+        auto pcm = g.blob_alloc<float>("click.pcm", kRate * 8);
+        for (size_t i = 0; i < pcm.size(); ++i) {
+            const size_t in_beat = i % (kRate / 2);
+            if (in_beat < kRate / 100) pcm[i] = 0.5f * std::sin(float(in_beat) * 0.285f);
+        }
+        g.music_set("click.pcm", 1, kRate);
+    }
+
+    void update_music(Game& g) {
+        if (g.input.pressed("music")) g.music_play(0);
+        if (g.input.pressed("music_seek")) g.music_play(4);
+        music_time = float(g.music_time());
+        if (!g.music_playing()) return;
+        const int beat = int(std::floor(g.music_time() / 0.5));
+        if (beat != last_beat) {
+            last_beat = beat;
+            beat_tick = int(g.tick);
+            beats++;
+        }
+    }
+
     void render(View& v) const {
         v.clear(rgba(0.5f, 0.62f, 0.75f));
         hud(v.ui());
@@ -71,6 +105,6 @@ struct Testbed {
         return ui.button(ui.anchor(ui::Anchor::BottomRight, {170, 44}), "Click");
     }
 };
-GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance)
+GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter)

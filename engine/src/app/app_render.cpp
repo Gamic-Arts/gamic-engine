@@ -137,8 +137,12 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
                               s.texture.id, s.uv_min, s.uv_max, s.order);
     }
 
+    // Keep the audible song aligned with the tick clock (interpolated to this frame).
+    if (music_.playing()) music_.sync(music_.time(tick_, timestep_.step) - (1.0 - alpha) * timestep_.step, paused_);
+    else music_.sync(0, true);
+
     in_render_ = true;
-    GamicRenderInfo ri{tick_, alpha, renderer_.width(), renderer_.height()};
+    GamicRenderInfo ri{tick_, alpha, renderer_.width(), renderer_.height(), timestep_.step};
     const GamicGameExports* ex = game_.exports();
     game_.guarded("render", [&] { ex->render(state_.data(), &api_, &ri); });
     in_render_ = false;

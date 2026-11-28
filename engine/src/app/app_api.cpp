@@ -1,10 +1,12 @@
 // The GamicEngineAPI function table: C trampolines forwarding to the single App instance.
 #include "app/app.h"
 
+#include "audio/decode.h"
 #include "core/log.h"
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 
 namespace gamic {
 namespace {
@@ -100,7 +102,73 @@ void api_draw_rect(GamicVec2 p, GamicVec2 size, GamicColor c, GamicTexture t) {
 void api_debug_line(GamicVec3 a, GamicVec3 b, GamicColor c) {
     if (g_app->in_render()) g_app->renderer().debug_line(a, b, c);
 }
+void* api_blob_alloc(const char* name, uint64_t bytes) { return name ? g_app->blob_alloc(name, bytes) : nullptr; }
+void* api_blob_get(const char* name, uint64_t* bytes) { return name ? g_app->blob_get(name, bytes) : nullptr; }
+void api_blob_free(const char* name) {
+    if (name) g_app->blob_free(name);
+}
+
+bool api_decode_audio(const char* path, const char* blob, GamicAudioInfo* info) {
+    if (!path || !blob) return false;
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::string full = fs::path(path).is_absolute() ? path : (fs::path(g_app->assets_dir()) / path).string();
+    DecodedAudio audio;
+    std::string err;
+    if (!decode_audio_file(full, audio, &err)) {
+        GAMIC_ERROR("audio", "decode_audio: %s", err.c_str());
+        return false;
+    }
+    void* dst = g_app->blob_alloc(blob, audio.samples.size() * sizeof(float));
+    std::memcpy(dst, audio.samples.data(), audio.samples.size() * sizeof(float));
+    if (info) *info = {audio.frames, audio.channels, audio.sample_rate, static_cast<double>(audio.frames) / audio.sample_rate};
+    GAMIC_INFO("audio", "decoded %s -> blob \"%s\" (%.2f s, %u ch, %u Hz)", path, blob,
+               static_cast<double>(audio.frames) / audio.sample_rate, audio.channels, audio.sample_rate);
+    return true;
+}
+
+bool api_music_set(const char* blob, uint32_t channels, uint32_t sample_rate) {
+    uint64_t bytes = 0;
+    auto* pcm = static_cast<const float*>(blob ? g_app->blob_get(blob, &bytes) : nullptr);
+    if (!pcm) {
+        GAMIC_ERROR("music", "music_set: no blob named \"%s\" (create it with blob_alloc or decode_audio)", blob ? blob : "");
+        return false;
+    }
+    if (channels == 0) {
+        GAMIC_ERROR("music", "music_set(\"%s\"): channels must be >= 1", blob);
+        return false;
+    }
+    return g_app->music().set(pcm, bytes / sizeof(float) / channels, channels, sample_rate, blob);
+}
+void api_music_play(double from) { g_app->music().play(from, g_app->current_tick()); }
+void api_music_pause() { g_app->music().pause(g_app->current_tick(), g_app->step_seconds()); }
+double api_music_time() { return g_app->music().time(g_app->current_tick(), g_app->step_seconds()); }
+bool api_music_playing() { return g_app->music().playing(); }
+void api_music_set_volume(float v) { g_app->music().set_volume(v); }
 } // namespace
+
+// ---- Blobs ------------------------------------------------------------------------------------
+void* App::blob_alloc(const std::string& name, uint64_t bytes) {
+    if (music_.source() == name) {
+        GAMIC_WARN("music", "blob \"%s\" re-allocated while it is the current song: music stopped", name.c_str());
+        music_.clear();
+    }
+    std::vector<uint8_t>& b = blobs_[name];
+    b.assign(static_cast<size_t>(bytes), 0);
+    return b.empty() ? static_cast<void*>(&b) : b.data(); // non-null even for 0 bytes
+}
+
+void* App::blob_get(const std::string& name, uint64_t* bytes) {
+    auto it = blobs_.find(name);
+    if (bytes) *bytes = it == blobs_.end() ? 0 : it->second.size();
+    if (it == blobs_.end()) return nullptr;
+    return it->second.empty() ? static_cast<void*>(&it->second) : it->second.data();
+}
+
+void App::blob_free(const std::string& name) {
+    if (music_.source() == name) music_.clear();
+    blobs_.erase(name);
+}
 
 void App::build_api() {
     g_app = this;
@@ -134,6 +202,16 @@ void App::build_api() {
     api_.draw_text = api_draw_text;
     api_.draw_rect = api_draw_rect;
     api_.debug_line = api_debug_line;
+    api_.blob_alloc = api_blob_alloc;
+    api_.blob_get = api_blob_get;
+    api_.blob_free = api_blob_free;
+    api_.decode_audio = api_decode_audio;
+    api_.music_set = api_music_set;
+    api_.music_play = api_music_play;
+    api_.music_pause = api_music_pause;
+    api_.music_time = api_music_time;
+    api_.music_playing = api_music_playing;
+    api_.music_set_volume = api_music_set_volume;
 }
 
 } // namespace gamic

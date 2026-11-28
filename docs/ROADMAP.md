@@ -31,7 +31,11 @@ rendering and UI work below.
    `generate.ts`, the seeded RNG and `sim.ts` -> C++, using doubles and the same RNG so a seed gives
    the same level. *Done when* output matches the golden data and the bot clears every difficulty in
    a headless scenario.
-3. **Music as the clock (engine).** Streamed MP3 playback with play/seek/position and output-latency
+3. **Music as the clock (engine).** ✅ Done: blobs (`blob_alloc/get/free`), `decode_audio`
+   (WAV/MP3/FLAC), music API with a tick-derived clock and latency/drift-compensated playback
+   (measured ±8 ms, no resyncs), `testbed_music` scenario. Decided against a background-job API for
+   now: analysis of a 2-minute song takes ~0.4 s in release (~1 s debug), done once behind an
+   "Analyzing" screen keeps it deterministic. Original plan: Streamed MP3 playback with play/seek/position and output-latency
    compensation; in headless runs the song clock advances exactly with the tick (deterministic);
    scenario `"song"` field; decoded-PCM access + a background job for analysis; engine-owned buffers
    that survive hot reload (beat grid, envelopes) so game state stays plain data. *Done when* a

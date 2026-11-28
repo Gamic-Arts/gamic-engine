@@ -109,6 +109,12 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
 - Built-ins the engine simulates/renders: Transform, MeshRenderer, Sprite, Camera, DirectionalLight,
   RigidBody (Jolt), CharacterController (Jolt CharacterVirtual), Animator (skinned glTF clips). Edit Transform/velocity to
   teleport/push.
+- Variable-size data (song samples, beat grids, generated levels) goes in **blobs**: engine-owned named
+  arrays (`g.blob_alloc<T>(name, n)`, `g.blob<T>(name)`) that survive hot reload and are cleared on reset.
+  `g.decode_audio(path, blob)` decodes WAV/MP3/FLAC into one.
+- **Music clock** (rhythm games): `g.music_set(blob, channels, rate)`, `g.music_play(from)`,
+  `g.music_time()`. Song time is derived from ticks (deterministic in scenarios); windowed, the engine
+  keeps the audible song aligned with it. Dumps show `/music/{playing,time,duration}` and `/blobs/<name>`.
 - Prefer data in scenes/prefabs (tuning values in components) over constants in code.
 - In-game UI: write ONE layout method taking `const ui::Ui&`; call it with `g.ui()` in update (buttons
   return clicks) and `v.ui()` in render (draws). Pointer input is per-tick and scriptable

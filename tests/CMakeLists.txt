@@ -5,4 +5,4 @@ target_compile_definitions(gamic_tests PRIVATE GAMIC_TEST_ASSETS="${PROJECT_SOUR
 add_test(NAME unit COMMAND gamic_tests)
 
 # Scenarios, validation, determinism and asset checks for the sample games in this repo.
-gamic_add_game_tests(GAMES orbs testbed DETERMINISM orbs_smoke testbed_physics testbed_character)
+gamic_add_game_tests(GAMES orbs testbed DETERMINISM orbs_smoke testbed_physics testbed_character testbed_music)

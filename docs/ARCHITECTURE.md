@@ -82,6 +82,21 @@ Screenshots are regression-tested: scenario screenshots name a `golden` PNG in `
 fail when the mean per-channel difference or the share of changed pixels exceeds a tolerance; a
 `.diff.png` next to the screenshot marks changed pixels red.
 
+## Blobs and the music clock
+
+**Blobs** are engine-owned byte buffers by name (`blob_alloc/get/free`) for variable-size data the
+fixed-size reflected state can't hold: decoded songs (`decode_audio`, WAV/MP3/FLAC via miniaudio),
+beat grids, generated levels. Like the state they survive hot reload; `init`/reset clears them. Dumps
+list their sizes (`/blobs/<name>`), not contents.
+
+**Music** is one song (float PCM in a blob) whose position is the game's clock. `music_time()` is
+derived from ticks since `music_play` (`from + (tick - start_tick) * dt`), so the simulation is
+deterministic and scenarios can assert beat-exact behavior headless. With an audio device,
+`Music::sync` runs each rendered frame: playback starts ahead by the device's output latency so what
+the player hears matches the clock, small drift is corrected by nudging pitch (±2%), large drift
+(> 80 ms) by seeking; `/music/drift_ms` and `/music/resyncs` in the dump show how well it holds.
+Engine pause (P) holds the audio. `View::music_time()` interpolates like transforms.
+
 ## Skeletal animation
 
 Skinned glTF files (JOINTS_0/WEIGHTS_0 + a skin) load into a `Skeleton`: joints, inverse bind

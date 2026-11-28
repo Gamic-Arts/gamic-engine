@@ -1,0 +1,108 @@
+{
+  "description": "Music clock: decode a WAV into a blob, play a synthesized click track from a blob, seek, and check that beats land on exact ticks (song time is derived from ticks, so this is deterministic).",
+  "game": "testbed",
+  "frames": 130,
+  "input": [
+    {
+      "frame": 0,
+      "action": "music",
+      "down": true
+    },
+    {
+      "frame": 1,
+      "action": "music",
+      "down": false
+    },
+    {
+      "frame": 90,
+      "action": "music_seek",
+      "down": true
+    },
+    {
+      "frame": 91,
+      "action": "music_seek",
+      "down": false
+    }
+  ],
+  "expect": [
+    {
+      "path": "/state/decoded_frames",
+      "op": ">",
+      "value": 1000
+    },
+    {
+      "path": "/blobs/jump.pcm",
+      "op": ">",
+      "value": 4000
+    },
+    {
+      "path": "/blobs/click.pcm",
+      "op": "==",
+      "value": 705600
+    },
+    {
+      "path": "/music/playing",
+      "op": "==",
+      "value": true,
+      "frame": 30
+    },
+    {
+      "path": "/state/beat_tick",
+      "op": "==",
+      "value": 30,
+      "frame": 31
+    },
+    {
+      "path": "/state/music_time",
+      "op": ">",
+      "value": 0.999,
+      "frame": 61
+    },
+    {
+      "path": "/state/music_time",
+      "op": "<",
+      "value": 1.001,
+      "frame": 61
+    },
+    {
+      "path": "/state/beats",
+      "op": "==",
+      "value": 3,
+      "frame": 61
+    },
+    {
+      "path": "/state/beat_tick",
+      "op": "==",
+      "value": 60,
+      "frame": 61
+    },
+    {
+      "path": "/state/music_time",
+      "op": "==",
+      "value": 4,
+      "frame": 91
+    },
+    {
+      "path": "/state/beat_tick",
+      "op": "==",
+      "value": 90,
+      "frame": 91
+    },
+    {
+      "path": "/state/beat_tick",
+      "op": "==",
+      "value": 120,
+      "frame": 121
+    },
+    {
+      "path": "/state/beats",
+      "op": "==",
+      "value": 5
+    },
+    {
+      "path": "/music/duration",
+      "op": "==",
+      "value": 8
+    }
+  ]
+}

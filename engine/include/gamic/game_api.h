@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 3u
+#define GAMIC_ENGINE_API_VERSION 4u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -197,7 +197,15 @@ typedef struct GamicRenderInfo {
     uint64_t tick;
     float alpha; // interpolation factor between previous and current tick
     int32_t width, height; // virtual resolution
+    double dt;   // fixed timestep in seconds
 } GamicRenderInfo;
+
+typedef struct GamicAudioInfo {
+    uint64_t frames;      // sample frames per channel
+    uint32_t channels;
+    uint32_t sample_rate;
+    double seconds;
+} GamicAudioInfo;
 
 typedef struct GamicInitInfo {
     uint64_t seed;
@@ -256,6 +264,28 @@ typedef struct GamicEngineAPI {
     void (*draw_text)(GamicVec2 position, float scale, GamicColor color, const char* text); // screen px, top-left
     void (*draw_rect)(GamicVec2 position, GamicVec2 size, GamicColor color, GamicTexture texture); // screen px
     void (*debug_line)(GamicVec3 a, GamicVec3 b, GamicColor color); // world space, depth tested
+
+    // blobs: engine-owned byte buffers by name, for variable-size data that doesn't fit the fixed-size
+    // state (song samples, beat grids, generated levels). They survive hot reload and are cleared by
+    // reset/init. Dumps list their sizes, not their contents. A pointer stays valid until that blob is
+    // re-allocated or freed.
+    void* (*blob_alloc)(const char* name, uint64_t bytes); // (re)creates it zero-filled; returns its data
+    void* (*blob_get)(const char* name, uint64_t* bytes);  // NULL if there is no such blob
+    void (*blob_free)(const char* name);
+    // Decodes an audio file (WAV/MP3/FLAC; asset path or absolute path) into a blob of interleaved float
+    // samples. Works headless. Returns false (and logs why) on failure.
+    bool (*decode_audio)(const char* path, const char* blob, GamicAudioInfo* info);
+
+    // music: one song whose position is the game's clock (rhythm games). The song is interleaved float
+    // PCM in a blob. music_time() is the song position at the start of the current tick, derived from
+    // ticks since music_play, so simulation is deterministic; with an audio device the engine keeps what
+    // the player hears aligned with it (latency compensated, drift corrected).
+    bool (*music_set)(const char* blob, uint32_t channels, uint32_t sample_rate); // stops any current song
+    void (*music_play)(double from_seconds); // start or seek
+    void (*music_pause)(void);
+    double (*music_time)(void);
+    bool (*music_playing)(void);
+    void (*music_set_volume)(float volume);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

@@ -19,6 +19,8 @@ public:
     uint32_t plays() const { return plays_; }
     std::string device_name() const;   // "" when disabled
     uint32_t active_voices() const;    // voices currently playing
+    void* engine_handle() const;       // ma_engine* when enabled, else null (used by Music)
+    double output_latency() const;     // seconds from writing a sample to hearing it (device buffer)
 
 private:
     struct Impl;

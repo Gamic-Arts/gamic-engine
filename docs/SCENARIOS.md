@@ -45,7 +45,8 @@ registered as a ctest (`scenario.<name>`).
 The dump (also from `{"cmd":"dump"}`) is `{"tick", "game", "state": {...game state...},
 "entities": {"<name or name#index>": {"id", "name", "<Component>": {...}}}}`, so paths look like
 `/state/score` and `/entities/crate_5/RigidBody/linear_velocity/1`. Open a `dump_state` file to see
-every available path.
+every available path. When the game uses music or blobs, the dump also has `/music/{playing,time,duration}`
+and `/blobs/<name>` (size in bytes).
 
 **Timing:** "frame N" = the moment N ticks have completed. Input at frame N affects tick N.
 A screenshot at frame 0 shows the state right after `init`; at frame `frames`, the final state.

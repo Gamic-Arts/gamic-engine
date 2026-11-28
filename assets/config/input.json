@@ -6,6 +6,8 @@
     "move_down":  ["S", "Down"],
     "turn_left":  ["Q"],
     "turn_right": ["E"],
-    "jump":       ["Space"]
+    "jump":       ["Space"],
+    "music":      ["M"],
+    "music_seek": ["N"]
   }
 }

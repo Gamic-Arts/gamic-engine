@@ -22,6 +22,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <optional>
+#include <span>
 #include <type_traits>
 #include <vector>
 
@@ -181,6 +182,35 @@ public:
     }
     void apply_impulse(Entity e, Vec3 impulse) const { api_->apply_impulse(e, impulse); }
 
+    // ---- blobs: engine-owned arrays by name (survive hot reload, cleared on reset). For data that
+    // doesn't fit the fixed-size state: song samples, beat grids, generated levels. T must be POD.
+    template <class T> std::span<T> blob_alloc(const char* name, size_t count) const {
+        static_assert(std::is_trivially_copyable_v<T>, "blob element types must be trivially copyable");
+        return {static_cast<T*>(api_->blob_alloc(name, count * sizeof(T))), count};
+    }
+    template <class T> std::span<T> blob(const char* name) const { // empty if missing
+        uint64_t bytes = 0;
+        void* p = api_->blob_get(name, &bytes);
+        return p ? std::span<T>{static_cast<T*>(p), static_cast<size_t>(bytes / sizeof(T))} : std::span<T>{};
+    }
+    void blob_free(const char* name) const { api_->blob_free(name); }
+    // Decodes WAV/MP3/FLAC (asset path or absolute) into a blob of interleaved floats.
+    std::optional<GamicAudioInfo> decode_audio(const char* path, const char* blob_name) const {
+        GamicAudioInfo info{};
+        if (api_->decode_audio(path, blob_name, &info)) return info;
+        return std::nullopt;
+    }
+
+    // ---- music: one song whose position is the game clock (deterministic: derived from ticks).
+    bool music_set(const char* blob_name, uint32_t channels, uint32_t sample_rate) const {
+        return api_->music_set(blob_name, channels, sample_rate);
+    }
+    void music_play(double from_seconds = 0) const { api_->music_play(from_seconds); }
+    void music_pause() const { api_->music_pause(); }
+    double music_time() const { return api_->music_time(); } // song seconds at the start of this tick
+    bool music_playing() const { return api_->music_playing(); }
+    void music_volume(float v) const { api_->music_set_volume(v); }
+
     // UI in input mode: buttons return true on the tick they are clicked. Pair with View::ui().
     ui::Ui ui(ui::Style style = {}) const { return ui::Ui{api_, width, height, ui::Ui::Mode::Input, style}; }
 
@@ -192,10 +222,23 @@ private:
 class View : public detail::WorldAccess<false> {
 public:
     View(const GamicEngineAPI* api, const GamicRenderInfo* info)
-        : WorldAccess(api), alpha(info->alpha), width(info->width), height(info->height) {}
+        : WorldAccess(api), alpha(info->alpha), width(info->width), height(info->height), dt(info->dt) {}
 
     float alpha;           // interpolation factor between the last two ticks
     int32_t width, height; // virtual resolution (UI space)
+    double dt;             // fixed timestep, seconds
+
+    // Song position matching what this frame shows (interpolated like transforms).
+    double music_time() const {
+        const double t = api_->music_time();
+        return api_->music_playing() ? t - (1.0 - alpha) * dt : t;
+    }
+    // Read-only blob access (see Game::blob).
+    template <class T> std::span<const T> blob(const char* name) const {
+        uint64_t bytes = 0;
+        const void* p = api_->blob_get(name, &bytes);
+        return p ? std::span<const T>{static_cast<const T*>(p), static_cast<size_t>(bytes / sizeof(T))} : std::span<const T>{};
+    }
 
     void clear(GamicColor color) const { api_->set_clear_color(color); }
     void text(Vec2 pos, const char* str, float scale = 1.5f, GamicColor color = kWhite) const {

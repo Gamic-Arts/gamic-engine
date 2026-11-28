@@ -154,6 +154,7 @@ bool App::setup(std::string* error) {
     serializer_ = std::make_unique<Serializer>(world_, *assets_, assets_dir_);
     physics_ = std::make_unique<PhysicsWorld>();
     audio_.init(!args_.headless && args_.audio);
+    music_.attach(&audio_);
 
     for (const GamicTypeDesc* d : kBuiltinTypes)
         if (!world_.register_type(type_from_desc(*d, true), nullptr, error)) return false;
@@ -194,6 +195,7 @@ bool App::setup(std::string* error) {
 void App::teardown() {
     server_.stop();
     inspector_.shutdown();
+    music_.clear();
     world_.clear();
     if (physics_) physics_->reset();
     audio_.shutdown();
@@ -260,6 +262,8 @@ void App::init_game(uint64_t seed) {
     log_set_tick(0);
     world_.clear();
     physics_->reset();
+    music_.clear();
+    blobs_.clear();
     state_ = state_type_.defaults;
     if (state_.empty()) state_.resize(1);
     prev_owner_.clear();
@@ -306,6 +310,12 @@ nlohmann::json App::dump() {
     j["game"] = game_.exports() ? game_.exports()->name : "";
     j["state"] = serializer_->instance_to_json(state_type_, state_.data());
     j["entities"] = serializer_->world_to_json();
+    if (nlohmann::json m = music_.status(tick_, timestep_.step); !m.is_null()) j["music"] = m;
+    if (!blobs_.empty()) {
+        nlohmann::json b = nlohmann::json::object();
+        for (const auto& [name, bytes] : blobs_) b[name] = bytes.size();
+        j["blobs"] = b;
+    }
     return j;
 }
 

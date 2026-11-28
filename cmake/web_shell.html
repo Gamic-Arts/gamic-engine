@@ -18,7 +18,12 @@
 <script>
   const status = document.getElementById('status');
   if (!navigator.gpu) status.textContent = 'This browser has no WebGPU. Try a current Chrome, Edge or Safari.';
+  // URL query → command-line flags (the ones shipping builds take: scene, seed, width, height):
+  // index.html?scene=scenes/cafe_guest.json&seed=7 runs with --scene scenes/cafe_guest.json --seed 7.
+  const args = [];
+  for (const [k, v] of new URLSearchParams(location.search)) if (/^(scene|seed|width|height)$/.test(k)) args.push('--' + k, v);
   var Module = {
+    arguments: args,
     canvas: document.getElementById('canvas'),
     setStatus(text) { if (navigator.gpu) status.textContent = text || ''; },
     print: (t) => console.log(t),

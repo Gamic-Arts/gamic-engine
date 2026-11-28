@@ -77,7 +77,11 @@ fn shadow_factor(light_pos: vec4f, texel: f32, ndl: f32) -> f32 {
 @fragment
 fn fs_main(i: VSOut) -> @location(0) vec4f {
     let inst = instances[i.instance];
-    let base = textureSample(albedo, albedo_smp, i.uv) * inst.color;
+    let tex = textureSample(albedo, albedo_smp, i.uv);
+    if (tex.a < 0.5) {
+        discard; // alpha-tested texels (hair strands, lashes, cut-outs); untextured meshes sample white
+    }
+    let base = tex * inst.color;
     let n = normalize(i.normal);
     let l = normalize(-frame.light_dir.xyz);
     let ndl = max(dot(n, l), 0.0);

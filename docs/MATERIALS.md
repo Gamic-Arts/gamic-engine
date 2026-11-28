@@ -2,6 +2,9 @@
 
 ## Materials
 
+The built-in lit shader alpha-tests its texture: texels with alpha below 0.5 are discarded (hair,
+lashes, foliage cut-outs). Untextured meshes sample white, so they are unaffected.
+
 A material is a JSON file under `assets/materials/` pointing at a WGSL shader plus render state:
 
 ```json

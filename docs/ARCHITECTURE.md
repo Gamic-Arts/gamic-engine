@@ -102,6 +102,15 @@ the player hears matches the clock, small drift is corrected by nudging pitch (Â
 (> 80 ms) by seeking; `/music/drift_ms` and `/music/resyncs` in the dump show how well it holds.
 Engine pause (P) holds the audio. `View::music_time()` interpolates like transforms.
 
+## UI documents
+
+`engine/src/ui` hosts RmlUi: a render bridge (retained geometry in the renderer, premultiplied
+alpha, scissor, transforms; drawn after the immediate-mode UI), a system bridge (sim-time clock,
+log), the game state as the "game" data model (scalar fields via reflection, two-way), and
+`action(...)` events queued for the tick. The context is updated inside `tick()` from the per-tick
+pointer (before the game's update) and again after it (bindings), so UI behavior is deterministic.
+See docs/UI.md.
+
 ## Timestamped input
 
 Besides per-tick action/pointer state, each tick gets the input events that happened during it

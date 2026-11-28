@@ -37,7 +37,7 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(ROOT, "assets")
 MANIFEST = os.path.join(ASSETS, "manifest.json")
 ASSET_EXT = {".png": "texture", ".gltf": "mesh", ".glb": "mesh", ".wav": "sound", ".wgsl": "shader", ".ttf": "font",
-             ".otf": "font"}
+             ".otf": "font", ".rml": "ui", ".rcss": "ui-style"}
 MATERIAL_KEYS = {"shader", "post", "blend", "cull", "depth_test", "depth_write"}
 COMPONENT_SIZE = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
 TYPE_COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
@@ -177,11 +177,25 @@ def inspect_wgsl(path, rep):
 
 
 def inspect_font(path, rep):
+    """Signature + family/style names (UI documents use the family name in font-family)."""
     with open(path, "rb") as f:
-        tag = f.read(4)
-    if tag not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
-        rep.err(rel(path), "not a TrueType/OpenType font (convert WOFF/WOFF2 to TTF first)")
-    return {}
+        data = f.read()
+    if data[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+        rep.err(rel(path), "not a TrueType/OpenType font (convert WOFF with tools/woff_to_ttf.py)")
+        return {}
+    num = struct.unpack(">H", data[4:6])[0]
+    names = {}
+    for i in range(num):
+        tag, _, off, _ = struct.unpack(">4sIII", data[12 + i * 16: 28 + i * 16])
+        if tag != b"name":
+            continue
+        _, count, strings = struct.unpack(">HHH", data[off: off + 6])
+        for k in range(count):
+            plat, enc, lang, nid, length, soff = struct.unpack(">HHHHHH", data[off + 6 + k * 12: off + 18 + k * 12])
+            raw = data[off + strings + soff: off + strings + soff + length]
+            if nid in (1, 2) and nid not in names:
+                names[nid] = raw.decode("utf-16-be" if plat in (0, 3) else "latin-1", "replace")
+    return {"family": names.get(1, "?"), "style": names.get(2, "?")}
 
 
 def inspect_material(path, rep):
@@ -216,7 +230,8 @@ def inspect_material(path, rep):
 
 
 # ---- references ------------------------------------------------------------------------------
-REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs|materials|shaders|fonts)/[^"]+)"')
+REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs|materials|shaders|fonts|ui)/[^"]+)"')
+RML_REF_RE = re.compile(r'(?:href|src)="([^"]+)"')
 
 
 def collect_references(rep):
@@ -233,6 +248,12 @@ def collect_references(rep):
         with open(path) as f:
             for m in REF_RE.finditer(f.read()):
                 refs.add((m.group(1), rel(path)))
+    # UI documents reference stylesheets/images relative to themselves.
+    for path in walk({".rml", ".rcss"}):
+        with open(path) as f:
+            for m in RML_REF_RE.finditer(f.read()):
+                target = os.path.normpath(os.path.join(os.path.dirname(rel(path)), m.group(1))).replace(os.sep, "/")
+                refs.add((target, rel(path)))
     # Game sources: games/ (engine repo samples) and src/ (a game repo).
     for d, _, files in (w for top in ("games", "src") for w in os.walk(os.path.join(ROOT, top))):
         for f in files:

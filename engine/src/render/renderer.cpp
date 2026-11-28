@@ -59,6 +59,36 @@ void Renderer::update_texture(uint32_t id, int x, int y, int w, int h, const uin
     queue_.WriteTexture(&dst, rgba, size_t(row_bytes) * size_t(h - 1) + size_t(w) * 4, &src, &size);
 }
 
+void Renderer::release_texture(uint32_t id) {
+    if (id > 0 && id < textures_.size()) textures_[id] = GpuTexture{};
+}
+
+uint32_t Renderer::ui_create_geometry(const UiVertex* v, uint32_t nv, const int* idx, uint32_t ni) {
+    static_assert(sizeof(UiVertex) == 20, "UiVertex must match Rml::Vertex");
+    if (!device_ || !v || !idx || nv == 0 || ni == 0) return 0;
+    uint32_t h;
+    if (!ui_free_.empty()) h = ui_free_.back(), ui_free_.pop_back();
+    else h = static_cast<uint32_t>(ui_geometry_.size()), ui_geometry_.emplace_back();
+    UiGeometry& g = ui_geometry_[h];
+    g.vb = create_buffer(wgpu::BufferUsage::Vertex, v, uint64_t(nv) * sizeof(UiVertex), "ui vb");
+    g.ib = create_buffer(wgpu::BufferUsage::Index, idx, uint64_t(ni) * sizeof(int), "ui ib");
+    g.index_count = ni;
+    return h;
+}
+
+void Renderer::ui_release_geometry(uint32_t h) {
+    if (h == 0 || h >= ui_geometry_.size() || !ui_geometry_[h].vb) return;
+    ui_geometry_[h] = UiGeometry{};
+    ui_free_.push_back(h);
+}
+
+void Renderer::ui_draw(uint32_t geometry, Vec2 translation, uint32_t texture, const Mat4* transform, const int* sc) {
+    if (!device_ || geometry == 0 || geometry >= ui_geometry_.size() || !ui_geometry_[geometry].vb) return;
+    UiDraw d{geometry, translation, texture, transform ? *transform : Mat4{}, sc != nullptr, 0, 0, 0, 0};
+    if (sc) d.sx = sc[0], d.sy = sc[1], d.sw = sc[2], d.sh = sc[3];
+    ui_draws_.push_back(d);
+}
+
 void Renderer::set_mesh(uint32_t id, const MeshData& mesh) {
     if (!device_ || id == 0 || mesh.vertices.empty() || mesh.indices.empty()) return;
     if (meshes_.size() <= id) meshes_.resize(id + 1);
@@ -96,6 +126,7 @@ void Renderer::begin_frame(const FrameParams& params) {
     fx_batches_.clear();
     screen_vertices_.clear();
     screen_batches_.clear();
+    ui_draws_.clear();
     sprite_seq_ = mesh_seq_ = 0;
 }
 

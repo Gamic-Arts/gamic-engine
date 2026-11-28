@@ -5,6 +5,8 @@
 
 #include <gamic/game.h>
 
+#include <SDL3/SDL_filesystem.h>
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -274,6 +276,28 @@ int App::run_validate() {
     });
     world_.clear();
 
+    // UI documents: load each one and report RmlUi errors/warnings (unknown properties, bad bindings).
+    if (ui_.ready()) {
+        std::error_code ec;
+        const fs::path ui_dir = fs::path(assets_dir_) / "ui";
+        for (auto it = fs::recursive_directory_iterator(ui_dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (it->path().extension() != ".rml") continue;
+            const std::string rel = fs::relative(it->path(), assets_dir_).generic_string();
+            // ui/<name>/... belongs to game <name> when such a game library exists (engine repo: testbed, orbs).
+            const fs::path sub = fs::relative(it->path(), ui_dir);
+            const std::string owner = sub.has_parent_path() ? sub.begin()->string() : "";
+            const char* base = SDL_GetBasePath();
+            if (!owner.empty() && owner != game_name &&
+                fs::exists(fs::path(base ? base : "") / ("libgame_" + owner + ".dylib"), ec))
+                continue;
+            ui_.take_messages();
+            std::string err;
+            ++checked;
+            if (!ui_.load(rel, &err)) problems.push_back(rel + ": " + err);
+            for (const std::string& m : ui_.take_messages()) problems.push_back(rel + ": " + m);
+        }
+        ui_.clear();
+    }
     json summary = {{"game", game_name}, {"checked", checked}, {"problems", problems},
                     {"result", problems.empty() ? "pass" : "fail"}};
     for (const auto& p : problems) GAMIC_ERROR("validate", "%s", p.c_str());

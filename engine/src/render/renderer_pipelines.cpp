@@ -13,8 +13,8 @@
 namespace gamic {
 namespace {
 
-const char* const kEngineShaders[] = {"common.wgsl", "mesh.wgsl", "shadow.wgsl", "sprite.wgsl", "line.wgsl",
-                                      "fx.wgsl", "blit.wgsl", "post.wgsl", "material.wgsl", "post_material.wgsl"};
+const char* const kEngineShaders[] = {"common.wgsl", "mesh.wgsl",     "shadow.wgsl",   "sprite.wgsl",        "line.wgsl", "fx.wgsl",
+                                      "blit.wgsl",   "post.wgsl",     "material.wgsl", "post_material.wgsl", "ui.wgsl"};
 
 int count_lines(const std::string& s) {
     int n = 0;
@@ -117,6 +117,9 @@ wgpu::RenderPipeline make_pipeline(const wgpu::Device& device, const PipeSpec& s
     wgpu::BlendState alpha;
     alpha.color = {wgpu::BlendOperation::Add, wgpu::BlendFactor::SrcAlpha, wgpu::BlendFactor::OneMinusSrcAlpha};
     alpha.alpha = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One, wgpu::BlendFactor::OneMinusSrcAlpha};
+    wgpu::BlendState premul;
+    premul.color = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One, wgpu::BlendFactor::OneMinusSrcAlpha};
+    premul.alpha = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One, wgpu::BlendFactor::OneMinusSrcAlpha};
     wgpu::BlendState additive;
     additive.color = {wgpu::BlendOperation::Add, wgpu::BlendFactor::SrcAlpha, wgpu::BlendFactor::One};
     additive.alpha = {wgpu::BlendOperation::Add, wgpu::BlendFactor::Zero, wgpu::BlendFactor::One};
@@ -140,6 +143,7 @@ wgpu::RenderPipeline make_pipeline(const wgpu::Device& device, const PipeSpec& s
     target.format = s.color;
     if (s.blend == BlendMode::Alpha) target.blend = &alpha;
     if (s.blend == BlendMode::Additive) target.blend = &additive;
+    if (s.blend == BlendMode::Premultiplied) target.blend = &premul;
     wgpu::FragmentState fs;
     fs.module = *s.module;
     fs.entryPoint = s.fs;
@@ -174,9 +178,9 @@ const wgpu::VertexAttribute kMeshAttrs[] = {attr(VF::Float32x3, offsetof(MeshVer
 
 bool Renderer::build_pipelines(std::string* error) {
     std::string err;
-    const char* names[] = {"mesh.wgsl", "shadow.wgsl", "sprite.wgsl", "line.wgsl", "fx.wgsl", "blit.wgsl", "post.wgsl"};
-    wgpu::ShaderModule mods[7];
-    for (int i = 0; i < 7; ++i) {
+    const char* names[] = {"mesh.wgsl", "shadow.wgsl", "sprite.wgsl", "line.wgsl", "fx.wgsl", "blit.wgsl", "post.wgsl", "ui.wgsl"};
+    wgpu::ShaderModule mods[8];
+    for (int i = 0; i < 8; ++i) {
         std::string src = load_shader_source(names[i], &err);
         if (!src.empty()) mods[i] = compile(src, std::string("engine/shaders/") + names[i], 0, &err);
         if (!mods[i]) {
@@ -185,7 +189,7 @@ bool Renderer::build_pipelines(std::string* error) {
         }
     }
     const wgpu::ShaderModule &m_mesh = mods[0], &m_shadow = mods[1], &m_sprite = mods[2], &m_line = mods[3],
-                             &m_fx = mods[4], &m_blit = mods[5], &m_post = mods[6];
+                             &m_fx = mods[4], &m_blit = mods[5], &m_post = mods[6], &m_ui = mods[7];
 
     auto pipeline_layout = [&](std::initializer_list<wgpu::BindGroupLayout> groups) {
         std::vector<wgpu::BindGroupLayout> v(groups);
@@ -200,6 +204,7 @@ bool Renderer::build_pipelines(std::string* error) {
     const wgpu::PipelineLayout pl_line = pipeline_layout({bgl_camera_});
     const wgpu::PipelineLayout pl_blit = pipeline_layout({bgl_texture_});
     const wgpu::PipelineLayout pl_post = pipeline_layout({bgl_post_});
+    const wgpu::PipelineLayout pl_ui = pipeline_layout({bgl_ui_, bgl_texture_});
 
     const wgpu::VertexAttribute skin_attrs[] = {attr(VF::Float32x3, offsetof(SkinnedVertex, px), 0),
                                                 attr(VF::Float32x3, offsetof(SkinnedVertex, nx), 1),
@@ -224,6 +229,10 @@ bool Renderer::build_pipelines(std::string* error) {
     const wgpu::VertexBufferLayout vb_sprite = vbl(sprite_attrs, 3, sizeof(SpriteVertex));
     const wgpu::VertexBufferLayout vb_line = vbl(line_attrs, 2, sizeof(LineVertex));
     const wgpu::VertexBufferLayout vb_fx = vbl(fx_attrs, 3, sizeof(FxVertex));
+    const wgpu::VertexAttribute ui_attrs[] = {attr(VF::Float32x2, offsetof(UiVertex, x), 0),
+                                              attr(VF::Unorm8x4, offsetof(UiVertex, rgba), 1),
+                                              attr(VF::Float32x2, offsetof(UiVertex, u), 2)};
+    const wgpu::VertexBufferLayout vb_ui = vbl(ui_attrs, 3, sizeof(UiVertex));
 
     using T = wgpu::PrimitiveTopology;
     using C = wgpu::CompareFunction;
@@ -258,6 +267,7 @@ bool Renderer::build_pipelines(std::string* error) {
                      C::Always, false, hdr});
     p.composite = mk({"composite", &m_post, "vs_main", "fs_composite", nullptr, &pl_post, T::TriangleList, B::Opaque, false,
                       C::Always, false, ldr});
+    p.ui = mk({"ui", &m_ui, "vs_main", "fs_main", &vb_ui, &pl_ui, T::TriangleList, B::Premultiplied, false, C::Always, false, ldr});
     if (surface_)
         p.blit = mk({"blit", &m_blit, "vs_main", "fs_main", nullptr, &pl_blit, T::TriangleList, B::Opaque, false, C::Always,
                      false, surface_format_});

@@ -184,6 +184,20 @@ GamicVec2 api_measure_text_font(GamicFont font, float px, const char* text) {
     if (font.id == 0) return g_app->renderer().measure_text(text, px / 10.0f);
     return g_app->fonts().measure(font.id, px, text);
 }
+uint32_t api_ui_load(const char* path) {
+    if (!path) return 0;
+    std::string err;
+    uint32_t id = g_app->ui().load(path, &err);
+    if (!id) GAMIC_ERROR("ui", "ui_load(\"%s\"): %s", path, err.c_str());
+    return id;
+}
+void api_ui_show(uint32_t doc, bool visible) { g_app->ui().show(doc, visible); }
+uint32_t api_ui_actions(GamicUiAction* out, uint32_t cap) {
+    const auto& a = g_app->ui().actions();
+    if (out)
+        for (uint32_t i = 0; i < cap && i < a.size(); ++i) out[i] = a[i];
+    return static_cast<uint32_t>(a.size());
+}
 uint32_t api_get_input_events(GamicInputEvent* out, uint32_t cap) {
     const auto& ev = g_app->api_input_events();
     if (out)
@@ -266,6 +280,9 @@ void App::build_api() {
     api_.load_font = api_load_font;
     api_.draw_text_font = api_draw_text_font;
     api_.measure_text_font = api_measure_text_font;
+    api_.ui_load = api_ui_load;
+    api_.ui_show = api_ui_show;
+    api_.ui_actions = api_ui_actions;
 }
 
 } // namespace gamic

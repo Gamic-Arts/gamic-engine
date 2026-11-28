@@ -62,13 +62,15 @@ engine/src/assets/     path <-> handle registry, builtin meshes, glTF (cgltf), s
 engine/src/physics/    Jolt bodies + CharacterVirtual synced with ECS components
 engine/src/audio/      miniaudio playback (disabled headless)
 engine/src/debug/      TCP debug server, ImGui inspector
+engine/src/ui/         RmlUi documents (render/system bridges, data model, actions)
+engine/src/fx/         particles + trails
 engine/src/host/       game dylib loading, hot reload, crash guard
 engine/src/{core,input,scenario}/  logging/args/timestep, action input, scenario format
 games/testbed/src/testbed.cpp      3D test game  games/orbs/src/orbs.cpp   2D sample
 cmake/Gamic.cmake      gamic_add_game / gamic_add_game_tests for game repos
 assets/                config/ scenes/ prefabs/ scenarios/ textures/ models/ sounds/ materials/ shaders/ fonts/
 tools/                 gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py, woff_to_ttf.py
-docs/                  ARCHITECTURE, SCENES, SCENARIOS, MATERIALS, DEBUG_SERVER, ROADMAP (planned engine work)
+docs/                  ARCHITECTURE, SCENES, SCENARIOS, MATERIALS, UI, DEBUG_SERVER, ROADMAP (planned engine work)
 ```
 
 ## Writing game code
@@ -123,7 +125,9 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   sRGB, post shader), `ParticleEmitter`, `Trail`, meshes from code (`gamic/meshes.h` + `g.create_mesh`),
   screen quads and TrueType text in render. Read docs/MATERIALS.md before writing shaders.
 - Prefer data in scenes/prefabs (tuning values in components) over constants in code.
-- In-game UI: write ONE layout method taking `const ui::Ui&`; call it with `g.ui()` in update (buttons
+- Screens and menus: RmlUi documents in `assets/ui/` (HTML/CSS-like, bound to the state, clicks ->
+  `g.ui_actions()`, scenarios click `"#id"`). Read docs/UI.md (incl. RmlUi vs browser CSS).
+- HUD / in-world UI: write ONE layout method taking `const ui::Ui&`; call it with `g.ui()` in update (buttons
   return clicks) and `v.ui()` in render (draws). Pointer input is per-tick and scriptable
   (`{"frame": N, "pointer": [x, y], "down": true}`), so UI is testable.
 

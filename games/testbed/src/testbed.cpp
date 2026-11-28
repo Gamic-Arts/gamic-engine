@@ -34,15 +34,26 @@ struct Testbed {
     float jump_time = -1;         // exact time of the latest "jump" key press
     Vec2 drag_start;
     float drag_time = 0;
+    int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
+    int volume = 5;               // bound two-way to the menu's slider
+    uint32_t menu = 0;            // UI document id
 
     void init(Game& g) {
+        g.create_mesh("arch", meshes::torus(7.0f, 0.3f, 48, 10, kPi)); // before the scene refers to "gen:arch"
         g.load_start_scene("scenes/testbed.json");
+        spawn_glow_ring(g);
+        if (g.find("rml_menu")) g.ui_show(menu = g.ui_document("ui/testbed/menu.rml"));
         if (auto jump = g.decode_audio("sounds/jump.wav", "jump.pcm")) decoded_frames = int(jump->frames);
         make_click_track(g);
     }
 
     void update(Game& g) {
         if (hud(g.ui())) clicks++;
+        update_effects_demo(g);
+        for (const UiAction& a : g.ui_actions()) {
+            if (a.is("play")) plays++;
+            if (a.is("hide")) g.ui_show(menu, false);
+        }
         update_music(g);
         read_input_events(g);
 
@@ -111,7 +122,46 @@ struct Testbed {
 
     void render(View& v) const {
         v.clear(rgba(0.5f, 0.62f, 0.75f));
-        hud(v.ui());
+        // Material globals: [0].x time, [1] sky zenith, [2] sky horizon (scenes/testbed_fx.json).
+        v.globals({rgba(float(v.time()), 0, 0, 0), rgba(0.02f, 0.03f, 0.08f), rgba(0.35f, 0.12f, 0.45f)});
+        ui::Style style;
+        if (v.find("streak")) { // scenes/testbed_fx.json: additive screen streak + TrueType text
+            v.quad({{180, 560}, {1100, 600}, {1100, 612}, {180, 574}}, rgba(0.4f, 0.9f, 1.0f, 0.8f), true);
+            style.font = v.font("fonts/rajdhani-semibold.ttf");
+            v.text(style.font, {40, 96}, "GAMIC  FX  \u2014  materials, bloom, particles", 40, rgba(0.85f, 0.95f, 1.0f));
+        }
+        hud(v.ui(style));
+    }
+
+    // scenes/testbed_fx.json: the orb circles (its Trail follows) and sparks burst from it every 10 ticks.
+    static void update_effects_demo(Game& g) {
+        Entity orb = g.find("orb");
+        auto* t = orb ? g.get<Transform>(orb) : nullptr;
+        if (!t) return;
+        const float a = float(g.tick) * 0.08f;
+        t->position = Vec3{std::cos(a) * 6.0f, 3.0f + std::sin(a * 2) * 0.8f, std::sin(a) * 6.0f};
+        if (g.tick % 10 == 0)
+            if (Entity sparks = g.find("sparks")) g.particle_burst(sparks, t->position, 40, rgba(0.6f, 2.5f, 1.4f));
+    }
+
+    // 64 cubes sharing mesh + material: the renderer draws them as one instanced call.
+    static void spawn_glow_ring(Game& g) {
+        Entity ring = g.find("glow_ring");
+        if (!ring) return;
+        const GamicMaterial glow = g.material("materials/glow.json");
+        for (int i = 0; i < 64; ++i) {
+            const float a = float(i) / 64.0f * 2 * kPi;
+            Entity e = g.create(format("glow_cube_%d", i));
+            auto* t = g.add<Transform>(e);
+            *t = Transform{{std::cos(a) * 9.0f, 1.5f + std::sin(a * 3) * 1.5f, std::sin(a) * 9.0f}, {0, 0, 0, 1}, {0.7f, 0.7f, 0.7f}};
+            auto* mr = g.add<MeshRenderer>(e);
+            mr->mesh = g.mesh("builtin:cube");
+            mr->material = glow;
+            mr->color = i % 2 ? rgba(0.2f, 0.9f, 1.0f) : rgba(1.0f, 0.6f, 0.2f);
+            mr->cast_shadows = false;
+            mr->params[0] = 1.2f + float(i % 4) * 0.6f; // brightness (> 1 blooms)
+            mr->params[1] = a;                          // pulse phase
+        }
     }
 
     // One layout for both phases: in update it reports the click, in render it draws.
@@ -126,6 +176,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, plays, volume, menu)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter)

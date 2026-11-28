@@ -1,0 +1,68 @@
+{
+  "description": "RmlUi document: text bound to game state, clicking #play by element id sends an action, #hide hides the document (golden image of the menu).",
+  "game": "testbed",
+  "scene": "scenes/testbed_menu.json",
+  "frames": 40,
+  "input": [
+    {
+      "frame": 10,
+      "click": "#play"
+    },
+    {
+      "frame": 14,
+      "click": "#play"
+    },
+    {
+      "frame": 30,
+      "click": "#hide"
+    }
+  ],
+  "screenshots": [
+    {
+      "frame": 20,
+      "path": "out/testbed_menu/menu.png",
+      "golden": "tests/golden/testbed_menu/menu.png"
+    }
+  ],
+  "expect": [
+    {
+      "path": "/ui/elements/play/visible",
+      "op": "==",
+      "value": true,
+      "frame": 5
+    },
+    {
+      "path": "/state/plays",
+      "op": "==",
+      "value": 0,
+      "frame": 10
+    },
+    {
+      "path": "/state/plays",
+      "op": "==",
+      "value": 1,
+      "frame": 12
+    },
+    {
+      "path": "/ui/elements/plays/text",
+      "op": "==",
+      "value": "Played 2 times",
+      "frame": 20
+    },
+    {
+      "path": "/state/plays",
+      "op": "==",
+      "value": 2
+    },
+    {
+      "path": "/ui/documents/ui~1testbed~1menu.rml/visible",
+      "op": "==",
+      "value": false
+    },
+    {
+      "path": "/ui/elements/play/visible",
+      "op": "==",
+      "value": false
+    }
+  ]
+}

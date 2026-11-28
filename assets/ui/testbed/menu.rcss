@@ -1,0 +1,44 @@
+body {
+    width: 100%;
+    height: 100%;
+    font-family: Rajdhani SemiBold;
+    font-weight: 600;
+    color: #e8f4ff;
+}
+#panel {
+    position: absolute;
+    right: 40dp;
+    top: 120dp;
+    width: 320dp;
+    padding: 20dp 24dp;
+    background-color: #0a1020d0;
+    border: 1dp #3ac8ff80;
+    border-radius: 10dp;
+}
+h1 {
+    display: block;
+    font-size: 40dp;
+    color: #5dff9d;
+    font-effect: glow(3dp #5dff9d80);
+    margin-bottom: 8dp;
+}
+p { display: block; font-size: 20dp; margin: 4dp 0; }
+.dim { color: #9ab0c8; }
+.row { display: flex; gap: 12dp; margin-top: 14dp; }
+button {
+    display: block;
+    flex: 1;
+    padding: 10dp 0;
+    text-align: center;
+    font-size: 22dp;
+    background-color: #1a2a44;
+    border: 1dp #3ac8ff;
+    border-radius: 6dp;
+    transition: background-color 0.15s;
+}
+button:hover { background-color: #2a4a74; }
+button:active { background-color: #3ac8ff; color: #04101c; }
+input.range { display: block; width: 100%; height: 14dp; margin-top: 10dp; }
+input.range slidertrack { height: 4dp; margin-top: 5dp; background-color: #3ac8ff40; }
+input.range sliderbar { width: 14dp; height: 14dp; border-radius: 7dp; background-color: #3ac8ff; }
+input.range sliderarrowdec, input.range sliderarrowinc { width: 0; height: 0; }

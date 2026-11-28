@@ -1,0 +1,18 @@
+<rml>
+<head>
+    <title>Testbed menu</title>
+    <link type="text/rcss" href="menu.rcss"/>
+</head>
+<body data-model="game">
+    <div id="panel">
+        <h1>TESTBED</h1>
+        <p id="plays">Played {{ plays }} times</p>
+        <p class="dim" data-if="plays > 0">Volume {{ volume }}</p>
+        <input type="range" id="volume" min="0" max="10" step="1" data-value="volume"/>
+        <div class="row">
+            <button id="play" data-event-click="action('play')">Play</button>
+            <button id="hide" data-event-click="action('hide', 'menu')">Hide</button>
+        </div>
+    </div>
+</body>
+</rml>

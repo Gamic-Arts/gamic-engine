@@ -22,6 +22,8 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 #include <optional>
 #include <span>
@@ -85,6 +87,20 @@ public:
 
 private:
     const GamicEngineAPI* api_;
+};
+
+// A click on a UI document element with data-event-click="action('name', args...)".
+struct UiAction {
+    GamicUiAction raw;
+    bool is(const char* name) const { return std::strcmp(raw.name, name) == 0; }
+    const char* element() const { return raw.element; }
+    const char* text(uint32_t i) const { return i < raw.arg_count ? raw.args[i] : ""; }
+    double number(uint32_t i, double fallback = 0) const {
+        if (i >= raw.arg_count) return fallback;
+        char* end = nullptr;
+        const double v = std::strtod(raw.args[i], &end);
+        return end != raw.args[i] ? v : fallback;
+    }
 };
 
 namespace detail {
@@ -237,6 +253,17 @@ public:
     double music_time() const { return api_->music_time(); } // song seconds at the start of this tick
     bool music_playing() const { return api_->music_playing(); }
     void music_volume(float v) const { api_->music_set_volume(v); }
+
+    // ---- UI documents (RmlUi, assets/ui/*.rml): the game state is the data model "game".
+    uint32_t ui_document(const char* path) const { return api_->ui_load(path); } // starts hidden
+    void ui_show(uint32_t document, bool visible = true) const { api_->ui_show(document, visible); }
+    std::vector<UiAction> ui_actions() const { // this tick's clicks, in order
+        std::vector<UiAction> out;
+        GamicUiAction buf[32];
+        const uint32_t n = api_->ui_actions(buf, 32);
+        for (uint32_t i = 0; i < n && i < 32; ++i) out.push_back({buf[i]});
+        return out;
+    }
 
     // UI in input mode: buttons return true on the tick they are clicked. Pair with View::ui().
     ui::Ui ui(ui::Style style = {}) const { return ui::Ui{api_, width, height, ui::Ui::Mode::Input, style}; }

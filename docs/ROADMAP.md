@@ -53,7 +53,11 @@ rendering and UI work below.
    game-supplied shaders with parameters; additive blending; a post chain (engine bloom + game passes
    such as chromatic aberration, grain, glitch); deterministic particle and trail components;
    TrueType fonts (FreeType) for UI and text. Each gets a testbed scenario with a screenshot.
-6. **RmlUi integration (engine).** Render interface on our renderer; documents and styles in
+6. **RmlUi integration (engine).** ✅ Done: RmlUi 6.3 on our FreeType + renderer (retained geometry,
+   premultiplied alpha, scissor, transforms), state as the "game" data model, `action(...)` clicks ->
+   `ui_actions()`, deterministic (tick-driven, sim-time clock), scenario `click: "#id"`, dump
+   `/ui/...`, `--validate` loads documents, hot reload, docs/UI.md, `testbed_menu` golden.
+   Original plan: Render interface on our renderer; documents and styles in
    `assets/ui/` with hot reload; automatic data models from reflection; `g.ui_actions()` queue
    consumed in `update`; scenarios click by element (`{"frame": N, "click": "#play"}`) and assert on
    element visibility; `--validate` reports bad bindings, unknown actions and RmlUi warnings; a doc

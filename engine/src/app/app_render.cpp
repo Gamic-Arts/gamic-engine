@@ -176,6 +176,7 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
     GamicRenderInfo ri{tick_, alpha, renderer_.width(), renderer_.height(), timestep_.step};
     const GamicGameExports* ex = game_.exports();
     game_.guarded("render", [&] { ex->render(state_.data(), &api_, &ri); });
+    ui_.render(fp.time);
     in_render_ = false;
 
     if (physics_debug_)

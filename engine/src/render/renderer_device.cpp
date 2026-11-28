@@ -273,6 +273,7 @@ bool Renderer::create_static_resources(std::string* error) {
                             uniform(2, F, sizeof(PostMaterialUniforms), false)},
                            "post material");
     bgl_globals_ = layout({uniform(0, F, sizeof(globals_), false)}, "globals");
+    bgl_ui_ = layout({uniform(0, wgpu::ShaderStage::Vertex, 80, true)}, "ui draw");
 
     frame_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, kUniformStride, "frame uniforms");
     globals_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, sizeof(globals_), "shader globals");
@@ -381,7 +382,11 @@ void Renderer::shutdown() {
     meshes_.clear();
     materials_.clear();
     pipes_ = {};
-    frame_group_ = object_group_ = camera_group_ = globals_group_ = output_blit_group_ = nullptr;
+    frame_group_ = object_group_ = camera_group_ = globals_group_ = output_blit_group_ = ui_group_ = nullptr;
+    ui_geometry_.assign(1, UiGeometry{});
+    ui_free_.clear();
+    ui_uniforms_ = nullptr;
+    ui_uniform_capacity_ = 0;
     frame_uniforms_ = globals_uniforms_ = post_uniforms_ = post_mat_uniforms_ = nullptr;
     instance_buffer_ = joint_uniforms_ = camera_uniforms_ = vertex_buffer_ = quad_index_buffer_ = nullptr;
     instance_capacity_ = joint_capacity_ = vertex_capacity_ = 0;
@@ -389,7 +394,7 @@ void Renderer::shutdown() {
     scene_target_ = depth_target_ = shadow_map_ = output_ = post_temp_ = nullptr;
     for (int i = 0; i < kBloomLevels; ++i) bloom_view_[i] = nullptr, bloom_[i] = nullptr;
     sampler_nearest_ = sampler_linear_ = sampler_shadow_ = nullptr;
-    bgl_frame_ = bgl_object_ = bgl_material_ = bgl_camera_ = bgl_texture_ = bgl_post_ = bgl_post_mat_ = bgl_globals_ = nullptr;
+    bgl_frame_ = bgl_object_ = bgl_material_ = bgl_camera_ = bgl_texture_ = bgl_post_ = bgl_post_mat_ = bgl_globals_ = bgl_ui_ = nullptr;
     if (surface_) surface_.Unconfigure();
     surface_ = nullptr;
     surface_w_ = surface_h_ = 0;

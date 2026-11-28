@@ -73,13 +73,14 @@ int App::run_headless() {
         Vec2 pos;
         double time;    // when it happened (s)
         bool move;
+        std::string click; // UI element id: press now, release next tick
     };
     std::vector<Event> events;
     for (const auto& in : sc.input) {
         const double time = in.time >= 0 ? in.time : static_cast<double>(in.frame) * timestep_.step;
         const uint64_t deliver = in.deliver_frame >= 0 ? static_cast<uint64_t>(in.deliver_frame) : in.frame;
         if (in.has_pointer) {
-            events.push_back({deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move});
+            events.push_back({deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move, in.click});
             continue;
         }
         int idx = action_map_.index_of_name(in.action);
@@ -90,7 +91,7 @@ int App::run_headless() {
                        static_cast<unsigned long long>(in.frame), known.c_str());
             return kExitSetup;
         }
-        events.push_back({deliver, idx, in.down, {}, time, false});
+        events.push_back({deliver, idx, in.down, {}, time, false, {}});
     }
     std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.frame < b.frame; });
 
@@ -122,7 +123,23 @@ int App::run_headless() {
             }
         }
         while (next_event < events.size() && events[next_event].frame == f) {
-            const Event& ev = events[next_event++];
+            const Event ev = events[next_event++];
+            if (!ev.click.empty()) { // press on the element's center now, release next tick
+                Vec2 c;
+                std::string err;
+                if (!ui_.element_center(ev.click, c, &err)) {
+                    failures.push_back("[frame " + std::to_string(f) + "] click #" + ev.click + ": " + err);
+                    continue;
+                }
+                pointer_pos_ = c;
+                pointer_raw_ = pointer_latched_ = true;
+                push_pointer_event(GAMIC_POINTER_DOWN, 0, c, ev.time, f);
+                Event up{f + 1, -1, false, c, ev.time + timestep_.step, false, {}};
+                auto at = std::upper_bound(events.begin() + static_cast<long>(next_event), events.end(), up,
+                                           [](const Event& a, const Event& b) { return a.frame < b.frame; });
+                events.insert(at, up);
+                continue;
+            }
             if (ev.action >= 0) {
                 script[ev.action] = ev.down ? 1 : 0;
                 push_action_event(ev.action, ev.down, ev.time, ev.frame);

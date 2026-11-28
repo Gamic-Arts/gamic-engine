@@ -2,7 +2,9 @@
   "assets": {
     "fonts/rajdhani-semibold.ttf": {
       "bytes": 23864,
+      "family": "Rajdhani SemiBold",
       "sha1": "53d85fdab31a8c3dbaf38703460fbb08fcfbb165",
+      "style": "Regular",
       "type": "font"
     },
     "materials/aberration.json": {
@@ -124,6 +126,16 @@
       "sha1": "d433c83ebc9987764b10a4f98d53a9c1316ea045",
       "type": "texture",
       "width": 16
+    },
+    "ui/testbed/menu.rcss": {
+      "bytes": 1258,
+      "sha1": "16bae376d7c0ed084530529d542a0586afd49dde",
+      "type": "ui-style"
+    },
+    "ui/testbed/menu.rml": {
+      "bytes": 607,
+      "sha1": "acdecfc5c7e5950abbae64034f8633a5af3f1d7f",
+      "type": "ui"
     }
   },
   "generated_by": "tools/asset_pipeline.py"

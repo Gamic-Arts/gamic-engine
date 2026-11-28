@@ -261,6 +261,14 @@ typedef struct GamicInputEvent {
     double music_time;      // song position at that moment (see music_time)
 } GamicInputEvent;
 
+// A UI action: a click on an element with data-event-click="action('name', arg1, ...)" in a document.
+typedef struct GamicUiAction {
+    char name[32];
+    char element[32];   // id of the element that was clicked ("" if it has none)
+    uint32_t arg_count;
+    char args[3][32];   // arguments as text (numbers too, e.g. "2")
+} GamicUiAction;
+
 typedef struct GamicFrameInfo {
     uint64_t tick; // index of the tick being simulated (0-based)
     double dt;     // fixed timestep in seconds
@@ -387,6 +395,12 @@ typedef struct GamicEngineAPI {
     GamicFont (*load_font)(const char* path);
     void (*draw_text_font)(GamicFont font, GamicVec2 position, float px, GamicColor color, const char* text);
     GamicVec2 (*measure_text_font)(GamicFont font, float px, const char* text);
+
+    // UI documents (RmlUi: assets/ui/*.rml + *.rcss; see docs/UI.md). ui_load returns a document id
+    // (0 + logged error on failure); documents start hidden. The game state is the data model "game".
+    uint32_t (*ui_load)(const char* path);
+    void (*ui_show)(uint32_t document, bool visible);
+    uint32_t (*ui_actions)(GamicUiAction* out, uint32_t cap); // this tick's clicks, in order
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

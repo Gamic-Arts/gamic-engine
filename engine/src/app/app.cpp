@@ -173,6 +173,11 @@ bool App::setup(std::string* error) {
     audio_.init(!args_.headless && args_.audio);
     music_.attach(&audio_);
     fonts_.attach(&renderer_, assets_->reserve_texture("internal:font-atlas"));
+    {
+        std::string ui_err;
+        if (!ui_.init(&renderer_, assets_.get(), renderer_.width(), renderer_.height(), assets_dir_, &ui_err))
+            GAMIC_WARN("ui", "%s — UI documents disabled", ui_err.c_str());
+    }
 
     for (const GamicTypeDesc* d : kBuiltinTypes)
         if (!world_.register_type(type_from_desc(*d, true), nullptr, error)) return false;
@@ -217,6 +222,7 @@ void App::teardown() {
     world_.clear();
     if (physics_) physics_->reset();
     audio_.shutdown();
+    ui_.shutdown();
     renderer_.shutdown();
     if (window_) SDL_DestroyWindow(window_);
     window_ = nullptr;
@@ -271,6 +277,7 @@ bool App::register_game_types(bool reloading, std::string* error) {
             GAMIC_WARN("host", "component %s layout changed, migrated:%s", t.name.c_str(), s.c_str());
         }
     }
+    if (ui_.ready()) ui_.bind_state(&state_type_, &state_);
     return true;
 }
 
@@ -284,6 +291,7 @@ void App::init_game(uint64_t seed) {
     blobs_.clear();
     input_events_.clear();
     effects_.reset();
+    ui_.clear();
     state_ = state_type_.defaults;
     if (state_.empty()) state_.resize(1);
     prev_owner_.clear();
@@ -318,7 +326,9 @@ bool App::tick() {
     GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
                      renderer_.height()};
     const GamicGameExports* ex = game_.exports();
+    ui_.begin_tick(static_cast<double>(tick_) * timestep_.step, pointer_pos_, pointer_down_);
     if (!game_.guarded("update", [&] { ex->update(state_.data(), &api_, &fi); })) return false;
+    ui_.end_tick();
     update_animators(static_cast<float>(timestep_.step));
     effects_.step(world_, timestep_.step, static_cast<double>(tick_ + 1) * timestep_.step);
     physics_->step(world_, static_cast<float>(timestep_.step));
@@ -333,6 +343,10 @@ nlohmann::json App::dump() {
     j["state"] = serializer_->instance_to_json(state_type_, state_.data());
     j["entities"] = serializer_->world_to_json();
     if (nlohmann::json m = music_.status(tick_, timestep_.step); !m.is_null()) j["music"] = m;
+    if (ui_.ready()) {
+        nlohmann::json u = ui_.dump();
+        if (!u["documents"].empty()) j["ui"] = u;
+    }
     if (!blobs_.empty()) {
         nlohmann::json b = nlohmann::json::object();
         for (const auto& [name, bytes] : blobs_) b[name] = bytes.size();
@@ -448,6 +462,7 @@ int App::run_windowed() {
                 GAMIC_ERROR("host", "hot reload failed: %s", err.c_str());
             }
             renderer_.poll_shader_reload();
+            ui_.poll_reload();
         }
         poll_debug_server();
 

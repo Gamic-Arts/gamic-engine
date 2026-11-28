@@ -292,10 +292,49 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
 
     // ---- post into the display image, then screen-space UI on top
     run_post(enc);
-    if (!screen_batches_.empty()) {
+    if (!ui_draws_.empty()) { // per-draw uniforms for retained UI geometry
+        const uint64_t bytes = ui_draws_.size() * kUniformStride;
+        if (!ui_uniforms_ || bytes > ui_uniform_capacity_) {
+            ensure_buffer(ui_uniforms_, ui_uniform_capacity_, bytes, wgpu::BufferUsage::Uniform, "ui uniforms");
+            wgpu::BindGroupEntry e;
+            e.binding = 0, e.buffer = ui_uniforms_, e.size = 80;
+            ui_group_ = make_group(bgl_ui_, {e});
+        }
+        std::vector<uint8_t> slots(bytes, 0);
+        const Mat4 screen = mat4_ortho(0, static_cast<float>(width_), static_cast<float>(height_), 0, -1, 1);
+        for (size_t i = 0; i < ui_draws_.size(); ++i) {
+            const Mat4 m = screen * ui_draws_[i].transform;
+            const float t[4] = {ui_draws_[i].translation.x, ui_draws_[i].translation.y, 0, 0};
+            std::memcpy(slots.data() + i * kUniformStride, m.m, sizeof(m.m));
+            std::memcpy(slots.data() + i * kUniformStride + 64, t, sizeof(t));
+        }
+        queue_.WriteBuffer(ui_uniforms_, 0, slots.data(), bytes);
+    }
+    if (!screen_batches_.empty() || !ui_draws_.empty()) {
         wgpu::RenderPassEncoder pass = begin_color_pass(enc, output_view_, false);
         draw_quads(pass, screen_batches_, screen_off, screen_bytes, static_cast<uint32_t>(kUniformStride), pipes_.screen_alpha,
                    pipes_.screen_add);
+        if (!ui_draws_.empty()) pass.SetPipeline(pipes_.ui);
+        for (size_t i = 0; i < ui_draws_.size(); ++i) {
+            const UiDraw& d = ui_draws_[i];
+            const UiGeometry& g = ui_geometry_[d.geometry];
+            if (!g.vb) continue;
+            const auto offset = static_cast<uint32_t>(i * kUniformStride);
+            pass.SetBindGroup(0, ui_group_, 1, &offset);
+            pass.SetBindGroup(1, texture_or_white(d.texture).linear_group);
+            int x0 = 0, y0 = 0, x1 = width_, y1 = height_;
+            if (d.scissor) {
+                x0 = std::clamp(d.sx, 0, width_), y0 = std::clamp(d.sy, 0, height_);
+                x1 = std::clamp(d.sx + d.sw, 0, width_), y1 = std::clamp(d.sy + d.sh, 0, height_);
+            }
+            if (x1 <= x0 || y1 <= y0) continue;
+            pass.SetScissorRect(static_cast<uint32_t>(x0), static_cast<uint32_t>(y0), static_cast<uint32_t>(x1 - x0),
+                                static_cast<uint32_t>(y1 - y0));
+            pass.SetVertexBuffer(0, g.vb);
+            pass.SetIndexBuffer(g.ib, wgpu::IndexFormat::Uint32);
+            pass.DrawIndexed(g.index_count);
+            stats_.draw_calls++;
+        }
         pass.End();
     }
 

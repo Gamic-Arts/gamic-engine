@@ -1,0 +1,78 @@
+# UI
+
+Two layers:
+
+- **Documents** (RmlUi): screens, menus, results, settings. HTML/CSS-like files in `assets/ui/`
+  (`*.rml` + `*.rcss`), bound to the game state, hot-reloaded, clickable by id in scenarios.
+- **Immediate mode** (`gamic/ui.h`): HUD bits and in-world labels drawn from code every frame
+  (see CLAUDE.md "Writing game code").
+
+## Documents
+
+```html
+<!-- assets/ui/menu.rml -->
+<rml>
+<head><link type="text/rcss" href="menu.rcss"/></head>
+<body data-model="game">
+  <h1>LIVE WIRE</h1>
+  <p id="best" data-if="best_score > 0">Best {{ best_score }}</p>
+  <input type="range" min="0" max="10" data-value="volume"/>
+  <button id="play" data-event-click="action('play')">Play</button>
+  <button id="hard" data-event-click="action('difficulty', 2)">Hard</button>
+</body>
+</rml>
+```
+
+```cpp
+struct MyGame {
+    int best_score = 0, volume = 5, difficulty = 1;
+    uint32_t menu = 0;
+    void init(Game& g) { g.ui_show(menu = g.ui_document("ui/menu.rml")); }   // documents start hidden
+    void update(Game& g) {
+        for (const UiAction& a : g.ui_actions()) {
+            if (a.is("play")) start(g), g.ui_show(menu, false);
+            if (a.is("difficulty")) difficulty = int(a.number(0));
+        }
+    }
+};
+```
+
+- **Data model `game`** = your reflected state. Bound: i32/u32/u64, f32, bool, `char[N]` strings
+  (enum fields as their names). Use `{{ field }}`, `data-if`, `data-class-x="expr"`,
+  `data-style-width="..."`, and two-way `data-value` on inputs (writes the state inside the tick).
+  Not bound: vectors, colors, handles, arrays.
+- **Actions**: `data-event-click="action('name', arg1, arg2)"` → `g.ui_actions()` this tick
+  (`a.is("name")`, `a.number(i)`, `a.text(i)`, `a.element()`). Clicks are processed inside the
+  tick from the per-tick pointer, so they are deterministic and replay in scenarios.
+- **Time**: transitions/animations run on simulation time (deterministic screenshots).
+- **Fonts**: every `assets/fonts/*.ttf|otf` is loaded; use the font's **family name** in
+  `font-family` (listed in `assets/manifest.json`, e.g. `Rajdhani SemiBold`) and its weight.
+- **Hot reload**: editing anything under `assets/ui/` reloads open documents (windowed).
+
+## Testing
+
+- Scenario input `{"frame": 10, "click": "#play"}` presses the element's center at frame 10 and
+  releases it at 11 (fails with the list of known ids if it is missing or hidden).
+- The dump has `/ui/documents/<path>/visible` (escape `/` in the path as `~1`) and
+  `/ui/elements/<id>/{visible,text,document}` for every element with an id.
+- `gamic --validate` loads every `assets/ui/**/*.rml` and reports RmlUi errors and warnings
+  (unknown properties, bad bindings, missing images). Documents in `assets/ui/<game>/` are checked
+  only for that game (useful when several games share one assets folder).
+
+## RmlUi vs browser HTML/CSS
+
+RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.io/RmlUiDoc/)):
+
+- Root element is `<rml>`, stylesheets are `.rcss` linked with `type="text/rcss"`.
+- No default styles: `display: block` must be set on block elements (div, p, h1...); there is no
+  user-agent stylesheet.
+- Layout: block, inline, `flex` (most of flexbox), absolute/relative positioning, tables.
+  **No CSS grid, no floats beyond the basics, no `calc()`**.
+- Units: `px`, `dp` (density-independent px; prefer it), `em`, `rem`, `%`, `vw`/`vh`.
+- No JavaScript: interaction is data bindings + `action(...)` events.
+- Effects: `font-effect: glow(2dp #fff) | outline(1dp #000) | shadow(2dp 2dp #000)`,
+  `decorator: gradient(...) | image(...) | ninepatch(...)`, `box-shadow`, `filter`, transitions and
+  `@keyframes` animations.
+- Inputs: `<input type="range|text|checkbox|radio">`, `<select>`; sliders are styled through
+  `slidertrack`, `sliderbar`, `sliderarrowdec/inc` children.
+- Colors accept `#rrggbbaa`.

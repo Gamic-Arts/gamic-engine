@@ -15,6 +15,7 @@
 #include "debug/inspector.h"
 #include "fx/effects.h"
 #include "render/fonts.h"
+#include "ui/ui_system.h"
 #include "host/game_module.h"
 #include "input/input.h"
 #include "input/input_events.h"
@@ -55,6 +56,7 @@ public:
     Music& music() { return music_; }
     Effects& effects() { return effects_; }
     Fonts& fonts() { return fonts_; }
+    UiSystem& ui() { return ui_; }
     uint64_t current_tick() const { return tick_; }
     double step_seconds() const { return timestep_.step; }
     // Engine-owned named byte buffers (see GamicEngineAPI blob_*).
@@ -116,6 +118,7 @@ private:
     Music music_;
     Effects effects_;
     Fonts fonts_;
+    UiSystem ui_;
     std::map<std::string, std::vector<uint8_t>> blobs_;
     DebugServer server_;
     Inspector inspector_;

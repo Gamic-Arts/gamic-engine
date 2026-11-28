@@ -65,7 +65,7 @@ struct FrameParams {
     float time = 0.0f; // seconds the frame shows (materials: time())
 };
 
-enum class BlendMode : uint8_t { Opaque, Alpha, Additive };
+enum class BlendMode : uint8_t { Opaque, Alpha, Additive, Premultiplied };
 enum class CullMode : uint8_t { None, Back, Front };
 
 // A game material: a WGSL file + render state (from materials/*.json).
@@ -101,6 +101,13 @@ struct PostSettings {
     float params[16] = {};
 };
 
+// Retained UI vertex (RmlUi layout: position, premultiplied RGBA8, uv).
+struct UiVertex {
+    float x, y;
+    uint32_t rgba;
+    float u, v;
+};
+
 // World-space effect vertex (particles, trails): HDR color.
 struct FxVertex {
     float x, y, z;
@@ -121,6 +128,7 @@ public:
 
     // Resource registration by asset id (ids are assigned by Assets; 0 = white / none).
     void set_texture(uint32_t id, const uint8_t* rgba, int w, int h);
+    void release_texture(uint32_t id); // frees the GPU texture; the id then draws as white
     // Re-uploads a rectangle of an existing texture (rgba points at its first pixel; row_bytes = source stride).
     void update_texture(uint32_t id, int x, int y, int w, int h, const uint8_t* rgba, uint32_t row_bytes);
     void set_mesh(uint32_t id, const MeshData& mesh);
@@ -143,6 +151,10 @@ public:
     void draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture); // screen px, top-left
     void draw_screen_quad(const Vec2 corners[4], const Vec2 uvs[4], GamicColor color, uint32_t texture, BlendMode blend);
     void draw_text(Vec2 pos, float scale, GamicColor color, const char* text);
+    // Retained UI geometry (RmlUi): drawn after screen quads, premultiplied alpha, optional transform/scissor.
+    uint32_t ui_create_geometry(const UiVertex* vertices, uint32_t vertex_count, const int* indices, uint32_t index_count);
+    void ui_release_geometry(uint32_t geometry);
+    void ui_draw(uint32_t geometry, Vec2 translation, uint32_t texture, const Mat4* transform, const int* scissor_xywh);
     Vec2 measure_text(const char* text, float scale) const;
 
     // Optional hook to draw extra UI (e.g. ImGui) onto the window after the game image.
@@ -213,8 +225,20 @@ private:
     };
     struct Pipelines {
         wgpu::RenderPipeline mesh, mesh_skinned, shadow, shadow_skinned, sprite_world, line, fx_alpha, fx_add;
-        wgpu::RenderPipeline screen_alpha, screen_add, blit;
+        wgpu::RenderPipeline screen_alpha, screen_add, blit, ui;
         wgpu::RenderPipeline prefilter, downsample, upsample, composite;
+    };
+    struct UiGeometry {
+        wgpu::Buffer vb, ib;
+        uint32_t index_count = 0;
+    };
+    struct UiDraw {
+        uint32_t geometry;
+        Vec2 translation;
+        uint32_t texture;
+        Mat4 transform;
+        bool scissor;
+        int sx, sy, sw, sh;
     };
     struct ShaderFile {
         std::string name;
@@ -261,7 +285,7 @@ private:
     void* metal_view_ = nullptr; // SDL_MetalView backing the surface (Apple)
 
     wgpu::BindGroupLayout bgl_frame_, bgl_object_, bgl_material_, bgl_camera_, bgl_texture_, bgl_post_, bgl_post_mat_,
-        bgl_globals_;
+        bgl_globals_, bgl_ui_;
     Pipelines pipes_;
     std::vector<GpuMaterial> materials_; // by asset id; [0] unused
     std::vector<ShaderFile> shader_files_;
@@ -276,8 +300,12 @@ private:
     wgpu::BindGroup output_blit_group_;
     wgpu::Buffer quad_index_buffer_;
     wgpu::Buffer frame_uniforms_, globals_uniforms_, post_uniforms_, post_mat_uniforms_;
-    wgpu::Buffer instance_buffer_, joint_uniforms_, camera_uniforms_, vertex_buffer_;
-    uint64_t instance_capacity_ = 0, joint_capacity_ = 0, vertex_capacity_ = 0;
+    wgpu::Buffer instance_buffer_, joint_uniforms_, camera_uniforms_, vertex_buffer_, ui_uniforms_;
+    uint64_t instance_capacity_ = 0, joint_capacity_ = 0, vertex_capacity_ = 0, ui_uniform_capacity_ = 0;
+    wgpu::BindGroup ui_group_;
+    std::vector<UiGeometry> ui_geometry_{1}; // [0] unused
+    std::vector<uint32_t> ui_free_;
+    std::vector<UiDraw> ui_draws_;
     wgpu::BindGroup frame_group_, object_group_, camera_group_, globals_group_;
 
     std::vector<GpuTexture> textures_; // by asset id; [0] = white

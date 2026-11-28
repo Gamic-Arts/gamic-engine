@@ -43,6 +43,15 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 return fail(error, "input \"deliver_frame\" " + std::to_string(in.deliver_frame) +
                                        " is before the event happens (frame " + std::to_string(in.frame) + ")");
             in.move = e.value("move", false);
+            if (e.contains("click")) {
+                std::string c = e["click"].get<std::string>();
+                if (c.empty() || c[0] != '#')
+                    return fail(error, "\"click\" takes an element id like \"#play\" (got \"" + c + "\")");
+                in.click = c.substr(1);
+                in.has_pointer = true;
+                out.input.push_back(std::move(in));
+                continue;
+            }
             if (e.contains("pointer")) {
                 const auto& p = e["pointer"];
                 if (!p.is_array() || p.size() != 2) return fail(error, "\"pointer\" must be [x, y] in virtual pixels");

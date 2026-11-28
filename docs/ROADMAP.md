@@ -188,6 +188,10 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
 1. **Port the sim to C++ (game repo).** The ~30k-line engine-free sim as a pure library, proven by
    running the same replays through the C# and C++ sims and comparing state, plus the engine-free
    tests. Useful on its own (headless bots, balance runs). *Done when* replays match.
+   **Done (2026-11-28, `maidwf-gamic`):** every CafeSim method and the client targeting rules are
+   ported; 17 MaidWF replays (crew bot runs with and without combat, combat/pet fuzz, evening fuzz
+   with 1-4 maids up to day 14) match hash for hash, and FindTarget/Describe match MaidWF's lines.
+   Stage 2 has started there: the sim runs inside Gamic as the `maidwf` game.
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

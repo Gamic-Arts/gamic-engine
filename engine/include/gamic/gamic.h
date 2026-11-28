@@ -27,6 +27,7 @@
 #include <initializer_list>
 #include <optional>
 #include <span>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -254,6 +255,27 @@ public:
     bool music_playing() const { return api_->music_playing(); }
     void music_volume(float v) const { api_->music_set_volume(v); }
 
+    // ---- platform: file picking (async), save data, haptics
+    void open_file_dialog(const char* filter_name, const char* extensions) const { api_->open_file_dialog(filter_name, extensions); }
+    std::optional<std::string> take_picked_file() const { // a picked or dropped file, once
+        char buf[1024];
+        if (api_->take_picked_file(buf, sizeof(buf))) return std::string(buf);
+        return std::nullopt;
+    }
+    template <class T> bool save(const char* name, const T& value) const {
+        static_assert(std::is_trivially_copyable_v<T>, "save() stores raw bytes: use a POD struct");
+        return api_->save_data(name, &value, sizeof(T));
+    }
+    template <class T> bool load(const char* name, T& value) const { // false if missing or a different size
+        static_assert(std::is_trivially_copyable_v<T>, "load() reads raw bytes: use a POD struct");
+        T tmp;
+        if (api_->load_data(name, &tmp, sizeof(T)) != sizeof(T)) return false;
+        value = tmp;
+        return true;
+    }
+    enum class Haptic : uint32_t { Light = 0, Medium = 1, Heavy = 2 };
+    void haptic(Haptic kind) const { api_->haptic(static_cast<uint32_t>(kind)); }
+
     // ---- UI documents (RmlUi, assets/ui/*.rml): the game state is the data model "game".
     uint32_t ui_document(const char* path) const { return api_->ui_load(path); } // starts hidden
     void ui_show(uint32_t document, bool visible = true) const { api_->ui_show(document, visible); }
@@ -287,6 +309,12 @@ public:
     double music_time() const {
         const double t = api_->music_time();
         return api_->music_playing() ? t - (1.0 - alpha) * dt : t;
+    }
+    // Border box {x, y, w, h} (virtual px) of a visible UI document element, to draw aligned with it.
+    std::optional<ui::Rect> ui_rect(const char* id) const {
+        float r[4];
+        if (!api_->ui_element_rect(id, r)) return std::nullopt;
+        return ui::Rect{r[0], r[1], r[2], r[3]};
     }
     // Read-only blob access (see Game::blob).
     template <class T> std::span<const T> blob(const char* name) const {

@@ -48,6 +48,7 @@ public:
 
     // Scenario helpers.
     bool element_center(const std::string& id, Vec2& out, std::string* error);
+    bool element_rect(const std::string& id, float xywh[4]);
     nlohmann::json dump();
     void poll_reload();                       // windowed: reload documents when ui/ files change
     std::vector<std::string> take_messages(); // RmlUi warnings/errors since the last call (validate)

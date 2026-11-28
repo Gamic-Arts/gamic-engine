@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 6u
+#define GAMIC_ENGINE_API_VERSION 7u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -401,6 +401,19 @@ typedef struct GamicEngineAPI {
     uint32_t (*ui_load)(const char* path);
     void (*ui_show)(uint32_t document, bool visible);
     uint32_t (*ui_actions)(GamicUiAction* out, uint32_t cap); // this tick's clicks, in order
+    // Border box of a visible element with this id in virtual px {x, y, w, h}; false if none/hidden.
+    // Lets code-drawn visuals (render) line up with document layout.
+    bool (*ui_element_rect)(const char* id, float* xywh);
+
+    // platform services. File picking is asynchronous: open_file_dialog shows the native picker
+    // (windowed); the chosen file, or a file dropped on the window, arrives via take_picked_file.
+    // `extensions` is "mp3;wav;flac". Headless: scenarios supply files ({"frame": N, "pick_file": p}).
+    void (*open_file_dialog)(const char* filter_name, const char* extensions);
+    bool (*take_picked_file)(char* path, uint32_t cap);
+    // Small persistent data (settings, best scores) by name. Headless runs use a fresh in-memory store.
+    bool (*save_data)(const char* name, const void* data, uint32_t bytes);
+    uint32_t (*load_data)(const char* name, void* out, uint32_t cap); // returns the stored size (0 = none)
+    void (*haptic)(uint32_t kind); // 0 light, 1 medium, 2 heavy (no-op without a haptic device)
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

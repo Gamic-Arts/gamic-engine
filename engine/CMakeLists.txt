@@ -26,6 +26,7 @@ add_library(gamic_engine STATIC
     src/input/input.cpp
     src/input/input_events.cpp
     src/physics/physics.cpp
+    src/platform/platform.cpp
     src/render/fonts.cpp
     src/render/renderer.cpp
     src/render/renderer_device.cpp

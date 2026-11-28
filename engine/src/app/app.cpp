@@ -194,6 +194,7 @@ bool App::setup(std::string* error) {
     std::string game_path = resolve_game_path();
     if (!game_.load(game_path, error)) return false;
     if (!register_game_types(false, error)) return false;
+    platform_.init(game_.exports()->name, args_.headless);
     GAMIC_INFO("host", "loaded game \"%s\" from %s (state %u bytes, %u component types)", game_.exports()->name,
               game_path.c_str(), state_type_.size, game_.exports()->component_count);
 
@@ -379,6 +380,7 @@ int App::run_windowed() {
         while (SDL_PollEvent(&e)) {
             if (inspector_.process_event(e)) continue;
             if (e.type == SDL_EVENT_QUIT) quit_ = true;
+            if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) platform_.push_picked_file(e.drop.data);
             const double ev_time = sim_time_at(static_cast<double>(e.common.timestamp) * 1e-9);
             if (e.type == SDL_EVENT_MOUSE_MOTION && e.motion.which != kTouchMouse) {
                 pointer_pos_ = window_to_virtual(e.motion.x, e.motion.y);

@@ -23,6 +23,7 @@ struct ScenarioInput {
     bool has_pointer = false; // {"frame": N, "pointer": [x, y], "down": true} — virtual pixels
     bool move = false;        // pointer move (drag) without changing down state: {"pointer": [x, y], "move": true}
     std::string click;        // {"frame": N, "click": "#play"}: press at N, release at N+1 on a UI element
+    std::string pick_file;    // {"frame": N, "pick_file": "path"}: as if chosen in a file dialog / dropped
     float pointer_x = 0, pointer_y = 0;
 };
 

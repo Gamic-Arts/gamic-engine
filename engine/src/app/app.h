@@ -20,6 +20,7 @@
 #include "input/input.h"
 #include "input/input_events.h"
 #include "physics/physics.h"
+#include "platform/platform.h"
 #include "render/renderer.h"
 #include "scenario/scenario.h"
 #include "world/serialize.h"
@@ -57,6 +58,8 @@ public:
     Effects& effects() { return effects_; }
     Fonts& fonts() { return fonts_; }
     UiSystem& ui() { return ui_; }
+    Platform& platform() { return platform_; }
+    SDL_Window* window() const { return window_; }
     uint64_t current_tick() const { return tick_; }
     double step_seconds() const { return timestep_.step; }
     // Engine-owned named byte buffers (see GamicEngineAPI blob_*).
@@ -119,6 +122,7 @@ private:
     Effects effects_;
     Fonts fonts_;
     UiSystem ui_;
+    Platform platform_;
     std::map<std::string, std::vector<uint8_t>> blobs_;
     DebugServer server_;
     Inspector inspector_;

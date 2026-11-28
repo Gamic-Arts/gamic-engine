@@ -198,6 +198,23 @@ uint32_t api_ui_actions(GamicUiAction* out, uint32_t cap) {
         for (uint32_t i = 0; i < cap && i < a.size(); ++i) out[i] = a[i];
     return static_cast<uint32_t>(a.size());
 }
+bool api_ui_element_rect(const char* id, float* xywh) { return id && xywh && g_app->ui().element_rect(id, xywh); }
+void api_open_file_dialog(const char* name, const char* ext) {
+    g_app->platform().open_file_dialog(g_app->window(), name ? name : "Files", ext ? ext : "");
+}
+bool api_take_picked_file(char* out, uint32_t cap) {
+    std::string p;
+    if (!out || cap == 0 || !g_app->platform().take_picked_file(p)) return false;
+    std::strncpy(out, p.c_str(), cap - 1);
+    out[cap - 1] = '\0';
+    if (p.size() >= cap) GAMIC_WARN("platform", "picked path truncated to %u bytes: %s", cap - 1, p.c_str());
+    return true;
+}
+bool api_save_data(const char* name, const void* data, uint32_t bytes) {
+    return name && (data || bytes == 0) && g_app->platform().save(name, data, bytes);
+}
+uint32_t api_load_data(const char* name, void* out, uint32_t cap) { return name ? g_app->platform().load(name, out, cap) : 0; }
+void api_haptic(uint32_t kind) { g_app->platform().haptic(kind); }
 uint32_t api_get_input_events(GamicInputEvent* out, uint32_t cap) {
     const auto& ev = g_app->api_input_events();
     if (out)
@@ -283,6 +300,12 @@ void App::build_api() {
     api_.ui_load = api_ui_load;
     api_.ui_show = api_ui_show;
     api_.ui_actions = api_ui_actions;
+    api_.ui_element_rect = api_ui_element_rect;
+    api_.open_file_dialog = api_open_file_dialog;
+    api_.take_picked_file = api_take_picked_file;
+    api_.save_data = api_save_data;
+    api_.load_data = api_load_data;
+    api_.haptic = api_haptic;
 }
 
 } // namespace gamic

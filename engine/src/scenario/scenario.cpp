@@ -43,6 +43,12 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 return fail(error, "input \"deliver_frame\" " + std::to_string(in.deliver_frame) +
                                        " is before the event happens (frame " + std::to_string(in.frame) + ")");
             in.move = e.value("move", false);
+            if (e.contains("pick_file")) {
+                in.pick_file = e["pick_file"].get<std::string>();
+                in.has_pointer = true; // not an action
+                out.input.push_back(std::move(in));
+                continue;
+            }
             if (e.contains("click")) {
                 std::string c = e["click"].get<std::string>();
                 if (c.empty() || c[0] != '#')

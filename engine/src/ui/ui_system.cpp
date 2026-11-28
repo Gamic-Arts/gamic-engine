@@ -367,6 +367,19 @@ bool UiSystem::element_center(const std::string& id, Vec2& out, std::string* err
     return false;
 }
 
+bool UiSystem::element_rect(const std::string& id, float xywh[4]) {
+    for (const Doc& d : docs_) {
+        auto* doc = static_cast<Rml::ElementDocument*>(d.element);
+        Rml::Element* el = doc ? doc->GetElementById(id) : nullptr;
+        if (!el || !el->IsVisible(true)) continue;
+        const Rml::Vector2f o = el->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const Rml::Vector2f s = el->GetBox().GetSize(Rml::BoxArea::Border);
+        xywh[0] = o.x, xywh[1] = o.y, xywh[2] = s.x, xywh[3] = s.y;
+        return true;
+    }
+    return false;
+}
+
 nlohmann::json UiSystem::dump() {
     nlohmann::json docs = nlohmann::json::object(), elements = nlohmann::json::object();
     for (const Doc& d : docs_) {

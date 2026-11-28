@@ -1,12 +1,13 @@
 // Renderer on WebGPU (Dawn): Metal on Apple, Vulkan/D3D12 elsewhere, the browser's WebGPU on the web.
 //
-// Everything renders into an offscreen color+depth target at a fixed virtual resolution. That
-// image is (a) blitted letterboxed to the window if there is one and/or (b) read back to a PNG.
-// Headless and windowed runs therefore produce identical pixels.
+// Frame: shadow map -> scene pass into an HDR target (meshes, world sprites, effects, debug lines)
+// -> post (optional bloom, composite with optional sRGB encoding, optional game post shader) into the
+// display image -> screen-space UI on top. The display image is what screenshots read and what is
+// letterboxed into the window, so headless and windowed runs produce identical pixels.
 //
-// Passes per frame: shadow map (meshes) -> main: meshes, world sprites, debug lines, screen UI.
-// Shaders are WGSL in engine/shaders/*.wgsl, compiled by Dawn at load time; they hot-reload when the
-// files change (a broken edit logs the error and keeps the previous pipelines).
+// Meshes are batched: draws with the same material, mesh, texture and draw order become one instanced
+// call (per-instance data in a storage buffer). Materials are game WGSL shaders (MaterialDesc) behind a
+// standard prelude (engine/shaders/material.wgsl). Shaders hot-reload; errors keep the old pipelines.
 //
 // With no GPU (`--no-gpu`) the renderer runs in "null" mode: all calls are accepted and dropped.
 #pragma once
@@ -16,13 +17,13 @@
 #include <gamic/game_api.h>
 #include <gamic/math.h>
 
+#include <webgpu/webgpu_cpp.h>
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
-
-#include <webgpu/webgpu_cpp.h>
 
 struct SDL_Window;
 
@@ -61,6 +62,50 @@ struct FrameParams {
     GamicColor ambient{0.3f, 0.3f, 0.35f, 1};
     float shadow_extent = 25.0f;
     float fog_density = 0.0f;
+    float time = 0.0f; // seconds the frame shows (materials: time())
+};
+
+enum class BlendMode : uint8_t { Opaque, Alpha, Additive };
+enum class CullMode : uint8_t { None, Back, Front };
+
+// A game material: a WGSL file + render state (from materials/*.json).
+struct MaterialDesc {
+    std::string name;        // asset path, for messages
+    std::string shader_path; // full path of the game's WGSL file
+    bool post = false;       // PostProcess material (defines `fn post(uv) -> vec4f`) vs mesh material
+    BlendMode blend = BlendMode::Opaque;
+    bool depth_test = true;
+    bool depth_write = true;
+    CullMode cull = CullMode::None;
+};
+
+struct MeshDraw {
+    uint32_t mesh = 0;
+    Mat4 model;
+    GamicColor color{1, 1, 1, 1};
+    uint32_t texture = 0;
+    float emissive = 0;
+    bool cast_shadows = true;
+    uint32_t material = 0; // 0 = built-in lit
+    int32_t order = 0;     // draw order (low first); equal-order draws are batched
+    float params[8] = {};
+    const std::vector<Mat4>* joints = nullptr; // skinning matrices (skinned meshes)
+};
+
+struct PostSettings {
+    float bloom_strength = 0; // 0 = no bloom
+    float bloom_threshold = 1;
+    float bloom_radius = 1;
+    bool output_srgb = false; // encode linear scene colors to sRGB for display
+    uint32_t material = 0;    // game post shader (MaterialDesc::post), 0 = none
+    float params[16] = {};
+};
+
+// World-space effect vertex (particles, trails): HDR color.
+struct FxVertex {
+    float x, y, z;
+    float u, v;
+    float r, g, b, a;
 };
 
 class Renderer {
@@ -76,21 +121,27 @@ public:
 
     // Resource registration by asset id (ids are assigned by Assets; 0 = white / none).
     void set_texture(uint32_t id, const uint8_t* rgba, int w, int h);
+    // Re-uploads a rectangle of an existing texture (rgba points at its first pixel; row_bytes = source stride).
+    void update_texture(uint32_t id, int x, int y, int w, int h, const uint8_t* rgba, uint32_t row_bytes);
     void set_mesh(uint32_t id, const MeshData& mesh);
     void set_skinned_mesh(uint32_t id, const SkinnedMeshData& mesh);
+    // Compiles a material. On failure it logs/returns the error; draws with it fall back to magenta.
+    bool set_material(uint32_t id, const MaterialDesc& desc, std::string* error);
 
-    // Checks shader files for changes and rebuilds pipelines (keeps old ones on compile error).
+    // Checks shader files (engine + materials) for changes and rebuilds (keeps old ones on error).
     void poll_shader_reload();
 
     // ---- frame building
     void begin_frame(const FrameParams& params);
     void set_clear_color(GamicColor c) { clear_color_ = c; }
-    // `joints` (skinning matrices) is required for skinned meshes; null draws the bind pose.
-    void draw_mesh(uint32_t mesh, const Mat4& model, GamicColor color, uint32_t texture, float emissive, bool cast_shadows,
-                   const std::vector<Mat4>* joints = nullptr);
+    void set_globals(const float* values, uint32_t count); // shader globals: up to 64 floats (16 vec4)
+    void set_post(const PostSettings& post) { post_ = post; }
+    void draw_mesh(const MeshDraw& draw);
     void draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint32_t texture, Vec2 uv_min, Vec2 uv_max, int order);
     void debug_line(Vec3 a, Vec3 b, GamicColor color);
+    void draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t texture, BlendMode blend); // 4 verts per quad
     void draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture); // screen px, top-left
+    void draw_screen_quad(const Vec2 corners[4], const Vec2 uvs[4], GamicColor color, uint32_t texture, BlendMode blend);
     void draw_text(Vec2 pos, float scale, GamicColor color, const char* text);
     Vec2 measure_text(const char* text, float scale) const;
 
@@ -106,7 +157,7 @@ public:
     bool end_frame(const std::string& screenshot_path = {});
 
     struct Stats {
-        uint32_t meshes = 0, sprites = 0, lines = 0, draw_calls = 0;
+        uint32_t meshes = 0, sprites = 0, lines = 0, fx_quads = 0, draw_calls = 0, mesh_batches = 0;
     };
     const Stats& last_stats() const { return stats_; }
 
@@ -119,8 +170,10 @@ private:
         float x, y, z;
         uint32_t rgba;
     };
-    struct Batch {
+    struct QuadBatch {
         uint32_t texture;
+        BlendMode blend;
+        bool linear;
         uint32_t first_quad;
         uint32_t quad_count;
     };
@@ -131,13 +184,15 @@ private:
         SpriteVertex v[4];
     };
     struct MeshCmd {
-        uint32_t mesh;
-        Mat4 model;
-        GamicColor color;
-        uint32_t texture;
-        float emissive;
-        bool cast_shadows;
-        int32_t joint_slot; // index into joint_data_ (in units of kMaxJoints), -1 = none
+        MeshDraw d;          // d.joints is not used after draw_mesh
+        int32_t joint_slot;  // index into joint_data_ (in units of kMaxJoints), -1 = none
+        uint32_t seq;
+    };
+    struct MeshBatch {
+        uint32_t mesh, material, texture;
+        bool skinned, cast_shadows;
+        int32_t joint_slot;
+        uint32_t first_instance, instance_count;
     };
     struct GpuMesh {
         wgpu::Buffer vb, ib;
@@ -146,33 +201,50 @@ private:
     };
     struct GpuTexture {
         wgpu::Texture texture;
-        wgpu::BindGroup sprite_group;   // texture + nearest sampler (sprites, UI)
+        wgpu::BindGroup nearest_group;  // texture + nearest sampler (sprites, UI rects)
+        wgpu::BindGroup linear_group;   // texture + linear sampler (effects, fonts)
         wgpu::BindGroup material_group; // texture + linear sampler + shadow map (meshes)
     };
+    struct GpuMaterial {
+        MaterialDesc desc;
+        wgpu::RenderPipeline pipeline;
+        std::filesystem::file_time_type mtime{};
+        bool ok = false;
+    };
     struct Pipelines {
-        wgpu::RenderPipeline mesh, mesh_skinned, shadow, shadow_skinned, sprite_world, sprite_screen, line, blit;
+        wgpu::RenderPipeline mesh, mesh_skinned, shadow, shadow_skinned, sprite_world, line, fx_alpha, fx_add;
+        wgpu::RenderPipeline screen_alpha, screen_add, blit;
+        wgpu::RenderPipeline prefilter, downsample, upsample, composite;
     };
     struct ShaderFile {
         std::string name;
         std::filesystem::file_time_type mtime{};
     };
+    static constexpr int kBloomLevels = 5;
 
-    // renderer_device.cpp: device, surface, resources, pipelines
+    // renderer_device.cpp: device, surface, resources, readback
     bool create_device(const RendererDesc& desc, std::string* error);
     bool create_static_resources(std::string* error);
-    bool build_pipelines(std::string* error);
-    std::string load_shader_source(const std::string& name, std::string* error) const;
     void create_texture(uint32_t id, const uint8_t* pixels, int w, int h);
     wgpu::Buffer create_buffer(wgpu::BufferUsage usage, const void* data, uint64_t bytes, const char* label);
     void ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage, const char* label);
+    wgpu::BindGroup make_group(const wgpu::BindGroupLayout& layout, std::initializer_list<wgpu::BindGroupEntry> entries);
     bool wait(const wgpu::Future& f);
     bool read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba);
     void configure_surface();
 
-    // renderer.cpp: frame building and submission
-    void draw_mesh_list(const wgpu::RenderPassEncoder& pass, bool shadow_pass, bool skinned);
-    void push_screen_quad(uint32_t texture, const SpriteVertex q[4]);
+    // renderer_pipelines.cpp: shader loading, built-in pipelines, materials
+    bool build_pipelines(std::string* error);
+    bool build_material(GpuMaterial& m, std::string* error);
+    std::string load_shader_source(const std::string& name, std::string* error) const;
+    wgpu::ShaderModule compile(const std::string& source, const std::string& label, int prelude_lines, std::string* error);
+
+    // renderer.cpp / renderer_submit.cpp: frame building and submission
+    void push_screen_quad(uint32_t texture, BlendMode blend, bool linear, const SpriteVertex q[4]);
     const GpuTexture& texture_or_white(uint32_t id) const;
+    void build_mesh_batches(std::vector<uint8_t>& instances);
+    void draw_mesh_batches(const wgpu::RenderPassEncoder& pass, bool shadow_pass);
+    void run_post(const wgpu::CommandEncoder& enc);
     void present(const wgpu::CommandEncoder& enc, const wgpu::TextureView& target, uint32_t w, uint32_t h);
 
     int width_ = 1280, height_ = 720;
@@ -188,34 +260,44 @@ private:
     uint32_t surface_w_ = 0, surface_h_ = 0;
     void* metal_view_ = nullptr; // SDL_MetalView backing the surface (Apple)
 
-    wgpu::BindGroupLayout bgl_frame_, bgl_object_, bgl_material_, bgl_camera_, bgl_texture_;
+    wgpu::BindGroupLayout bgl_frame_, bgl_object_, bgl_material_, bgl_camera_, bgl_texture_, bgl_post_, bgl_post_mat_,
+        bgl_globals_;
     Pipelines pipes_;
+    std::vector<GpuMaterial> materials_; // by asset id; [0] unused
     std::vector<ShaderFile> shader_files_;
     double next_shader_poll_ = 0;
 
     wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_;
-    wgpu::Texture color_target_, depth_target_, shadow_map_;
-    wgpu::TextureView color_view_, depth_view_, shadow_view_;
-    wgpu::BindGroup color_blit_group_;
+    wgpu::Texture scene_target_, depth_target_, shadow_map_, output_, post_temp_;
+    wgpu::TextureView scene_view_, depth_view_, shadow_view_, output_view_, post_temp_view_;
+    wgpu::Texture bloom_[kBloomLevels];
+    wgpu::TextureView bloom_view_[kBloomLevels];
+    uint32_t bloom_w_[kBloomLevels] = {}, bloom_h_[kBloomLevels] = {};
+    wgpu::BindGroup output_blit_group_;
     wgpu::Buffer quad_index_buffer_;
-    wgpu::Buffer frame_uniforms_;
-    wgpu::Buffer object_uniforms_, joint_uniforms_, camera_uniforms_, vertex_buffer_;
-    uint64_t object_capacity_ = 0, joint_capacity_ = 0, vertex_capacity_ = 0;
-    wgpu::BindGroup frame_group_, object_group_, camera_group_;
-    bool warned_limit_ = false;
+    wgpu::Buffer frame_uniforms_, globals_uniforms_, post_uniforms_, post_mat_uniforms_;
+    wgpu::Buffer instance_buffer_, joint_uniforms_, camera_uniforms_, vertex_buffer_;
+    uint64_t instance_capacity_ = 0, joint_capacity_ = 0, vertex_capacity_ = 0;
+    wgpu::BindGroup frame_group_, object_group_, camera_group_, globals_group_;
 
     std::vector<GpuTexture> textures_; // by asset id; [0] = white
     std::vector<GpuMesh> meshes_;      // by asset id; [0] = none
+    bool warned_limit_ = false;
 
     FrameParams frame_;
     GamicColor clear_color_{0.08f, 0.08f, 0.1f, 1.0f};
+    float globals_[64] = {};
+    PostSettings post_;
     std::vector<MeshCmd> mesh_cmds_;
+    std::vector<MeshBatch> mesh_batches_;
     std::vector<Mat4> joint_data_; // kMaxJoints matrices per skinned draw
     std::vector<SpriteCmd> sprite_cmds_;
     std::vector<LineVertex> lines_;
+    std::vector<FxVertex> fx_vertices_;
+    std::vector<QuadBatch> fx_batches_;
     std::vector<SpriteVertex> screen_vertices_;
-    std::vector<Batch> screen_batches_;
-    uint32_t sprite_seq_ = 0;
+    std::vector<QuadBatch> screen_batches_;
+    uint32_t sprite_seq_ = 0, mesh_seq_ = 0;
     Stats stats_;
     OverlayFn overlay_;
     std::string window_capture_path_;

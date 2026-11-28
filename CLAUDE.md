@@ -66,9 +66,9 @@ engine/src/host/       game dylib loading, hot reload, crash guard
 engine/src/{core,input,scenario}/  logging/args/timestep, action input, scenario format
 games/testbed/src/testbed.cpp      3D test game  games/orbs/src/orbs.cpp   2D sample
 cmake/Gamic.cmake      gamic_add_game / gamic_add_game_tests for game repos
-assets/                config/ scenes/ prefabs/ scenarios/ textures/ models/ sounds/ (all text/PNG/WAV/glTF)
-tools/                 gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py
-docs/                  ARCHITECTURE, SCENES, SCENARIOS, DEBUG_SERVER, ROADMAP (planned engine work)
+assets/                config/ scenes/ prefabs/ scenarios/ textures/ models/ sounds/ materials/ shaders/ fonts/
+tools/                 gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py, woff_to_ttf.py
+docs/                  ARCHITECTURE, SCENES, SCENARIOS, MATERIALS, DEBUG_SERVER, ROADMAP (planned engine work)
 ```
 
 ## Writing game code
@@ -107,7 +107,8 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   `clear`, `text`, `rect`, `line`, `ui()`. Raw C API: `g.api()`; lower-level helpers live in `game.h`.
   Component pointers are invalidated by add/remove of that type or destroy — re-fetch after.
 - Built-ins the engine simulates/renders: Transform, MeshRenderer, Sprite, Camera, DirectionalLight,
-  RigidBody (Jolt), CharacterController (Jolt CharacterVirtual), Animator (skinned glTF clips). Edit Transform/velocity to
+  RigidBody (Jolt), CharacterController (Jolt CharacterVirtual), Animator (skinned glTF clips),
+  PostProcess, ParticleEmitter, Trail. Edit Transform/velocity to
   teleport/push.
 - Variable-size data (song samples, beat grids, generated levels) goes in **blobs**: engine-owned named
   arrays (`g.blob_alloc<T>(name, n)`, `g.blob<T>(name)`) that survive hot reload and are cleared on reset.
@@ -118,6 +119,9 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
 - **Timestamped input**: `g.input.events()` gives this tick's pointer/touch and action events with
   sub-tick `time` and `music_time` (when it happened, even if delivered late after a hitch). Use it
   when the exact moment matters (judging, swipes); `pressed`/`down` otherwise.
+- **Look**: materials (game WGSL + JSON render state), `MeshRenderer.order/params`, `PostProcess` (bloom,
+  sRGB, post shader), `ParticleEmitter`, `Trail`, meshes from code (`gamic/meshes.h` + `g.create_mesh`),
+  screen quads and TrueType text in render. Read docs/MATERIALS.md before writing shaders.
 - Prefer data in scenes/prefabs (tuning values in components) over constants in code.
 - In-game UI: write ONE layout method taking `const ui::Ui&`; call it with `g.ui()` in update (buttons
   return clicks) and `v.ui()` in render (draws). Pointer input is per-tick and scriptable

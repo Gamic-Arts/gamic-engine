@@ -39,6 +39,8 @@ struct Style {
     GamicColor button_hover{0.24f, 0.32f, 0.45f, 0.95f};
     GamicColor button_down{0.1f, 0.13f, 0.18f, 1};
     float text_scale = 1.6f;
+    GamicFont font{0};          // TrueType font (load_font); {0} = built-in debug font
+    float font_px_per_scale = 10; // with a font: size in px = text scale * this
     float padding = 10;
     float border_width = 1;
 };
@@ -67,7 +69,9 @@ public:
     }
 
     Vec2 measure(const char* text, float scale = 0) const {
-        return api_->measure_text(text, scale > 0 ? scale : style_.text_scale);
+        const float s = scale > 0 ? scale : style_.text_scale;
+        if (style_.font.id) return api_->measure_text_font(style_.font, s * style_.font_px_per_scale, text);
+        return api_->measure_text(text, s);
     }
 
     // ---- widgets (no-ops for drawing in Input mode)
@@ -84,7 +88,11 @@ public:
         rect({r.x + r.w - b, r.y, b, r.h}, style_.border);
     }
     void label(Vec2 pos, const char* text, float scale = 0, const GamicColor* color = nullptr) const {
-        if (drawing()) api_->draw_text(pos, scale > 0 ? scale : style_.text_scale, color ? *color : style_.text, text);
+        if (!drawing()) return;
+        const float s = scale > 0 ? scale : style_.text_scale;
+        const GamicColor c = color ? *color : style_.text;
+        if (style_.font.id) api_->draw_text_font(style_.font, pos, s * style_.font_px_per_scale, c, text);
+        else api_->draw_text(pos, s, c, text);
     }
     // Text vertically centered in r, aligned horizontally.
     void label_in(Rect r, const char* text, Align align = Align::Left, float scale = 0,

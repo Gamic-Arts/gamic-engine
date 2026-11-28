@@ -1,5 +1,5 @@
-// Renderer: WebGPU device + surface, static resources, WGSL shader loading and pipelines, readback.
-// Frame building and submission live in renderer.cpp.
+// Renderer: WebGPU device + surface, static resources (targets, layouts, textures), readback.
+// Pipelines: renderer_pipelines.cpp. Frame building: renderer.cpp. Submission: renderer_submit.cpp.
 #include "render/renderer.h"
 #include "render/renderer_internal.h"
 
@@ -20,10 +20,6 @@ std::string to_string(wgpu::StringView s) {
     if (!s.data) return {};
     return s.length == WGPU_STRLEN ? std::string(s.data) : std::string(s.data, s.length);
 }
-
-namespace {
-const char* const kShaderFiles[] = {"common.wgsl", "mesh.wgsl", "shadow.wgsl", "sprite.wgsl", "line.wgsl", "blit.wgsl"};
-} // namespace
 
 bool Renderer::wait(const wgpu::Future& f) { return instance_.WaitAny(f, UINT64_MAX) == wgpu::WaitStatus::Success; }
 
@@ -149,6 +145,37 @@ void Renderer::ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t byt
     buf = create_buffer(usage, nullptr, capacity, label);
 }
 
+wgpu::BindGroup Renderer::make_group(const wgpu::BindGroupLayout& layout, std::initializer_list<wgpu::BindGroupEntry> entries) {
+    std::vector<wgpu::BindGroupEntry> v(entries);
+    wgpu::BindGroupDescriptor d;
+    d.layout = layout;
+    d.entryCount = v.size();
+    d.entries = v.data();
+    return device_.CreateBindGroup(&d);
+}
+
+namespace {
+wgpu::BindGroupEntry buffer_entry(uint32_t binding, const wgpu::Buffer& buf, uint64_t size) {
+    wgpu::BindGroupEntry e;
+    e.binding = binding;
+    e.buffer = buf;
+    e.size = size;
+    return e;
+}
+wgpu::BindGroupEntry view_entry(uint32_t binding, const wgpu::TextureView& view) {
+    wgpu::BindGroupEntry e;
+    e.binding = binding;
+    e.textureView = view;
+    return e;
+}
+wgpu::BindGroupEntry sampler_entry(uint32_t binding, const wgpu::Sampler& s) {
+    wgpu::BindGroupEntry e;
+    e.binding = binding;
+    e.sampler = s;
+    return e;
+}
+} // namespace
+
 bool Renderer::create_static_resources(std::string* error) {
     auto make_sampler = [&](wgpu::FilterMode filter, bool compare) {
         wgpu::SamplerDescriptor sd;
@@ -172,12 +199,22 @@ bool Renderer::create_static_resources(std::string* error) {
     };
     const auto W = static_cast<uint32_t>(width_), H = static_cast<uint32_t>(height_);
     using U = wgpu::TextureUsage;
-    color_target_ = make_target(kColorFormat, U::RenderAttachment | U::TextureBinding | U::CopySrc, W, H, "game color");
-    depth_target_ = make_target(kDepthFormat, U::RenderAttachment, W, H, "game depth");
+    scene_target_ = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, W, H, "scene (HDR)");
+    depth_target_ = make_target(kDepthFormat, U::RenderAttachment, W, H, "scene depth");
     shadow_map_ = make_target(kDepthFormat, U::RenderAttachment | U::TextureBinding, kShadowSize, kShadowSize, "shadow map");
-    color_view_ = color_target_.CreateView();
+    output_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding | U::CopySrc, W, H, "display image");
+    post_temp_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding, W, H, "post input");
+    scene_view_ = scene_target_.CreateView();
     depth_view_ = depth_target_.CreateView();
     shadow_view_ = shadow_map_.CreateView();
+    output_view_ = output_.CreateView();
+    post_temp_view_ = post_temp_.CreateView();
+    for (int i = 0; i < kBloomLevels; ++i) {
+        bloom_w_[i] = std::max(1u, W >> (i + 1));
+        bloom_h_[i] = std::max(1u, H >> (i + 1));
+        bloom_[i] = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, bloom_w_[i], bloom_h_[i], "bloom mip");
+        bloom_view_[i] = bloom_[i].CreateView();
+    }
 
     // Bind group layouts (see the @group/@binding declarations in engine/shaders/*.wgsl).
     auto layout = [&](std::initializer_list<wgpu::BindGroupLayoutEntry> entries, const char* label) {
@@ -197,6 +234,13 @@ bool Renderer::create_static_resources(std::string* error) {
         e.buffer.minBindingSize = size;
         return e;
     };
+    auto storage = [](uint32_t binding, wgpu::ShaderStage vis) {
+        wgpu::BindGroupLayoutEntry e;
+        e.binding = binding;
+        e.visibility = vis;
+        e.buffer.type = wgpu::BufferBindingType::ReadOnlyStorage;
+        return e;
+    };
     auto texture = [](uint32_t binding, wgpu::TextureSampleType type) {
         wgpu::BindGroupLayoutEntry e;
         e.binding = binding;
@@ -213,46 +257,42 @@ bool Renderer::create_static_resources(std::string* error) {
         return e;
     };
     const auto VF = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
-    bgl_frame_ = layout({uniform(0, VF, sizeof(FrameUniforms), false)}, "frame");
-    bgl_object_ = layout({uniform(0, VF, sizeof(ObjectUniforms), true),
-                          uniform(1, wgpu::ShaderStage::Vertex, kJointBlock, true)},
-                         "object");
+    const auto F = wgpu::ShaderStage::Fragment;
+    bgl_frame_ = layout({uniform(0, VF, sizeof(FrameUniforms), false), uniform(1, VF, sizeof(globals_), false)}, "frame");
+    bgl_object_ = layout({storage(0, VF), uniform(1, wgpu::ShaderStage::Vertex, kJointBlock, true)}, "object");
     bgl_material_ = layout({texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering),
                             texture(2, wgpu::TextureSampleType::Depth), sampler(3, wgpu::SamplerBindingType::Comparison)},
                            "material");
     bgl_camera_ = layout({uniform(0, wgpu::ShaderStage::Vertex, sizeof(Mat4), true)}, "camera");
     bgl_texture_ = layout({texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering)},
                           "texture");
+    bgl_post_ = layout({texture(0, wgpu::TextureSampleType::Float), texture(1, wgpu::TextureSampleType::Float),
+                        sampler(2, wgpu::SamplerBindingType::Filtering), uniform(3, F, sizeof(PostUniforms), true)},
+                       "post");
+    bgl_post_mat_ = layout({texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering),
+                            uniform(2, F, sizeof(PostMaterialUniforms), false)},
+                           "post material");
+    bgl_globals_ = layout({uniform(0, F, sizeof(globals_), false)}, "globals");
 
     frame_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, kUniformStride, "frame uniforms");
+    globals_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, sizeof(globals_), "shader globals");
+    post_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, kUniformStride * 16, "post uniforms");
+    post_mat_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, sizeof(PostMaterialUniforms), "post material uniforms");
+    frame_group_ = make_group(bgl_frame_, {buffer_entry(0, frame_uniforms_, sizeof(FrameUniforms)),
+                                           buffer_entry(1, globals_uniforms_, sizeof(globals_))});
+    globals_group_ = make_group(bgl_globals_, {buffer_entry(0, globals_uniforms_, sizeof(globals_))});
+    output_blit_group_ = make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_linear_)});
     {
-        wgpu::BindGroupEntry e;
-        e.binding = 0;
-        e.buffer = frame_uniforms_;
-        e.size = sizeof(FrameUniforms);
-        wgpu::BindGroupDescriptor d;
-        d.layout = bgl_frame_;
-        d.entryCount = 1;
-        d.entries = &e;
-        frame_group_ = device_.CreateBindGroup(&d);
-    }
-    {
-        wgpu::BindGroupEntry e[2];
-        e[0].binding = 0;
-        e[0].textureView = color_view_;
-        e[1].binding = 1;
-        e[1].sampler = sampler_linear_;
-        wgpu::BindGroupDescriptor d;
-        d.layout = bgl_texture_;
-        d.entryCount = 2;
-        d.entries = e;
-        color_blit_group_ = device_.CreateBindGroup(&d);
+        uint64_t cap = 0;
+        ensure_buffer(camera_uniforms_, cap, 2 * kUniformStride, wgpu::BufferUsage::Uniform, "camera uniforms");
+        camera_group_ = make_group(bgl_camera_, {buffer_entry(0, camera_uniforms_, sizeof(Mat4))});
     }
 
     const uint8_t white[4] = {255, 255, 255, 255};
     textures_.clear();
     create_texture(0, white, 1, 1);
     meshes_.assign(1, GpuMesh{});
+    materials_.assign(1, GpuMaterial{});
 
     std::vector<uint32_t> indices(kMaxQuads * 6);
     for (uint32_t q = 0; q < kMaxQuads; ++q) {
@@ -261,8 +301,8 @@ bool Renderer::create_static_resources(std::string* error) {
     }
     quad_index_buffer_ = create_buffer(wgpu::BufferUsage::Index, indices.data(), indices.size() * sizeof(uint32_t), "quad indices");
 
-    if (!sampler_nearest_ || !sampler_linear_ || !sampler_shadow_ || !color_target_ || !depth_target_ || !shadow_map_ ||
-        !quad_index_buffer_) {
+    if (!sampler_nearest_ || !sampler_linear_ || !sampler_shadow_ || !scene_target_ || !depth_target_ || !shadow_map_ ||
+        !output_ || !quad_index_buffer_) {
         if (error) *error = "GPU resource creation failed (see WebGPU errors above)";
         return false;
     }
@@ -284,256 +324,10 @@ void Renderer::create_texture(uint32_t id, const uint8_t* pixels, int w, int h) 
     src.rowsPerImage = static_cast<uint32_t>(h);
     queue_.WriteTexture(&dst, pixels, static_cast<size_t>(w) * static_cast<size_t>(h) * 4, &src, &td.size);
     wgpu::TextureView view = t.texture.CreateView();
-
-    wgpu::BindGroupEntry se[2];
-    se[0].binding = 0;
-    se[0].textureView = view;
-    se[1].binding = 1;
-    se[1].sampler = sampler_nearest_;
-    wgpu::BindGroupDescriptor sd;
-    sd.layout = bgl_texture_;
-    sd.entryCount = 2;
-    sd.entries = se;
-    t.sprite_group = device_.CreateBindGroup(&sd);
-
-    wgpu::BindGroupEntry me[4];
-    me[0].binding = 0;
-    me[0].textureView = view;
-    me[1].binding = 1;
-    me[1].sampler = sampler_linear_;
-    me[2].binding = 2;
-    me[2].textureView = shadow_view_;
-    me[3].binding = 3;
-    me[3].sampler = sampler_shadow_;
-    wgpu::BindGroupDescriptor md;
-    md.layout = bgl_material_;
-    md.entryCount = 4;
-    md.entries = me;
-    t.material_group = device_.CreateBindGroup(&md);
-}
-
-// ---- Shaders + pipelines ----------------------------------------------------------------------
-// Reads engine/shaders/<name>, expanding `#include "file"` lines (WGSL has no preprocessor).
-std::string Renderer::load_shader_source(const std::string& name, std::string* error) const {
-    std::ifstream in(std::filesystem::path(shader_dir_) / name);
-    if (!in) {
-        if (error) *error = "cannot read shader " + (std::filesystem::path(shader_dir_) / name).string();
-        return {};
-    }
-    std::ostringstream out;
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.rfind("#include \"", 0) == 0) {
-            std::string inc = line.substr(10, line.find('"', 10) - 10);
-            std::string body = load_shader_source(inc, error);
-            if (body.empty()) return {};
-            out << body << "\n";
-        } else {
-            out << line << "\n";
-        }
-    }
-    return out.str();
-}
-
-bool Renderer::build_pipelines(std::string* error) {
-    std::string err;
-    std::string src[6];
-    const char* names[] = {"mesh.wgsl", "shadow.wgsl", "sprite.wgsl", "line.wgsl", "blit.wgsl"};
-    for (int i = 0; i < 5; ++i) {
-        src[i] = load_shader_source(names[i], &err);
-        if (src[i].empty()) {
-            if (error) *error = err;
-            return false;
-        }
-    }
-
-    // Compile each module in its own error scope so a failure names its file.
-    auto module = [&](int i) -> wgpu::ShaderModule {
-        device_.PushErrorScope(wgpu::ErrorFilter::Validation);
-        wgpu::ShaderSourceWGSL wgsl;
-        wgsl.code = src[i].c_str();
-        wgpu::ShaderModuleDescriptor d;
-        d.nextInChain = &wgsl;
-        d.label = names[i];
-        wgpu::ShaderModule m = device_.CreateShaderModule(&d);
-        bool ok = true;
-        wait(device_.PopErrorScope(wgpu::CallbackMode::WaitAnyOnly,
-                                   [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg) {
-                                       if (status == wgpu::PopErrorScopeStatus::Success && type == wgpu::ErrorType::NoError)
-                                           return;
-                                       ok = false;
-                                       if (err.empty())
-                                           err = std::string("engine/shaders/") + names[i] +
-                                                 " (line numbers count lines pulled in by #include): " + to_string(msg);
-                                   }));
-        return ok ? m : nullptr;
-    };
-    wgpu::ShaderModule m_mesh = module(0), m_shadow = module(1), m_sprite = module(2), m_line = module(3), m_blit = module(4);
-    if (!m_mesh || !m_shadow || !m_sprite || !m_line || !m_blit) {
-        if (error) *error = err;
-        return false;
-    }
-    device_.PushErrorScope(wgpu::ErrorFilter::Validation);
-
-    auto pipeline_layout = [&](std::initializer_list<wgpu::BindGroupLayout> groups) {
-        std::vector<wgpu::BindGroupLayout> v(groups);
-        wgpu::PipelineLayoutDescriptor d;
-        d.bindGroupLayoutCount = v.size();
-        d.bindGroupLayouts = v.data();
-        return device_.CreatePipelineLayout(&d);
-    };
-    wgpu::PipelineLayout pl_mesh = pipeline_layout({bgl_frame_, bgl_object_, bgl_material_});
-    wgpu::PipelineLayout pl_shadow = pipeline_layout({bgl_frame_, bgl_object_});
-    wgpu::PipelineLayout pl_sprite = pipeline_layout({bgl_camera_, bgl_texture_});
-    wgpu::PipelineLayout pl_line = pipeline_layout({bgl_camera_});
-    wgpu::PipelineLayout pl_blit = pipeline_layout({bgl_texture_});
-
-    auto attr = [](wgpu::VertexFormat f, uint64_t offset, uint32_t loc) {
-        wgpu::VertexAttribute a;
-        a.format = f;
-        a.offset = offset;
-        a.shaderLocation = loc;
-        return a;
-    };
-    using VF = wgpu::VertexFormat;
-    const wgpu::VertexAttribute mesh_attrs[] = {attr(VF::Float32x3, offsetof(MeshVertex, px), 0),
-                                                attr(VF::Float32x3, offsetof(MeshVertex, nx), 1),
-                                                attr(VF::Float32x2, offsetof(MeshVertex, u), 2)};
-    const wgpu::VertexAttribute skin_attrs[] = {attr(VF::Float32x3, offsetof(SkinnedVertex, px), 0),
-                                                attr(VF::Float32x3, offsetof(SkinnedVertex, nx), 1),
-                                                attr(VF::Float32x2, offsetof(SkinnedVertex, u), 2),
-                                                attr(VF::Uint8x4, offsetof(SkinnedVertex, joints), 3),
-                                                attr(VF::Float32x4, offsetof(SkinnedVertex, weights), 4)};
-    const wgpu::VertexAttribute skin_shadow_attrs[] = {attr(VF::Float32x3, offsetof(SkinnedVertex, px), 0),
-                                                       attr(VF::Uint8x4, offsetof(SkinnedVertex, joints), 3),
-                                                       attr(VF::Float32x4, offsetof(SkinnedVertex, weights), 4)};
-    const wgpu::VertexAttribute sprite_attrs[] = {attr(VF::Float32x3, offsetof(SpriteVertex, x), 0),
-                                                  attr(VF::Float32x2, offsetof(SpriteVertex, u), 1),
-                                                  attr(VF::Unorm8x4, offsetof(SpriteVertex, rgba), 2)};
-    const wgpu::VertexAttribute line_attrs[] = {attr(VF::Float32x3, offsetof(LineVertex, x), 0),
-                                                attr(VF::Unorm8x4, offsetof(LineVertex, rgba), 1)};
-    auto vbl = [](const wgpu::VertexAttribute* a, size_t n, uint64_t stride) {
-        wgpu::VertexBufferLayout l;
-        l.arrayStride = stride;
-        l.attributeCount = n;
-        l.attributes = a;
-        return l;
-    };
-    const wgpu::VertexBufferLayout vb_mesh = vbl(mesh_attrs, 3, sizeof(MeshVertex));
-    const wgpu::VertexBufferLayout vb_mesh_pos = vbl(mesh_attrs, 1, sizeof(MeshVertex));
-    const wgpu::VertexBufferLayout vb_skin = vbl(skin_attrs, 5, sizeof(SkinnedVertex));
-    const wgpu::VertexBufferLayout vb_skin_shadow = vbl(skin_shadow_attrs, 3, sizeof(SkinnedVertex));
-    const wgpu::VertexBufferLayout vb_sprite = vbl(sprite_attrs, 3, sizeof(SpriteVertex));
-    const wgpu::VertexBufferLayout vb_line = vbl(line_attrs, 2, sizeof(LineVertex));
-
-    wgpu::BlendState alpha_blend;
-    alpha_blend.color = {wgpu::BlendOperation::Add, wgpu::BlendFactor::SrcAlpha, wgpu::BlendFactor::OneMinusSrcAlpha};
-    alpha_blend.alpha = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One, wgpu::BlendFactor::OneMinusSrcAlpha};
-
-    struct Spec {
-        const char* label;
-        const wgpu::ShaderModule* module;
-        const char* vs;
-        const char* fs; // null = depth only
-        const wgpu::VertexBufferLayout* vertex;
-        const wgpu::PipelineLayout* layout;
-        wgpu::PrimitiveTopology topology;
-        bool blend;
-        bool depth;                   // has a depth attachment
-        wgpu::CompareFunction compare;
-        bool depth_write;
-        wgpu::TextureFormat color;
-    };
-    auto make = [&](const Spec& s) {
-        wgpu::RenderPipelineDescriptor d;
-        d.label = s.label;
-        d.layout = *s.layout;
-        d.vertex.module = *s.module;
-        d.vertex.entryPoint = s.vs;
-        d.vertex.bufferCount = s.vertex ? 1 : 0;
-        d.vertex.buffers = s.vertex;
-        d.primitive.topology = s.topology;
-        d.primitive.cullMode = wgpu::CullMode::None;
-        wgpu::DepthStencilState ds;
-        ds.format = kDepthFormat;
-        ds.depthWriteEnabled = s.depth_write ? wgpu::OptionalBool::True : wgpu::OptionalBool::False;
-        ds.depthCompare = s.compare;
-        if (s.depth) d.depthStencil = &ds;
-        wgpu::ColorTargetState target;
-        target.format = s.color;
-        if (s.blend) target.blend = &alpha_blend;
-        wgpu::FragmentState fs;
-        fs.module = *s.module;
-        fs.entryPoint = s.fs;
-        fs.targetCount = 1;
-        fs.targets = &target;
-        if (s.fs) d.fragment = &fs;
-        return device_.CreateRenderPipeline(&d);
-    };
-    using T = wgpu::PrimitiveTopology;
-    using C = wgpu::CompareFunction;
-    const auto rgba = kColorFormat;
-    Pipelines p;
-    p.mesh = make({"mesh", &m_mesh, "vs_main", "fs_main", &vb_mesh, &pl_mesh, T::TriangleList, false, true, C::LessEqual, true, rgba});
-    p.mesh_skinned = make({"mesh_skinned", &m_mesh, "vs_skinned", "fs_main", &vb_skin, &pl_mesh, T::TriangleList, false, true,
-                           C::LessEqual, true, rgba});
-    p.shadow = make({"shadow", &m_shadow, "vs_main", nullptr, &vb_mesh_pos, &pl_shadow, T::TriangleList, false, true,
-                     C::LessEqual, true, rgba});
-    p.shadow_skinned = make({"shadow_skinned", &m_shadow, "vs_skinned", nullptr, &vb_skin_shadow, &pl_shadow,
-                             T::TriangleList, false, true, C::LessEqual, true, rgba});
-    p.sprite_world = make({"sprite_world", &m_sprite, "vs_main", "fs_main", &vb_sprite, &pl_sprite, T::TriangleList, true,
-                           true, C::LessEqual, false, rgba});
-    p.sprite_screen = make({"sprite_screen", &m_sprite, "vs_main", "fs_main", &vb_sprite, &pl_sprite, T::TriangleList,
-                            true, true, C::Always, false, rgba});
-    p.line = make({"line", &m_line, "vs_main", "fs_main", &vb_line, &pl_line, T::LineList, true, true, C::LessEqual, false, rgba});
-    if (surface_)
-        p.blit = make({"blit", &m_blit, "vs_main", "fs_main", nullptr, &pl_blit, T::TriangleList, false, false, C::Always,
-                       false, surface_format_});
-
-    bool ok = true;
-    wait(device_.PopErrorScope(wgpu::CallbackMode::WaitAnyOnly,
-                               [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg) {
-                                   if (status != wgpu::PopErrorScopeStatus::Success || type != wgpu::ErrorType::NoError) {
-                                       ok = false;
-                                       err = to_string(msg);
-                                   }
-                               }));
-    if (!ok) {
-        if (error) *error = "pipeline error: " + err;
-        return false;
-    }
-    pipes_ = std::move(p);
-
-    shader_files_.clear();
-    for (const char* name : kShaderFiles) {
-        std::error_code ec;
-        shader_files_.push_back({name, std::filesystem::last_write_time(std::filesystem::path(shader_dir_) / name, ec)});
-    }
-    return true;
-}
-
-void Renderer::poll_shader_reload() {
-    if (!device_) return;
-    double now = static_cast<double>(SDL_GetTicksNS()) * 1e-9;
-    if (now < next_shader_poll_) return;
-    next_shader_poll_ = now + 0.5;
-    bool changed = false;
-    for (const auto& f : shader_files_) {
-        std::error_code ec;
-        auto t = std::filesystem::last_write_time(std::filesystem::path(shader_dir_) / f.name, ec);
-        if (!ec && t != f.mtime) changed = true;
-    }
-    if (!changed) return;
-    std::string err;
-    if (build_pipelines(&err)) {
-        GAMIC_INFO("render", "shaders reloaded");
-    } else {
-        GAMIC_ERROR("render", "shader reload failed (keeping previous shaders): %s", err.c_str());
-        for (auto& f : shader_files_) { // don't retry until the files change again
-            std::error_code ec;
-            f.mtime = std::filesystem::last_write_time(std::filesystem::path(shader_dir_) / f.name, ec);
-        }
-    }
+    t.nearest_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_nearest_)});
+    t.linear_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_linear_)});
+    t.material_group = make_group(bgl_material_, {view_entry(0, view), sampler_entry(1, sampler_linear_),
+                                                  view_entry(2, shadow_view_), sampler_entry(3, sampler_shadow_)});
 }
 
 // ---- Readback ---------------------------------------------------------------------------------
@@ -585,14 +379,17 @@ bool Renderer::init(const RendererDesc& desc, std::string* error) {
 void Renderer::shutdown() {
     textures_.clear();
     meshes_.clear();
+    materials_.clear();
     pipes_ = {};
-    frame_group_ = object_group_ = camera_group_ = color_blit_group_ = nullptr;
-    frame_uniforms_ = object_uniforms_ = joint_uniforms_ = camera_uniforms_ = vertex_buffer_ = quad_index_buffer_ = nullptr;
-    object_capacity_ = joint_capacity_ = vertex_capacity_ = 0;
-    color_view_ = depth_view_ = shadow_view_ = nullptr;
-    color_target_ = depth_target_ = shadow_map_ = nullptr;
+    frame_group_ = object_group_ = camera_group_ = globals_group_ = output_blit_group_ = nullptr;
+    frame_uniforms_ = globals_uniforms_ = post_uniforms_ = post_mat_uniforms_ = nullptr;
+    instance_buffer_ = joint_uniforms_ = camera_uniforms_ = vertex_buffer_ = quad_index_buffer_ = nullptr;
+    instance_capacity_ = joint_capacity_ = vertex_capacity_ = 0;
+    scene_view_ = depth_view_ = shadow_view_ = output_view_ = post_temp_view_ = nullptr;
+    scene_target_ = depth_target_ = shadow_map_ = output_ = post_temp_ = nullptr;
+    for (int i = 0; i < kBloomLevels; ++i) bloom_view_[i] = nullptr, bloom_[i] = nullptr;
     sampler_nearest_ = sampler_linear_ = sampler_shadow_ = nullptr;
-    bgl_frame_ = bgl_object_ = bgl_material_ = bgl_camera_ = bgl_texture_ = nullptr;
+    bgl_frame_ = bgl_object_ = bgl_material_ = bgl_camera_ = bgl_texture_ = bgl_post_ = bgl_post_mat_ = bgl_globals_ = nullptr;
     if (surface_) surface_.Unconfigure();
     surface_ = nullptr;
     surface_w_ = surface_h_ = 0;

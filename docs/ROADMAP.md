@@ -45,7 +45,11 @@ rendering and UI work below.
    `testbed_input_timing` scenario. Original plan: Pointer/touch events with sub-tick timestamps so games can sub-step
    (Live Wire uses 240 Hz) without losing swipes; scenarios script swipes at song times. *Done when*
    a scenario with dropped ticks still registers every swipe (the "12 fps + 0.7 s hitches" test).
-5. **Rendering features (engine).** Runtime-created/updated meshes and instancing; per-material
+5. **Rendering features (engine).** ✅ Done: game WGSL materials (JSON render state, hot reload, errors
+   with game-file line numbers), automatic instancing (storage-buffer instance data, `order`), meshes
+   from code (`create_mesh`, `gamic/meshes.h`), HDR scene + bloom + composite/sRGB + game post shader,
+   `ParticleEmitter`/`Trail` (deterministic), additive screen quads, FreeType text (`load_font`,
+   `ui::Style::font`), `testbed_fx` golden. Original plan: Runtime-created/updated meshes and instancing; per-material
    game-supplied shaders with parameters; additive blending; a post chain (engine bloom + game passes
    such as chromatic aberration, grain, glitch); deterministic particle and trail components;
    TrueType fonts (FreeType) for UI and text. Each gets a testbed scenario with a screenshot.

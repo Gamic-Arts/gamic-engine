@@ -1,5 +1,5 @@
 // Lit meshes: directional light + hemispheric ambient + 3x3 PCF shadow map + exp^2 distance fog.
-// vs_main: static meshes. vs_skinned: GPU-skinned meshes (up to 64 joints, 4 weights per vertex).
+// vs_main: static meshes (instanced). vs_skinned: GPU-skinned meshes (up to 64 joints, 4 weights).
 #include "common.wgsl"
 
 @group(2) @binding(0) var albedo: texture_2d<f32>;
@@ -13,29 +13,34 @@ struct VSOut {
     @location(1) normal: vec3f,
     @location(2) uv: vec2f,
     @location(3) light_pos: vec4f,
+    @location(4) @interpolate(flat) instance: u32,
 };
 
-fn finish(p: vec4f, n: vec4f, uv: vec2f) -> VSOut {
+fn finish(p: vec4f, n: vec4f, uv: vec2f, ii: u32) -> VSOut {
+    let inst = instances[ii];
     var o: VSOut;
-    let world = object.model * p;
+    let world = inst.model * p;
     o.world_pos = world.xyz;
     o.pos = frame.view_proj * world;
-    o.normal = normalize((object.normal_matrix * n).xyz);
+    o.normal = normalize((inst.normal_matrix * n).xyz);
     o.uv = uv;
     o.light_pos = frame.light_view_proj * world;
+    o.instance = ii;
     return o;
 }
 
 @vertex
-fn vs_main(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> VSOut {
-    return finish(vec4f(pos, 1.0), vec4f(normal, 0.0), uv);
+fn vs_main(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
+           @builtin(instance_index) ii: u32) -> VSOut {
+    return finish(vec4f(pos, 1.0), vec4f(normal, 0.0), uv, ii);
 }
 
 @vertex
 fn vs_skinned(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
-              @location(3) joint_ids: vec4u, @location(4) weights: vec4f) -> VSOut {
+              @location(3) joint_ids: vec4u, @location(4) weights: vec4f,
+              @builtin(instance_index) ii: u32) -> VSOut {
     let skin = skin_matrix(joint_ids, weights);
-    return finish(skin * vec4f(pos, 1.0), skin * vec4f(normal, 0.0), uv);
+    return finish(skin * vec4f(pos, 1.0), skin * vec4f(normal, 0.0), uv, ii);
 }
 
 fn shadow_factor(light_pos: vec4f, texel: f32, ndl: f32) -> f32 {
@@ -56,7 +61,8 @@ fn shadow_factor(light_pos: vec4f, texel: f32, ndl: f32) -> f32 {
 
 @fragment
 fn fs_main(i: VSOut) -> @location(0) vec4f {
-    let base = textureSample(albedo, albedo_smp, i.uv) * object.color;
+    let inst = instances[i.instance];
+    let base = textureSample(albedo, albedo_smp, i.uv) * inst.color;
     let n = normalize(i.normal);
     let l = normalize(-frame.light_dir.xyz);
     let ndl = max(dot(n, l), 0.0);
@@ -71,7 +77,7 @@ fn fs_main(i: VSOut) -> @location(0) vec4f {
 
     let amb = frame.ambient.rgb * (0.65 + 0.35 * n.y);
     var c = base.rgb * (amb + frame.light_color.rgb * ndl * lit) + frame.light_color.rgb * spec * lit;
-    c = mix(c, base.rgb, saturate(object.extra.x));
+    c = mix(c, base.rgb, saturate(inst.extra.x));
 
     let dist = length(frame.camera_pos.xyz - i.world_pos);
     let fog = 1.0 - exp(-frame.fog.a * dist * frame.fog.a * dist);

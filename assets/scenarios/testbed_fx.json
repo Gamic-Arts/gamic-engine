@@ -1,0 +1,41 @@
+{
+  "description": "Rendering features: game WGSL materials on 64 instanced cubes, a generated mesh, sky order, bloom, a game post shader, an additive screen quad, particles and a trail (compared with a golden image).",
+  "game": "testbed",
+  "scene": "scenes/testbed_fx.json",
+  "frames": 20,
+  "screenshots": [
+    {
+      "frame": 20,
+      "path": "out/testbed_fx/fx.png",
+      "golden": "tests/golden/testbed_fx/fx.png"
+    }
+  ],
+  "expect": [
+    {
+      "path": "/entities/arch/MeshRenderer/mesh",
+      "op": "==",
+      "value": "gen:arch"
+    },
+    {
+      "path": "/entities/glow_cube_40/MeshRenderer/material",
+      "op": "==",
+      "value": "materials/glow.json"
+    },
+    {
+      "path": "/entities/sparks/ParticleEmitter/alive",
+      "op": ">",
+      "value": 20
+    },
+    {
+      "path": "/entities/orb/Trail/points",
+      "op": ">",
+      "value": 5
+    },
+    {
+      "path": "/entities/sparks/ParticleEmitter/alive",
+      "op": ">",
+      "value": 60,
+      "frame": 11
+    }
+  ]
+}

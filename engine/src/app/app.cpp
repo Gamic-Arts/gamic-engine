@@ -39,7 +39,8 @@ bool write_text_file(const std::string& path, const std::string& text) {
 const GamicTypeDesc* const kBuiltinTypes[] = {
     &type_desc<GamicTransform>(),    &type_desc<GamicSprite>(),    &type_desc<GamicMeshRenderer>(),
     &type_desc<GamicCamera>(),       &type_desc<GamicDirectionalLight>(), &type_desc<GamicRigidBody>(),
-    &type_desc<GamicCharacterController>(), &type_desc<GamicAnimator>(),
+    &type_desc<GamicCharacterController>(), &type_desc<GamicAnimator>(), &type_desc<GamicPostProcess>(),
+    &type_desc<GamicParticleEmitter>(), &type_desc<GamicTrail>(),
 };
 } // namespace
 
@@ -180,6 +181,7 @@ bool App::setup(std::string* error) {
     physics_ = std::make_unique<PhysicsWorld>();
     audio_.init(!args_.headless && args_.audio);
     music_.attach(&audio_);
+    fonts_.attach(&renderer_, assets_->reserve_texture("internal:font-atlas"));
 
     for (const GamicTypeDesc* d : kBuiltinTypes)
         if (!world_.register_type(type_from_desc(*d, true), nullptr, error)) return false;
@@ -290,6 +292,7 @@ void App::init_game(uint64_t seed) {
     music_.clear();
     blobs_.clear();
     input_events_.clear();
+    effects_.reset();
     state_ = state_type_.defaults;
     if (state_.empty()) state_.resize(1);
     prev_owner_.clear();
@@ -326,6 +329,7 @@ bool App::tick() {
     const GamicGameExports* ex = game_.exports();
     if (!game_.guarded("update", [&] { ex->update(state_.data(), &api_, &fi); })) return false;
     update_animators(static_cast<float>(timestep_.step));
+    effects_.step(world_, timestep_.step, static_cast<double>(tick_ + 1) * timestep_.step);
     physics_->step(world_, static_cast<float>(timestep_.step));
     log_set_tick(++tick_);
     return true;
@@ -653,6 +657,11 @@ int App::run_headless() {
     summary["renderer"] = renderer_.has_gpu() ? "gpu" : "null";
     summary["screenshots"] = written;
     summary["sounds_played"] = audio_.plays();
+    if (renderer_.has_gpu() && !written.empty()) {
+        const Renderer::Stats& st = renderer_.last_stats();
+        summary["render"] = {{"meshes", st.meshes}, {"mesh_batches", st.mesh_batches}, {"draw_calls", st.draw_calls},
+                             {"sprites", st.sprites}, {"fx_quads", st.fx_quads}};
+    }
     if (game_.faulted()) {
         summary["result"] = "crash";
         summary["error"] = game_.fault_message();

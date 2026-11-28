@@ -11,6 +11,10 @@ Checks:
   glTF   JSON, buffers decodable, every accessor fits its bufferView, skins <= 64 joints,
          animation channels target existing nodes, primitive attributes present
   WAV    RIFF/WAVE PCM 16-bit, 1-2 channels, duration > 0
+  Material  materials/*.json: known keys, blend/cull values, shader exists and defines the entry
+            points the engine calls (mesh: vs_main + fs_main; post: fn post)
+  WGSL   shaders/*.wgsl: listed with the functions they define
+  Font   TTF/OTF signature
   JSON   scenes/prefabs/scenarios/config parse; every referenced asset path exists
   Orphans: assets not referenced by any JSON or game source in games/ or src/ (warning)
 
@@ -32,7 +36,9 @@ ROOT = os.path.abspath(os.environ.get("GAMIC_PROJECT_ROOT") or os.getcwd())
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(ROOT, "assets")
 MANIFEST = os.path.join(ASSETS, "manifest.json")
-ASSET_EXT = {".png": "texture", ".gltf": "mesh", ".glb": "mesh", ".wav": "sound"}
+ASSET_EXT = {".png": "texture", ".gltf": "mesh", ".glb": "mesh", ".wav": "sound", ".wgsl": "shader", ".ttf": "font",
+             ".otf": "font"}
+MATERIAL_KEYS = {"shader", "post", "blend", "cull", "depth_test", "depth_write"}
 COMPONENT_SIZE = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
 TYPE_COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
 
@@ -163,8 +169,54 @@ def inspect_wav(path, rep):
     return {"channels": ch, "rate": rate, "seconds": round(n / rate, 3) if rate else 0}
 
 
+def inspect_wgsl(path, rep):
+    with open(path) as f:
+        src = f.read()
+    fns = sorted(set(re.findall(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", src)))
+    return {"lines": src.count("\n") + 1, "functions": fns}
+
+
+def inspect_font(path, rep):
+    with open(path, "rb") as f:
+        tag = f.read(4)
+    if tag not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+        rep.err(rel(path), "not a TrueType/OpenType font (convert WOFF/WOFF2 to TTF first)")
+    return {}
+
+
+def inspect_material(path, rep):
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except Exception:
+        return {}  # reported by collect_references
+    if not isinstance(doc, dict):
+        rep.err(rel(path), "material must be a JSON object")
+        return {}
+    for k in doc:
+        if k not in MATERIAL_KEYS:
+            rep.err(rel(path), f"unknown key \"{k}\" (valid: {', '.join(sorted(MATERIAL_KEYS))})")
+    if doc.get("blend", "opaque") not in ("opaque", "alpha", "additive"):
+        rep.err(rel(path), f"blend \"{doc.get('blend')}\" must be opaque|alpha|additive")
+    if doc.get("cull", "none") not in ("none", "back", "front"):
+        rep.err(rel(path), f"cull \"{doc.get('cull')}\" must be none|back|front")
+    shader = doc.get("shader")
+    if not shader:
+        rep.err(rel(path), "missing \"shader\" (a .wgsl path under assets/)")
+        return {}
+    full = os.path.join(ASSETS, shader)
+    if not os.path.exists(full):
+        return {"shader": shader}  # missing reference is reported by run_checks
+    fns = inspect_wgsl(full, rep)["functions"]
+    needed = ["post"] if doc.get("post") else ["vs_main", "fs_main"]
+    for fn in needed:
+        if fn not in fns:
+            rep.err(rel(path), f"{shader} must define fn {fn}(...) for a {'post' if doc.get('post') else 'mesh'} material")
+    return {"shader": shader, "post": bool(doc.get("post")), "blend": doc.get("blend", "opaque")}
+
+
 # ---- references ------------------------------------------------------------------------------
-REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs)/[^"]+)"')
+REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs|materials|shaders|fonts)/[^"]+)"')
 
 
 def collect_references(rep):
@@ -193,12 +245,19 @@ def collect_references(rep):
 
 def build_manifest(rep):
     entries = {}
-    for path in walk(set(ASSET_EXT)):
+    inspectors = {"png": inspect_png, "gltf": inspect_gltf, "wav": inspect_wav, "wgsl": inspect_wgsl, "ttf": inspect_font,
+                  "otf": inspect_font}
+    for path in walk(set(ASSET_EXT) | {".json"}):
         ext = os.path.splitext(path)[1].lower()
-        kind = ASSET_EXT[ext]
+        if ext == ".json":
+            if not rel(path).startswith("materials/"):
+                continue
+            kind, meta = "material", inspect_material(path, rep)
+        else:
+            kind = ASSET_EXT[ext]
+            meta = inspectors[ext[1:]](path, rep) if ext[1:] in inspectors else {}
         with open(path, "rb") as f:
             data = f.read()
-        meta = {"png": inspect_png, "gltf": inspect_gltf, "glb": inspect_gltf, "wav": inspect_wav}[ext[1:]](path, rep) if ext != ".glb" else {}
         entries[rel(path)] = {"type": kind, "bytes": len(data), "sha1": hashlib.sha1(data).hexdigest(), **meta}
     return {"generated_by": "tools/asset_pipeline.py", "assets": entries}
 

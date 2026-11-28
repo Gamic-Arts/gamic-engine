@@ -1,10 +1,8 @@
-// Renderer: frame building (draw lists) and submission. Device/resources/pipelines: renderer_device.cpp.
+// Renderer: frame building (draw lists). Submission: renderer_submit.cpp. Device: renderer_device.cpp.
 #include "render/renderer.h"
 #include "render/renderer_internal.h"
 
 #include "core/log.h"
-
-#include <stb_image_write.h>
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wold-style-cast"
@@ -19,6 +17,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <tuple>
 
 namespace gamic {
 namespace {
@@ -40,19 +39,24 @@ Mat4 normal_matrix(const Mat4& m) {
     return r;
 }
 
-bool write_png(const std::string& path, int w, int h, const std::vector<uint8_t>& rgba) {
-    std::error_code ec;
-    auto parent = std::filesystem::path(path).parent_path();
-    if (!parent.empty()) std::filesystem::create_directories(parent, ec);
-    return stbi_write_png(path.c_str(), w, h, 4, rgba.data(), w * 4) != 0;
-}
-
 } // namespace
 
 // ---- Resources by asset id --------------------------------------------------------------------
 void Renderer::set_texture(uint32_t id, const uint8_t* rgba, int w, int h) {
     if (!device_ || id == 0) return;
     create_texture(id, rgba, w, h);
+}
+
+void Renderer::update_texture(uint32_t id, int x, int y, int w, int h, const uint8_t* rgba, uint32_t row_bytes) {
+    if (!device_ || id >= textures_.size() || !textures_[id].texture || w <= 0 || h <= 0) return;
+    wgpu::TexelCopyTextureInfo dst;
+    dst.texture = textures_[id].texture;
+    dst.origin = {static_cast<uint32_t>(x), static_cast<uint32_t>(y), 0};
+    wgpu::TexelCopyBufferLayout src;
+    src.bytesPerRow = row_bytes;
+    src.rowsPerImage = static_cast<uint32_t>(h);
+    wgpu::Extent3D size{static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
+    queue_.WriteTexture(&dst, rgba, size_t(row_bytes) * size_t(h - 1) + size_t(w) * 4, &src, &size);
 }
 
 void Renderer::set_mesh(uint32_t id, const MeshData& mesh) {
@@ -83,50 +87,36 @@ const Renderer::GpuTexture& Renderer::texture_or_white(uint32_t id) const {
 // ---- Frame building ---------------------------------------------------------------------------
 void Renderer::begin_frame(const FrameParams& params) {
     frame_ = params;
+    post_ = {};
     mesh_cmds_.clear();
     joint_data_.clear();
     sprite_cmds_.clear();
     lines_.clear();
+    fx_vertices_.clear();
+    fx_batches_.clear();
     screen_vertices_.clear();
     screen_batches_.clear();
-    sprite_seq_ = 0;
+    sprite_seq_ = mesh_seq_ = 0;
 }
 
-void Renderer::draw_mesh(uint32_t mesh, const Mat4& model, GamicColor color, uint32_t texture, float emissive,
-                         bool cast_shadows, const std::vector<Mat4>* joints) {
-    if (mesh == 0) return;
+void Renderer::set_globals(const float* values, uint32_t count) {
+    std::fill(std::begin(globals_), std::end(globals_), 0.0f);
+    if (values) std::copy_n(values, std::min<uint32_t>(count, 64), globals_);
+}
+
+void Renderer::draw_mesh(const MeshDraw& draw) {
+    if (draw.mesh == 0) return;
     int32_t slot = -1;
-    if (mesh < meshes_.size() && meshes_[mesh].skinned) {
+    if (draw.mesh < meshes_.size() && meshes_[draw.mesh].skinned) {
         slot = static_cast<int32_t>(joint_data_.size() / kMaxJoints);
         joint_data_.resize(joint_data_.size() + kMaxJoints, Mat4{});
-        if (joints)
-            std::copy_n(joints->begin(), std::min<size_t>(joints->size(), kMaxJoints), joint_data_.begin() + slot * kMaxJoints);
+        if (draw.joints)
+            std::copy_n(draw.joints->begin(), std::min<size_t>(draw.joints->size(), kMaxJoints),
+                        joint_data_.begin() + slot * kMaxJoints);
     }
-    mesh_cmds_.push_back({mesh, model, color, texture, emissive, cast_shadows, slot});
-}
-
-void Renderer::draw_mesh_list(const wgpu::RenderPassEncoder& pass, bool shadow_pass, bool skinned) {
-    bool bound = false;
-    for (size_t idx = 0; idx < mesh_cmds_.size(); ++idx) {
-        const MeshCmd& m = mesh_cmds_[idx];
-        if (m.mesh >= meshes_.size() || !meshes_[m.mesh].vb || meshes_[m.mesh].skinned != skinned) continue;
-        if (shadow_pass && !m.cast_shadows) continue;
-        if (!bound) {
-            pass.SetPipeline(shadow_pass ? (skinned ? pipes_.shadow_skinned : pipes_.shadow)
-                                         : (skinned ? pipes_.mesh_skinned : pipes_.mesh));
-            pass.SetBindGroup(0, frame_group_);
-            bound = true;
-        }
-        const uint32_t offsets[2] = {static_cast<uint32_t>(idx * kUniformStride),
-                                     static_cast<uint32_t>(m.joint_slot >= 0 ? m.joint_slot * kJointBlock : 0)};
-        pass.SetBindGroup(1, object_group_, 2, offsets);
-        if (!shadow_pass) pass.SetBindGroup(2, texture_or_white(m.texture).material_group);
-        const GpuMesh& g = meshes_[m.mesh];
-        pass.SetVertexBuffer(0, g.vb);
-        pass.SetIndexBuffer(g.ib, wgpu::IndexFormat::Uint32);
-        pass.DrawIndexed(g.index_count);
-        stats_.draw_calls++;
-    }
+    MeshCmd cmd{draw, slot, mesh_seq_++};
+    cmd.d.joints = nullptr;
+    mesh_cmds_.push_back(cmd);
 }
 
 void Renderer::draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint32_t texture, Vec2 uv0, Vec2 uv1,
@@ -151,14 +141,30 @@ void Renderer::debug_line(Vec3 a, Vec3 b, GamicColor color) {
     lines_.push_back({b.x, b.y, b.z, rgba});
 }
 
-void Renderer::push_screen_quad(uint32_t texture, const SpriteVertex q[4]) {
+void Renderer::draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t texture, BlendMode blend) {
+    if (!vertices || quads == 0) return;
+    if (fx_vertices_.size() / 4 + quads > kMaxQuads) {
+        if (!warned_limit_) GAMIC_WARN("render", "effect quad limit (%u) reached; extra quads dropped", kMaxQuads);
+        warned_limit_ = true;
+        return;
+    }
+    const auto first = static_cast<uint32_t>(fx_vertices_.size() / 4);
+    if (fx_batches_.empty() || fx_batches_.back().texture != texture || fx_batches_.back().blend != blend)
+        fx_batches_.push_back({texture, blend, true, first, 0});
+    fx_batches_.back().quad_count += quads;
+    fx_vertices_.insert(fx_vertices_.end(), vertices, vertices + size_t(quads) * 4);
+}
+
+void Renderer::push_screen_quad(uint32_t texture, BlendMode blend, bool linear, const SpriteVertex q[4]) {
     if (screen_vertices_.size() / 4 >= kMaxQuads) {
         if (!warned_limit_) GAMIC_WARN("render", "screen quad limit (%u) reached; extra quads dropped", kMaxQuads);
         warned_limit_ = true;
         return;
     }
     auto quad = static_cast<uint32_t>(screen_vertices_.size() / 4);
-    if (screen_batches_.empty() || screen_batches_.back().texture != texture) screen_batches_.push_back({texture, quad, 0});
+    const QuadBatch* last = screen_batches_.empty() ? nullptr : &screen_batches_.back();
+    if (!last || last->texture != texture || last->blend != blend || last->linear != linear)
+        screen_batches_.push_back({texture, blend, linear, quad, 0});
     screen_batches_.back().quad_count++;
     screen_vertices_.insert(screen_vertices_.end(), q, q + 4);
 }
@@ -169,7 +175,14 @@ void Renderer::draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture
                          {pos.x + size.x, pos.y, 0, 1, 0, c},
                          {pos.x + size.x, pos.y + size.y, 0, 1, 1, c},
                          {pos.x, pos.y + size.y, 0, 0, 1, c}};
-    push_screen_quad(texture, q);
+    push_screen_quad(texture, BlendMode::Alpha, false, q);
+}
+
+void Renderer::draw_screen_quad(const Vec2 p[4], const Vec2 uv[4], GamicColor color, uint32_t texture, BlendMode blend) {
+    uint32_t c = pack_color(color);
+    SpriteVertex q[4];
+    for (int i = 0; i < 4; ++i) q[i] = {p[i].x, p[i].y, 0, uv[i].x, uv[i].y, c};
+    push_screen_quad(texture, blend == BlendMode::Opaque ? BlendMode::Alpha : blend, true, q);
 }
 
 void Renderer::draw_text(Vec2 pos, float scale, GamicColor color, const char* text) {
@@ -185,7 +198,7 @@ void Renderer::draw_text(Vec2 pos, float scale, GamicColor color, const char* te
             std::memcpy(f, buffer + (qi * 4 + v) * 16, sizeof(f));
             q[v] = {pos.x + f[0] * scale, pos.y + f[1] * scale, 0, 0.5f, 0.5f, rgba};
         }
-        push_screen_quad(0, q);
+        push_screen_quad(0, BlendMode::Alpha, false, q);
     }
 }
 
@@ -195,277 +208,65 @@ Vec2 Renderer::measure_text(const char* text, float scale) const {
     return {static_cast<float>(stb_easy_font_width(t)) * scale, static_cast<float>(stb_easy_font_height(t)) * scale};
 }
 
-// ---- Submission ---------------------------------------------------------------------------------
-// Letterboxed game image (+ overlay) into a window-sized target.
-void Renderer::present(const wgpu::CommandEncoder& enc, const wgpu::TextureView& target, uint32_t w, uint32_t h) {
-    wgpu::RenderPassColorAttachment ca;
-    ca.view = target;
-    ca.loadOp = wgpu::LoadOp::Clear;
-    ca.storeOp = wgpu::StoreOp::Store;
-    ca.clearValue = {0, 0, 0, 1};
-    wgpu::RenderPassDescriptor rp;
-    rp.colorAttachmentCount = 1;
-    rp.colorAttachments = &ca;
-    wgpu::RenderPassEncoder pass = enc.BeginRenderPass(&rp);
-    const float scale = std::min(static_cast<float>(w) / static_cast<float>(width_), static_cast<float>(h) / static_cast<float>(height_));
-    const float dw = std::floor(static_cast<float>(width_) * scale), dh = std::floor(static_cast<float>(height_) * scale);
-    pass.SetViewport(std::floor((static_cast<float>(w) - dw) * 0.5f), std::floor((static_cast<float>(h) - dh) * 0.5f), dw, dh, 0, 1);
-    pass.SetPipeline(pipes_.blit);
-    pass.SetBindGroup(0, color_blit_group_);
-    pass.Draw(3);
-    pass.SetViewport(0, 0, static_cast<float>(w), static_cast<float>(h), 0, 1);
-    if (overlay_) overlay_(pass);
-    pass.End();
+// Sorts mesh draws by (order, material, mesh, texture, shadows) and groups identical neighbours into
+// instanced batches; fills the per-instance storage data in batch order.
+void Renderer::build_mesh_batches(std::vector<uint8_t>& instances) {
+    mesh_batches_.clear();
+    std::vector<const MeshCmd*> sorted;
+    sorted.reserve(mesh_cmds_.size());
+    for (const MeshCmd& c : mesh_cmds_)
+        if (c.d.mesh < meshes_.size() && meshes_[c.d.mesh].vb) sorted.push_back(&c);
+    auto key = [](const MeshCmd* c) {
+        return std::make_tuple(c->d.order, c->d.material, c->d.mesh, c->d.texture, c->d.cast_shadows, c->seq);
+    };
+    std::sort(sorted.begin(), sorted.end(), [&](const MeshCmd* a, const MeshCmd* b) { return key(a) < key(b); });
+    instances.resize(sorted.size() * sizeof(InstanceData));
+    for (size_t i = 0; i < sorted.size(); ++i) {
+        const MeshDraw& d = sorted[i]->d;
+        InstanceData inst{d.model, normal_matrix(d.model), {d.color.r, d.color.g, d.color.b, d.color.a},
+                          {d.emissive, 0, 0, 0}, {}};
+        std::copy(std::begin(d.params), std::end(d.params), inst.params);
+        std::memcpy(instances.data() + i * sizeof(InstanceData), &inst, sizeof(inst));
+        const bool skinned = meshes_[d.mesh].skinned;
+        MeshBatch* last = mesh_batches_.empty() ? nullptr : &mesh_batches_.back();
+        if (last && !skinned && !last->skinned && last->mesh == d.mesh && last->material == d.material &&
+            last->texture == d.texture && last->cast_shadows == d.cast_shadows &&
+            sorted[i - 1]->d.order == d.order) {
+            last->instance_count++;
+        } else {
+            mesh_batches_.push_back({d.mesh, d.material, d.texture, skinned, d.cast_shadows, sorted[i]->joint_slot,
+                                     static_cast<uint32_t>(i), 1});
+        }
+    }
 }
 
-bool Renderer::end_frame(const std::string& screenshot_path) {
-    stats_ = {};
-    stats_.meshes = static_cast<uint32_t>(mesh_cmds_.size());
-    stats_.sprites = static_cast<uint32_t>(sprite_cmds_.size());
-    stats_.lines = static_cast<uint32_t>(lines_.size() / 2);
-    if (!device_) {
-        if (!screenshot_path.empty())
-            GAMIC_WARN("render", "screenshot \"%s\" skipped: no GPU (null renderer)", screenshot_path.c_str());
-        window_capture_path_.clear();
-        return true;
-    }
-    instance_.ProcessEvents();
-
-    // World sprites: sort by (order, submission), then batch by texture.
-    std::stable_sort(sprite_cmds_.begin(), sprite_cmds_.end(),
-                     [](const SpriteCmd& a, const SpriteCmd& b) { return a.order < b.order; });
-    if (sprite_cmds_.size() > kMaxQuads) sprite_cmds_.resize(kMaxQuads);
-    std::vector<SpriteVertex> world_vertices;
-    std::vector<Batch> world_batches;
-    world_vertices.reserve(sprite_cmds_.size() * 4);
-    for (const SpriteCmd& c : sprite_cmds_) {
-        auto quad = static_cast<uint32_t>(world_vertices.size() / 4);
-        if (world_batches.empty() || world_batches.back().texture != c.texture) world_batches.push_back({c.texture, quad, 0});
-        world_batches.back().quad_count++;
-        world_vertices.insert(world_vertices.end(), c.v, c.v + 4);
-    }
-
-    // ---- uploads: vertices, frame / object / joint / camera uniforms
-    const uint64_t world_bytes = world_vertices.size() * sizeof(SpriteVertex);
-    const uint64_t screen_bytes = screen_vertices_.size() * sizeof(SpriteVertex);
-    const uint64_t line_bytes = lines_.size() * sizeof(LineVertex);
-    const uint64_t screen_off = world_bytes, line_off = world_bytes + screen_bytes;
-    const uint64_t vtx_total = world_bytes + screen_bytes + line_bytes;
-    if (vtx_total > 0) {
-        ensure_buffer(vertex_buffer_, vertex_capacity_, vtx_total, wgpu::BufferUsage::Vertex, "dynamic vertices");
-        std::vector<uint8_t> staging(vtx_total);
-        std::memcpy(staging.data(), world_vertices.data(), world_bytes);
-        std::memcpy(staging.data() + screen_off, screen_vertices_.data(), screen_bytes);
-        std::memcpy(staging.data() + line_off, lines_.data(), line_bytes);
-        queue_.WriteBuffer(vertex_buffer_, 0, staging.data(), (vtx_total + 3) & ~uint64_t{3});
-    }
-
-    const Mat4 view_proj = frame_.proj * frame_.view;
-    Mat4 light_vp;
-    bool shadows = false;
-    if (frame_.has_light) {
-        const float E = std::max(frame_.shadow_extent, 1.0f);
-        Vec3 dir = normalize_or_zero(frame_.light_dir);
-        if (dot(dir, dir) < 1e-6f) dir = {0, -1, 0};
-        Vec3 up = std::fabs(dir.y) > 0.99f ? Vec3{0, 0, 1} : Vec3{0, 1, 0};
-        Vec3 focus = frame_.camera_pos + frame_.camera_forward * (E * 0.5f);
-        Mat4 light_view = mat4_look_at({0, 0, 0}, dir, up);
-        Vec3 lp = transform_point(light_view, focus);
-        const float texel = 2 * E / static_cast<float>(kShadowSize);
-        lp.x = std::floor(lp.x / texel) * texel;
-        lp.y = std::floor(lp.y / texel) * texel;
-        Mat4 light_proj = mat4_ortho(lp.x - E, lp.x + E, lp.y - E, lp.y + E, -lp.z - 3 * E, -lp.z + 3 * E);
-        light_vp = light_proj * light_view;
-        for (const MeshCmd& m : mesh_cmds_) shadows = shadows || m.cast_shadows;
-    }
-    {
-        Vec3 ld = normalize_or_zero(frame_.light_dir);
-        const float li = frame_.light_intensity;
-        FrameUniforms fu{view_proj,
-                         light_vp,
-                         {ld.x, ld.y, ld.z, 0},
-                         {frame_.light_color.r * li, frame_.light_color.g * li, frame_.light_color.b * li, 1},
-                         {frame_.ambient.r, frame_.ambient.g, frame_.ambient.b, 1},
-                         {frame_.camera_pos.x, frame_.camera_pos.y, frame_.camera_pos.z, 1},
-                         {clear_color_.r, clear_color_.g, clear_color_.b, frame_.fog_density},
-                         {shadows ? 1.0f : 0.0f, 1.0f / static_cast<float>(kShadowSize), 0, 0}};
-        queue_.WriteBuffer(frame_uniforms_, 0, &fu, sizeof(fu));
-    }
-    {
-        const uint64_t obj_bytes = std::max<uint64_t>(1, mesh_cmds_.size()) * kUniformStride;
-        const uint64_t joint_bytes = std::max<uint64_t>(1, joint_data_.size() / kMaxJoints) * kJointBlock;
-        bool regroup = !object_group_;
-        if (!object_uniforms_ || obj_bytes > object_capacity_) regroup = true;
-        if (!joint_uniforms_ || joint_bytes > joint_capacity_) regroup = true;
-        ensure_buffer(object_uniforms_, object_capacity_, obj_bytes, wgpu::BufferUsage::Uniform, "object uniforms");
-        ensure_buffer(joint_uniforms_, joint_capacity_, joint_bytes, wgpu::BufferUsage::Uniform, "joint uniforms");
-        if (regroup) {
-            wgpu::BindGroupEntry e[2];
-            e[0].binding = 0;
-            e[0].buffer = object_uniforms_;
-            e[0].size = sizeof(ObjectUniforms);
-            e[1].binding = 1;
-            e[1].buffer = joint_uniforms_;
-            e[1].size = kJointBlock;
-            wgpu::BindGroupDescriptor d;
-            d.layout = bgl_object_;
-            d.entryCount = 2;
-            d.entries = e;
-            object_group_ = device_.CreateBindGroup(&d);
-        }
-        if (!mesh_cmds_.empty()) {
-            std::vector<uint8_t> objs(mesh_cmds_.size() * kUniformStride);
-            for (size_t i = 0; i < mesh_cmds_.size(); ++i) {
-                const MeshCmd& m = mesh_cmds_[i];
-                ObjectUniforms o{m.model, normal_matrix(m.model), {m.color.r, m.color.g, m.color.b, m.color.a}, {m.emissive, 0, 0, 0}};
-                std::memcpy(objs.data() + i * kUniformStride, &o, sizeof(o));
-            }
-            queue_.WriteBuffer(object_uniforms_, 0, objs.data(), objs.size());
-        }
-        if (!joint_data_.empty()) queue_.WriteBuffer(joint_uniforms_, 0, joint_data_.data(), joint_data_.size() * sizeof(Mat4));
-    }
-    {
-        uint64_t cap = camera_uniforms_ ? 2 * kUniformStride : 0;
-        if (!camera_uniforms_) {
-            ensure_buffer(camera_uniforms_, cap, 2 * kUniformStride, wgpu::BufferUsage::Uniform, "camera uniforms");
-            wgpu::BindGroupEntry e;
-            e.binding = 0;
-            e.buffer = camera_uniforms_;
-            e.size = sizeof(Mat4);
-            wgpu::BindGroupDescriptor d;
-            d.layout = bgl_camera_;
-            d.entryCount = 1;
-            d.entries = &e;
-            camera_group_ = device_.CreateBindGroup(&d);
-        }
-        const Mat4 screen = mat4_ortho(0, static_cast<float>(width_), static_cast<float>(height_), 0, -1, 1);
-        queue_.WriteBuffer(camera_uniforms_, 0, &view_proj, sizeof(Mat4));
-        queue_.WriteBuffer(camera_uniforms_, kUniformStride, &screen, sizeof(Mat4));
-    }
-
-    wgpu::CommandEncoder enc = device_.CreateCommandEncoder();
-
-    // ---- shadow pass
-    if (shadows) {
-        wgpu::RenderPassDepthStencilAttachment da;
-        da.view = shadow_view_;
-        da.depthLoadOp = wgpu::LoadOp::Clear;
-        da.depthStoreOp = wgpu::StoreOp::Store;
-        da.depthClearValue = 1.0f;
-        wgpu::RenderPassDescriptor rp;
-        rp.depthStencilAttachment = &da;
-        wgpu::RenderPassEncoder pass = enc.BeginRenderPass(&rp);
-        draw_mesh_list(pass, true, false);
-        draw_mesh_list(pass, true, true);
-        pass.End();
-    }
-
-    // ---- main pass
-    {
-        wgpu::RenderPassColorAttachment ca;
-        ca.view = color_view_;
-        ca.loadOp = wgpu::LoadOp::Clear;
-        ca.storeOp = wgpu::StoreOp::Store;
-        ca.clearValue = {clear_color_.r, clear_color_.g, clear_color_.b, clear_color_.a};
-        wgpu::RenderPassDepthStencilAttachment da;
-        da.view = depth_view_;
-        da.depthLoadOp = wgpu::LoadOp::Clear;
-        da.depthStoreOp = wgpu::StoreOp::Discard;
-        da.depthClearValue = 1.0f;
-        wgpu::RenderPassDescriptor rp;
-        rp.colorAttachmentCount = 1;
-        rp.colorAttachments = &ca;
-        rp.depthStencilAttachment = &da;
-        wgpu::RenderPassEncoder pass = enc.BeginRenderPass(&rp);
-
-        draw_mesh_list(pass, false, false);
-        draw_mesh_list(pass, false, true);
-
-        auto draw_quads = [&](const wgpu::RenderPipeline& pipe, uint64_t offset, uint64_t bytes,
-                              const std::vector<Batch>& batches, uint32_t camera_offset) {
-            if (batches.empty()) return;
-            pass.SetPipeline(pipe);
-            pass.SetBindGroup(0, camera_group_, 1, &camera_offset);
-            pass.SetVertexBuffer(0, vertex_buffer_, offset, bytes);
-            pass.SetIndexBuffer(quad_index_buffer_, wgpu::IndexFormat::Uint32);
-            for (const Batch& b : batches) {
-                pass.SetBindGroup(1, texture_or_white(b.texture).sprite_group);
-                pass.DrawIndexed(b.quad_count * 6, 1, b.first_quad * 6, 0, 0);
-                stats_.draw_calls++;
-            }
-        };
-        draw_quads(pipes_.sprite_world, 0, world_bytes, world_batches, 0);
-        if (!lines_.empty()) {
-            const uint32_t cam = 0;
-            pass.SetPipeline(pipes_.line);
-            pass.SetBindGroup(0, camera_group_, 1, &cam);
-            pass.SetVertexBuffer(0, vertex_buffer_, line_off, line_bytes);
-            pass.Draw(static_cast<uint32_t>(lines_.size()));
-            stats_.draw_calls++;
-        }
-        draw_quads(pipes_.sprite_screen, screen_off, screen_bytes, screen_batches_, static_cast<uint32_t>(kUniformStride));
-        pass.End();
-    }
-
-    // ---- window: letterboxed blit + overlay (and an offscreen copy when a window capture was requested)
-    bool presented = false;
-    wgpu::Texture capture;
-    uint32_t cap_w = 0, cap_h = 0;
-    if (surface_) {
-        configure_surface();
-        wgpu::SurfaceTexture st;
-        surface_.GetCurrentTexture(&st);
-        if (st.status == wgpu::SurfaceGetCurrentTextureStatus::SuccessOptimal ||
-            st.status == wgpu::SurfaceGetCurrentTextureStatus::SuccessSuboptimal) {
-            present(enc, st.texture.CreateView(), surface_w_, surface_h_);
-            presented = true;
-            if (!window_capture_path_.empty()) {
-                wgpu::TextureDescriptor td;
-                td.size = {surface_w_, surface_h_, 1};
-                td.format = surface_format_;
-                td.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc;
-                capture = device_.CreateTexture(&td);
-                cap_w = surface_w_, cap_h = surface_h_;
-                present(enc, capture.CreateView(), cap_w, cap_h);
-            }
-        } else if (st.status == wgpu::SurfaceGetCurrentTextureStatus::Outdated ||
-                   st.status == wgpu::SurfaceGetCurrentTextureStatus::Lost) {
-            surface_w_ = surface_h_ = 0; // reconfigure next frame
-        }
-    }
-    wgpu::CommandBuffer cb = enc.Finish();
-    queue_.Submit(1, &cb);
-    if (presented) surface_.Present();
-
-    bool ok = true;
-    if (!screenshot_path.empty()) {
-        std::vector<uint8_t> rgba;
-        if (read_texture(color_target_, static_cast<uint32_t>(width_), static_cast<uint32_t>(height_), rgba) &&
-            write_png(screenshot_path, width_, height_, rgba)) {
-            GAMIC_INFO("render", "screenshot written: %s", screenshot_path.c_str());
+void Renderer::draw_mesh_batches(const wgpu::RenderPassEncoder& pass, bool shadow_pass) {
+    const wgpu::RenderPipeline* bound = nullptr;
+    for (const MeshBatch& b : mesh_batches_) {
+        if (shadow_pass && !b.cast_shadows) continue;
+        const wgpu::RenderPipeline* pipe;
+        if (shadow_pass) {
+            pipe = b.skinned ? &pipes_.shadow_skinned : &pipes_.shadow;
+        } else if (b.material && !b.skinned) {
+            const bool ok = b.material < materials_.size() && materials_[b.material].ok && !materials_[b.material].desc.post;
+            pipe = ok ? &materials_[b.material].pipeline : &pipes_.mesh; // broken material: built-in look (error is logged)
         } else {
-            GAMIC_ERROR("render", "failed to write screenshot %s", screenshot_path.c_str());
-            ok = false;
+            pipe = b.skinned ? &pipes_.mesh_skinned : &pipes_.mesh;
         }
-    }
-    std::string window_capture_path;
-    window_capture_path.swap(window_capture_path_);
-    if (!window_capture_path.empty()) {
-        std::vector<uint8_t> rgba;
-        if (capture && read_texture(capture, cap_w, cap_h, rgba)) {
-            if (surface_format_ == wgpu::TextureFormat::BGRA8Unorm || surface_format_ == wgpu::TextureFormat::BGRA8UnormSrgb)
-                for (size_t i = 0; i < rgba.size(); i += 4) std::swap(rgba[i], rgba[i + 2]);
-            for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
-            bool wrote = write_png(window_capture_path, static_cast<int>(cap_w), static_cast<int>(cap_h), rgba);
-            if (wrote) GAMIC_INFO("render", "window capture written: %s (%ux%u)", window_capture_path.c_str(), cap_w, cap_h);
-            else GAMIC_ERROR("render", "failed to write window capture %s", window_capture_path.c_str());
-            ok = ok && wrote;
-        } else {
-            GAMIC_ERROR("render", "window capture %s failed (no window/swapchain this frame)", window_capture_path.c_str());
-            ok = false;
+        if (pipe != bound) {
+            pass.SetPipeline(*pipe);
+            pass.SetBindGroup(0, frame_group_);
+            bound = pipe;
         }
+        const uint32_t joint_offset = static_cast<uint32_t>(b.joint_slot >= 0 ? b.joint_slot * kJointBlock : 0);
+        pass.SetBindGroup(1, object_group_, 1, &joint_offset);
+        if (!shadow_pass) pass.SetBindGroup(2, texture_or_white(b.texture).material_group);
+        const GpuMesh& g = meshes_[b.mesh];
+        pass.SetVertexBuffer(0, g.vb);
+        pass.SetIndexBuffer(g.ib, wgpu::IndexFormat::Uint32);
+        pass.DrawIndexed(g.index_count, b.instance_count, 0, 0, b.first_instance);
+        stats_.draw_calls++;
     }
-    return ok;
 }
 
 } // namespace gamic

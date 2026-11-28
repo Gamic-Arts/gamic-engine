@@ -1,0 +1,186 @@
+{
+  "game": "testbed",
+  "description": "Rendering features: game WGSL materials, 64 instanced glowing cubes (one draw), a generated arch mesh, a sky drawn first (order), bloom, a game post shader, an additive screen quad, a particle emitter and a trailing orb.",
+  "entities": [
+    {
+      "name": "camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            7,
+            22
+          ],
+          "rotation": {
+            "euler": [
+              -14,
+              0,
+              0
+            ]
+          }
+        },
+        "Camera": {
+          "far_plane": 800
+        },
+        "PostProcess": {
+          "bloom_strength": 0.9,
+          "bloom_threshold": 1.0,
+          "bloom_radius": 1.0,
+          "material": "materials/aberration.json",
+          "params": [
+            0.006,
+            0.9,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "name": "sky",
+      "components": {
+        "Transform": {
+          "scale": [
+            600,
+            600,
+            600
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:sphere",
+          "material": "materials/sky.json",
+          "order": -10,
+          "cast_shadows": false
+        }
+      }
+    },
+    {
+      "name": "glow_ring",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "name": "arch",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -1,
+            -3
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "gen:arch",
+          "material": "materials/glow.json",
+          "color": "#ff4fd8",
+          "cast_shadows": false,
+          "params": [
+            2.5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "name": "sparks",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            4,
+            0
+          ]
+        },
+        "ParticleEmitter": {
+          "texture": "textures/glow.png",
+          "color": [
+            3.0,
+            1.6,
+            0.5,
+            1.0
+          ],
+          "rate": 80,
+          "lifetime": 1.2,
+          "speed": 5,
+          "gravity": 4,
+          "drag": 0.8,
+          "size": 0.5,
+          "seed": 7
+        }
+      }
+    },
+    {
+      "name": "orb",
+      "components": {
+        "Transform": {
+          "position": [
+            6,
+            3,
+            4
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:sphere",
+          "material": "materials/glow.json",
+          "color": "#5dff9d",
+          "cast_shadows": false,
+          "params": [
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "Trail": {
+          "width": 0.45,
+          "lifetime": 0.6,
+          "color": [
+            0.4,
+            2.4,
+            1.2,
+            1.0
+          ],
+          "texture": "textures/glow.png"
+        }
+      }
+    },
+    {
+      "name": "streak",
+      "components": {}
+    }
+  ]
+}

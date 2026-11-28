@@ -60,12 +60,17 @@ physics), Jolt single-threaded with `CROSS_PLATFORM_DETERMINISTIC`. Covered by c
 
 ## Rendering
 
-All passes target a fixed-size offscreen color+depth texture (default 1280×720):
+All passes use fixed-size offscreen targets (default 1280×720):
 1. **shadow**: depth-only, orthographic light frustum around the camera focus, texel-snapped
-2. **main**: lit meshes (Lambert + Blinn spec + hemispheric ambient + 3×3 PCF + exp² fog),
-   world sprites (sorted by `order`), debug lines, screen-space UI quads/text
-3. readback to PNG (screenshots) and/or letterboxed blit to the swapchain; ImGui draws on the
-   swapchain afterward so it never appears in screenshots.
+2. **scene** (RGBA16F, HDR): meshes — built-in lit (Lambert + Blinn spec + hemispheric ambient +
+   3×3 PCF + exp² fog) or game WGSL materials — sorted by `order` and batched into instanced draws
+   (per-instance data in a storage buffer); world sprites; debug lines; particles and trails
+3. **post** into the display image (RGBA8): optional bloom (threshold prefilter, 13-tap downsample
+   chain, tent upsample), composite (+ optional sRGB encoding), optional game post shader
+4. **UI**: screen-space rects, text (debug font or FreeType TrueType atlas), additive quads
+5. readback of the display image to PNG (screenshots) and/or letterboxed blit to the swapchain;
+   ImGui draws on the swapchain afterward so it never appears in screenshots.
+Materials and post shaders: docs/MATERIALS.md.
 
 The renderer is written against **WebGPU** (`webgpu_cpp.h`) and runs on **Dawn**, Chrome's
 implementation: Metal on Apple, Vulkan/D3D12 elsewhere, and the browser's own WebGPU on the web

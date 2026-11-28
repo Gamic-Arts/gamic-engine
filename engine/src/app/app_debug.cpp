@@ -225,6 +225,7 @@ json App::handle_command(const json& req, int client, bool* deferred) {
 // ---- Validation -------------------------------------------------------------------------------
 int App::run_validate() {
     const std::string game_name = game_.exports()->name;
+    assets_->set_placeholder_generated_meshes(true);
     std::vector<std::string> problems;
     int checked = 0;
     auto belongs = [&](const json& j) { return !j.is_object() || !j.contains("game") || j["game"] == game_name; };

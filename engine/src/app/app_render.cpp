@@ -111,7 +111,24 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         fp.shadow_extent = l.shadow_extent;
     });
 
+    fp.time = static_cast<float>((static_cast<double>(tick_) - (1.0 - alpha)) * timestep_.step);
     renderer_.begin_frame(fp);
+    {
+        bool found = false;
+        world_.each(component_id<GamicPostProcess>(), [&](GamicEntity, void* data) {
+            if (found) return;
+            found = true;
+            const auto& pp = *static_cast<GamicPostProcess*>(data);
+            PostSettings ps;
+            ps.bloom_strength = pp.bloom_strength;
+            ps.bloom_threshold = pp.bloom_threshold;
+            ps.bloom_radius = pp.bloom_radius;
+            ps.output_srgb = pp.output_srgb;
+            ps.material = pp.material.id;
+            std::copy(std::begin(pp.params), std::end(pp.params), ps.params);
+            renderer_.set_post(ps);
+        });
+    }
     const GamicComponentId mesh_ids[] = {kT, kMesh};
     const GamicComponentId kAnim = component_id<GamicAnimator>();
     std::vector<Mat4> pose;
@@ -126,8 +143,18 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
             evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose);
             joints = &pose;
         }
-        renderer_.draw_mesh(mr.mesh.id, mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale), mr.color,
-                            mr.texture.id, mr.emissive, mr.cast_shadows, joints);
+        MeshDraw d;
+        d.mesh = mr.mesh.id;
+        d.model = mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
+        d.color = mr.color;
+        d.texture = mr.texture.id;
+        d.emissive = mr.emissive;
+        d.cast_shadows = mr.cast_shadows;
+        d.material = mr.material.id;
+        d.order = mr.order;
+        std::copy(std::begin(mr.params), std::end(mr.params), d.params);
+        d.joints = joints;
+        renderer_.draw_mesh(d);
     }
     const GamicComponentId sprite_ids[] = {kT, kSprite};
     for (GamicEntity e : world_.query(sprite_ids, 2)) {
@@ -136,6 +163,10 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         renderer_.draw_sprite(mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale), s.size, s.color,
                               s.texture.id, s.uv_min, s.uv_max, s.order);
     }
+
+    // Particles and trails: billboards face the camera (view matrix rows are its right/up axes).
+    effects_.render(world_, renderer_, fp.camera_pos, Vec3{fp.view.at(0, 0), fp.view.at(0, 1), fp.view.at(0, 2)},
+                    Vec3{fp.view.at(1, 0), fp.view.at(1, 1), fp.view.at(1, 2)}, fp.time);
 
     // Keep the audible song aligned with the tick clock (interpolated to this frame).
     if (music_.playing()) music_.sync(music_.time(tick_, timestep_.step) - (1.0 - alpha) * timestep_.step, paused_);
@@ -180,6 +211,7 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         };
         inspector_.build(ictx);
     }
+    fonts_.flush();
     return renderer_.end_frame(screenshot_path);
 }
 

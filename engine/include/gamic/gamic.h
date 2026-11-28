@@ -17,10 +17,12 @@
 #pragma once
 
 #include <gamic/game.h>
+#include <gamic/meshes.h>
 #include <gamic/ui.h>
 
 #include <cstdarg>
 #include <cstdio>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <type_traits>
@@ -166,6 +168,13 @@ public:
     GamicTexture texture(const char* path) const { return api_->load_texture(path); }
     GamicMesh mesh(const char* path) const { return api_->load_mesh(path); }
     GamicSound sound(const char* path) const { return api_->load_sound(path); }
+    GamicMaterial material(const char* path) const { return api_->load_material(path); } // materials/*.json
+    GamicFont font(const char* path) const { return api_->load_font(path); }             // fonts/*.ttf|otf
+    // Creates/replaces mesh "gen:<name>" (see gamic/meshes.h for builders); scenes may then use it.
+    GamicMesh create_mesh(const char* name, const meshes::Mesh& m) const {
+        return api_->create_mesh(name, m.vertices.data(), static_cast<uint32_t>(m.vertices.size()), m.indices.data(),
+                                 static_cast<uint32_t>(m.indices.size()));
+    }
     void play_sound(const char* path, float volume = 1.0f) const { api_->play_sound(sound(path), volume); }
 
     // ---- physics
@@ -195,6 +204,10 @@ public:
         return out;
     }
     void apply_impulse(Entity e, Vec3 impulse) const { api_->apply_impulse(e, impulse); }
+    // Emits particles from `origin` with `emitter`'s ParticleEmitter settings (color may be HDR).
+    void particle_burst(Entity emitter, Vec3 origin, uint32_t count, GamicColor color) const {
+        api_->particle_burst(emitter, origin, count, color);
+    }
 
     // ---- blobs: engine-owned arrays by name (survive hot reload, cleared on reset). For data that
     // doesn't fit the fixed-size state: song samples, beat grids, generated levels. T must be POD.
@@ -236,11 +249,12 @@ private:
 class View : public detail::WorldAccess<false> {
 public:
     View(const GamicEngineAPI* api, const GamicRenderInfo* info)
-        : WorldAccess(api), alpha(info->alpha), width(info->width), height(info->height), dt(info->dt) {}
+        : WorldAccess(api), alpha(info->alpha), width(info->width), height(info->height), dt(info->dt), tick(info->tick) {}
 
     float alpha;           // interpolation factor between the last two ticks
     int32_t width, height; // virtual resolution (UI space)
     double dt;             // fixed timestep, seconds
+    uint64_t tick;         // ticks simulated so far
 
     // Song position matching what this frame shows (interpolated like transforms).
     double music_time() const {
@@ -255,10 +269,31 @@ public:
     }
 
     void clear(GamicColor color) const { api_->set_clear_color(color); }
+    // Seconds this frame shows (interpolated sim time; same clock as materials' time()).
+    double time() const { return (static_cast<double>(tick) - (1.0 - alpha)) * dt; }
+    // Shader globals for all materials this frame: globals[i] (vec4) in WGSL. Up to 16 vec4.
+    void globals(std::initializer_list<GamicColor> vec4s) const {
+        float v[64] = {};
+        uint32_t n = 0;
+        for (const GamicColor& c : vec4s)
+            if (n < 64) v[n++] = c.r, v[n++] = c.g, v[n++] = c.b, v[n++] = c.a;
+        api_->set_shader_globals(v, n);
+    }
+    // Screen-space quad: corners clockwise from top-left (virtual px). additive = glow.
+    void quad(const Vec2 (&corners)[4], GamicColor color, bool additive = false, GamicTexture tex = {0}) const {
+        const GamicVec2 c[4] = {corners[0], corners[1], corners[2], corners[3]};
+        api_->draw_quad(c, nullptr, color, tex, additive ? 1u : 0u);
+    }
     void text(Vec2 pos, const char* str, float scale = 1.5f, GamicColor color = kWhite) const {
         api_->draw_text(pos, scale, color, str);
     }
     void rect(Vec2 pos, Vec2 size, GamicColor color) const { api_->draw_rect(pos, size, color, GamicTexture{0}); }
+    GamicFont font(const char* path) const { return api_->load_font(path); } // fonts/*.ttf|otf (cached)
+    // TrueType text: px = size in virtual pixels, pos = top-left of the first line.
+    void text(GamicFont font, Vec2 pos, const char* str, float px, GamicColor color = kWhite) const {
+        api_->draw_text_font(font, pos, px, color, str);
+    }
+    Vec2 measure(GamicFont font, const char* str, float px) const { return api_->measure_text_font(font, px, str); }
     void line(Vec3 a, Vec3 b, GamicColor color) const { api_->debug_line(a, b, color); }
 
     // UI in draw mode: the same layout function as in update, now drawing.

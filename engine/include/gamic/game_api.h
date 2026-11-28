@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 5u
+#define GAMIC_ENGINE_API_VERSION 6u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -38,6 +38,10 @@ typedef uint64_t GamicEntity;
 typedef struct GamicMesh { uint32_t id; } GamicMesh;
 typedef struct GamicTexture { uint32_t id; } GamicTexture;
 typedef struct GamicSound { uint32_t id; } GamicSound;
+// Material asset (materials/*.json: a WGSL shader + render state; see docs/MATERIALS.md). 0 = built-in lit.
+typedef struct GamicMaterial { uint32_t id; } GamicMaterial;
+// TrueType/OpenType font (load_font). 0 = the built-in debug font.
+typedef struct GamicFont { uint32_t id; } GamicFont;
 
 typedef uint32_t GamicActionId;    // FNV-1a of the action name in assets/config/input.json
 typedef uint32_t GamicComponentId; // FNV-1a of the component type name, e.g. "Transform"
@@ -61,6 +65,7 @@ typedef enum GamicFieldType {
     GAMIC_FIELD_SOUND,
     GAMIC_FIELD_STRING, // char[N], NUL-terminated
     GAMIC_FIELD_BYTES,  // opaque POD (e.g. an RNG); migrated only if the size matches
+    GAMIC_FIELD_MATERIAL,
 } GamicFieldType;
 
 typedef struct GamicFieldDesc {
@@ -101,10 +106,62 @@ typedef struct GamicMeshRenderer {
     GamicMesh mesh;
     GamicTexture texture;
     GamicColor color;
-    float emissive; // 0..1: how much the surface ignores lighting
+    float emissive; // 0..1: how much the surface ignores lighting (built-in material)
     bool cast_shadows;
     bool visible;
+    GamicMaterial material; // 0 = built-in lit; otherwise a game WGSL material
+    int32_t order;          // draw order (low first, e.g. a sky at -10); equal orders batch into instanced draws
+    float params[8];        // per-instance values for materials (instances[i].params[0..2] in WGSL)
 } GamicMeshRenderer;
+
+// Post-processing for the frame (the first PostProcess found is used): bloom, sRGB output, and an
+// optional game post shader (a material with "post": true) that runs last, before the UI.
+typedef struct GamicPostProcess {
+    float bloom_strength;  // 0 = off
+    float bloom_threshold; // HDR brightness where bloom starts (1 = only over-bright pixels)
+    float bloom_radius;    // upsample filter radius (texels; 1 = tight)
+    bool output_srgb;      // encode linear scene colors to sRGB for display
+    GamicMaterial material;
+    float params[16];      // the post shader's param(0..3)
+} GamicPostProcess;
+
+// Particles (see particle_burst): simulated by the engine each tick, deterministic per emitter seed.
+typedef struct GamicParticleEmitter {
+    GamicTexture texture;   // e.g. a soft radial glow; white square if none
+    GamicColor color;       // HDR allowed (rgb > 1 blooms)
+    float rate;             // particles per second while `emitting`
+    bool emitting;
+    uint32_t burst;         // set > 0 to emit that many next tick (the engine resets it to 0)
+    float lifetime;         // seconds (each particle: 50-100% of it)
+    float speed;            // initial speed in a random direction (each: 30-100% of it)
+    GamicVec3 velocity;     // added to every new particle
+    float drag;             // velocity *= exp(-drag * dt)
+    float gravity;          // units / s^2 downward
+    float size;             // world units (each: 50-150% of it)
+    bool additive;          // add light (glow) instead of alpha blending
+    uint32_t max_particles; // oldest are dropped beyond this
+    uint32_t seed;          // per-emitter randomness
+    uint32_t alive;         // output: live particles
+} GamicParticleEmitter;
+
+// Ribbon behind a moving entity (camera-facing, tapering and fading over `lifetime`).
+typedef struct GamicTrail {
+    float width;          // half width at the newest point (world units)
+    float lifetime;       // seconds a point lives
+    GamicColor color;     // HDR allowed
+    GamicTexture texture;
+    bool additive;
+    float min_distance;   // record a point after moving this far
+    bool clear;           // set true to drop the history (respawn/teleport); the engine resets it
+    uint32_t points;      // output: recorded points
+} GamicTrail;
+
+// Vertex of a mesh created at runtime (create_mesh).
+typedef struct GamicVertex {
+    GamicVec3 position;
+    GamicVec3 normal;
+    GamicVec2 uv;
+} GamicVertex;
 
 typedef struct GamicCamera {
     float fov_y_deg;
@@ -309,6 +366,27 @@ typedef struct GamicEngineAPI {
     // exact moment matters (rhythm judging, swipe recognition). An event can arrive a tick or more after
     // it happened (frame hitch); its `time` is still when it happened. Returns the total count.
     uint32_t (*input_events)(GamicInputEvent* out, uint32_t cap);
+
+    // rendering resources
+    GamicMaterial (*load_material)(const char* path); // materials/*.json; hot-reloads its WGSL
+    // Creates (or replaces) a mesh from vertices + triangle indices. Scenes can refer to it as
+    // "gen:<name>" once it exists. Returns {0} and logs on bad input.
+    GamicMesh (*create_mesh)(const char* name, const GamicVertex* vertices, uint32_t vertex_count,
+                             const uint32_t* indices, uint32_t index_count);
+    // Shader globals for every material this frame (up to 64 floats = 16 vec4: `globals[i]` in WGSL).
+    // Call from render; e.g. time, beat, palette colors.
+    void (*set_shader_globals)(const float* values, uint32_t count);
+    // Screen-space quad (render only): corners clockwise from top-left in virtual px, uvs per corner;
+    // additive != 0 adds light (glows) instead of alpha blending.
+    void (*draw_quad)(const GamicVec2* corners, const GamicVec2* uvs, GamicColor color, GamicTexture texture, uint32_t additive);
+    // Emits `count` particles from `origin` using the emitter entity's ParticleEmitter settings (update only).
+    void (*particle_burst)(GamicEntity emitter, GamicVec3 origin, uint32_t count, GamicColor color);
+
+    // TrueType text. load_font: fonts/*.ttf|otf (asset path); {0} + logged error on failure.
+    // draw_text_font (render only): `px` = font size in virtual pixels, `pos` = top-left of the first line.
+    GamicFont (*load_font)(const char* path);
+    void (*draw_text_font)(GamicFont font, GamicVec2 position, float px, GamicColor color, const char* text);
+    GamicVec2 (*measure_text_font)(GamicFont font, float px, const char* text);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

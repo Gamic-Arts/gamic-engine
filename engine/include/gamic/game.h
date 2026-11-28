@@ -60,6 +60,7 @@ GAMIC_DETAIL_TRAIT(GamicColor, GAMIC_FIELD_COLOR)
 GAMIC_DETAIL_TRAIT(GamicMesh, GAMIC_FIELD_MESH)
 GAMIC_DETAIL_TRAIT(GamicTexture, GAMIC_FIELD_TEXTURE)
 GAMIC_DETAIL_TRAIT(GamicSound, GAMIC_FIELD_SOUND)
+GAMIC_DETAIL_TRAIT(GamicMaterial, GAMIC_FIELD_MATERIAL)
 GAMIC_DETAIL_TRAIT(Entity, GAMIC_FIELD_ENTITY)
 #undef GAMIC_DETAIL_TRAIT
 template <class T, size_t N> struct FieldTraits<T[N]> {
@@ -234,10 +235,31 @@ GAMIC_REFLECT_EX(GamicSprite, "Sprite", (GamicSprite{{0}, {1, 1}, {1, 1, 1, 1}, 
                 GAMIC_F(GamicSprite, texture), GAMIC_F(GamicSprite, size), GAMIC_F(GamicSprite, color),
                 GAMIC_F(GamicSprite, uv_min), GAMIC_F(GamicSprite, uv_max), GAMIC_F(GamicSprite, order))
 
-GAMIC_REFLECT_EX(GamicMeshRenderer, "MeshRenderer", (GamicMeshRenderer{{0}, {0}, {1, 1, 1, 1}, 0.0f, true, true}),
+GAMIC_REFLECT_EX(GamicMeshRenderer, "MeshRenderer", (GamicMeshRenderer{{0}, {0}, {1, 1, 1, 1}, 0.0f, true, true, {0}, 0, {}}),
                 GAMIC_F(GamicMeshRenderer, mesh), GAMIC_F(GamicMeshRenderer, texture), GAMIC_F(GamicMeshRenderer, color),
                 GAMIC_F(GamicMeshRenderer, emissive), GAMIC_F(GamicMeshRenderer, cast_shadows),
-                GAMIC_F(GamicMeshRenderer, visible))
+                GAMIC_F(GamicMeshRenderer, visible), GAMIC_F(GamicMeshRenderer, material), GAMIC_F(GamicMeshRenderer, order),
+                GAMIC_F(GamicMeshRenderer, params))
+
+GAMIC_REFLECT_EX(GamicParticleEmitter, "ParticleEmitter",
+                (GamicParticleEmitter{{0}, {1, 1, 1, 1}, 0.0f, true, 0, 1.0f, 2.0f, {0, 0, 0}, 0.0f, 0.0f, 0.2f, true, 1000, 0, 0}),
+                GAMIC_F(GamicParticleEmitter, texture), GAMIC_F(GamicParticleEmitter, color), GAMIC_F(GamicParticleEmitter, rate),
+                GAMIC_F(GamicParticleEmitter, emitting), GAMIC_F(GamicParticleEmitter, burst),
+                GAMIC_F(GamicParticleEmitter, lifetime), GAMIC_F(GamicParticleEmitter, speed),
+                GAMIC_F(GamicParticleEmitter, velocity), GAMIC_F(GamicParticleEmitter, drag),
+                GAMIC_F(GamicParticleEmitter, gravity), GAMIC_F(GamicParticleEmitter, size),
+                GAMIC_F(GamicParticleEmitter, additive), GAMIC_F(GamicParticleEmitter, max_particles),
+                GAMIC_F(GamicParticleEmitter, seed), GAMIC_F(GamicParticleEmitter, alive))
+
+GAMIC_REFLECT_EX(GamicTrail, "Trail", (GamicTrail{0.3f, 0.35f, {1, 1, 1, 1}, {0}, true, 0.02f, false, 0}),
+                GAMIC_F(GamicTrail, width), GAMIC_F(GamicTrail, lifetime), GAMIC_F(GamicTrail, color),
+                GAMIC_F(GamicTrail, texture), GAMIC_F(GamicTrail, additive), GAMIC_F(GamicTrail, min_distance),
+                GAMIC_F(GamicTrail, clear), GAMIC_F(GamicTrail, points))
+
+GAMIC_REFLECT_EX(GamicPostProcess, "PostProcess", (GamicPostProcess{0.0f, 1.0f, 1.0f, false, {0}, {}}),
+                GAMIC_F(GamicPostProcess, bloom_strength), GAMIC_F(GamicPostProcess, bloom_threshold),
+                GAMIC_F(GamicPostProcess, bloom_radius), GAMIC_F(GamicPostProcess, output_srgb),
+                GAMIC_F(GamicPostProcess, material), GAMIC_F(GamicPostProcess, params))
 
 GAMIC_REFLECT_EX(GamicCamera, "Camera", (GamicCamera{60.0f, 0.1f, 500.0f, 0.0f, 0.0f, true}),
                 GAMIC_F(GamicCamera, fov_y_deg), GAMIC_F(GamicCamera, near_plane), GAMIC_F(GamicCamera, far_plane),
@@ -273,6 +295,9 @@ namespace gamic {
 using Transform = GamicTransform;
 using Sprite = GamicSprite;
 using MeshRenderer = GamicMeshRenderer;
+using PostProcess = GamicPostProcess;
+using ParticleEmitter = GamicParticleEmitter;
+using Trail = GamicTrail;
 using Camera = GamicCamera;
 using DirectionalLight = GamicDirectionalLight;
 using RigidBody = GamicRigidBody;

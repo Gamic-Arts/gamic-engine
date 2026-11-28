@@ -1,0 +1,1 @@
+{ "shader": "shaders/sky.wgsl", "depth_write": false }

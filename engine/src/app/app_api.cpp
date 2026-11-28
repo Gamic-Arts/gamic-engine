@@ -145,6 +145,45 @@ void api_music_pause() { g_app->music().pause(g_app->current_tick(), g_app->step
 double api_music_time() { return g_app->music().time(g_app->current_tick(), g_app->step_seconds()); }
 bool api_music_playing() { return g_app->music().playing(); }
 void api_music_set_volume(float v) { g_app->music().set_volume(v); }
+GamicMaterial api_load_material(const char* path) { return {path ? g_app->assets().material(path) : 0u}; }
+GamicMesh api_create_mesh(const char* name, const GamicVertex* v, uint32_t nv, const uint32_t* idx, uint32_t ni) {
+    static_assert(sizeof(GamicVertex) == sizeof(MeshVertex), "GamicVertex must match MeshVertex");
+    MeshData data;
+    if (v && nv) data.vertices.assign(reinterpret_cast<const MeshVertex*>(v), reinterpret_cast<const MeshVertex*>(v) + nv);
+    if (idx && ni) data.indices.assign(idx, idx + ni);
+    return {g_app->assets().create_mesh(name ? name : "", data)};
+}
+void api_set_shader_globals(const float* values, uint32_t count) {
+    if (g_app->in_render()) g_app->renderer().set_globals(values, count);
+}
+void api_draw_quad(const GamicVec2* corners, const GamicVec2* uvs, GamicColor color, GamicTexture tex, uint32_t additive) {
+    if (!g_app->in_render() || !corners) return;
+    const Vec2 p[4] = {corners[0], corners[1], corners[2], corners[3]};
+    const Vec2 def[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    const Vec2 uv[4] = {uvs ? Vec2(uvs[0]) : def[0], uvs ? Vec2(uvs[1]) : def[1], uvs ? Vec2(uvs[2]) : def[2],
+                        uvs ? Vec2(uvs[3]) : def[3]};
+    g_app->renderer().draw_screen_quad(p, uv, color, tex.id, additive ? BlendMode::Additive : BlendMode::Alpha);
+}
+void api_particle_burst(GamicEntity emitter, GamicVec3 origin, uint32_t count, GamicColor color) {
+    if (g_app->in_render()) return; // simulation state: update only
+    g_app->effects().burst(emitter, origin, count, color);
+}
+GamicFont api_load_font(const char* path) {
+    if (!path) return {0};
+    std::string err;
+    uint32_t id = g_app->fonts().load(g_app->assets().full_path(path), &err);
+    if (!id) GAMIC_ERROR("fonts", "load_font(\"%s\"): %s", path, err.c_str());
+    return {id};
+}
+void api_draw_text_font(GamicFont font, GamicVec2 pos, float px, GamicColor color, const char* text) {
+    if (!g_app->in_render()) return;
+    if (font.id == 0) g_app->renderer().draw_text(pos, px / 10.0f, color, text);
+    else g_app->fonts().draw(font.id, pos, px, color, text);
+}
+GamicVec2 api_measure_text_font(GamicFont font, float px, const char* text) {
+    if (font.id == 0) return g_app->renderer().measure_text(text, px / 10.0f);
+    return g_app->fonts().measure(font.id, px, text);
+}
 uint32_t api_get_input_events(GamicInputEvent* out, uint32_t cap) {
     const auto& ev = g_app->api_input_events();
     if (out)
@@ -219,6 +258,14 @@ void App::build_api() {
     api_.music_playing = api_music_playing;
     api_.music_set_volume = api_music_set_volume;
     api_.input_events = api_get_input_events;
+    api_.load_material = api_load_material;
+    api_.create_mesh = api_create_mesh;
+    api_.set_shader_globals = api_set_shader_globals;
+    api_.draw_quad = api_draw_quad;
+    api_.particle_burst = api_particle_burst;
+    api_.load_font = api_load_font;
+    api_.draw_text_font = api_draw_text_font;
+    api_.measure_text_font = api_measure_text_font;
 }
 
 } // namespace gamic

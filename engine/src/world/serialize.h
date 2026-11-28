@@ -20,7 +20,7 @@ namespace gamic {
 class AssetResolver {
 public:
     virtual ~AssetResolver() = default;
-    // kind is GAMIC_FIELD_MESH / TEXTURE / SOUND. Returns 0 and sets error on failure.
+    // kind is GAMIC_FIELD_MESH / TEXTURE / SOUND / MATERIAL. Returns 0 and sets error on failure.
     virtual uint32_t resolve(GamicFieldType kind, const std::string& path, std::string* error) = 0;
     virtual std::string path_of(GamicFieldType kind, uint32_t id) const = 0;
 };

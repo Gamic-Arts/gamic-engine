@@ -79,6 +79,20 @@ CPMAddPackage(
 find_package(Threads REQUIRED)
 find_package(Dawn CONFIG REQUIRED PATHS ${dawn_SOURCE_DIR}/lib/cmake/Dawn NO_DEFAULT_PATH)
 
+# FreeType: TrueType/OpenType text (engine fonts; RmlUi uses it too). No optional codecs.
+CPMAddPackage(
+    NAME freetype
+    URL https://github.com/freetype/freetype/archive/refs/tags/VER-2-13-3.tar.gz
+    OPTIONS
+        "FT_DISABLE_ZLIB ON"
+        "FT_DISABLE_BZIP2 ON"
+        "FT_DISABLE_PNG ON"
+        "FT_DISABLE_HARFBUZZ ON"
+        "FT_DISABLE_BROTLI ON"
+        "BUILD_SHARED_LIBS OFF"
+)
+target_compile_options(freetype PRIVATE -w)
+
 # Dear ImGui (inspector) with the SDL3 platform + WebGPU renderer backends.
 CPMAddPackage(
     NAME imgui

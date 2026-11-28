@@ -36,6 +36,7 @@ const char* field_type_name(GamicFieldType type) {
     case GAMIC_FIELD_SOUND: return "sound";
     case GAMIC_FIELD_STRING: return "string";
     case GAMIC_FIELD_BYTES: return "bytes";
+    case GAMIC_FIELD_MATERIAL: return "material";
     }
     return "?";
 }

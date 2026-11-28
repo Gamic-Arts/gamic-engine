@@ -13,6 +13,8 @@
 #include "core/timestep.h"
 #include "debug/debug_server.h"
 #include "debug/inspector.h"
+#include "fx/effects.h"
+#include "render/fonts.h"
 #include "host/game_module.h"
 #include "input/input.h"
 #include "input/input_events.h"
@@ -51,6 +53,8 @@ public:
     PhysicsWorld& physics() { return *physics_; }
     Audio& audio() { return audio_; }
     Music& music() { return music_; }
+    Effects& effects() { return effects_; }
+    Fonts& fonts() { return fonts_; }
     uint64_t current_tick() const { return tick_; }
     double step_seconds() const { return timestep_.step; }
     // Engine-owned named byte buffers (see GamicEngineAPI blob_*).
@@ -110,6 +114,8 @@ private:
     std::unique_ptr<PhysicsWorld> physics_;
     Audio audio_;
     Music music_;
+    Effects effects_;
+    Fonts fonts_;
     std::map<std::string, std::vector<uint8_t>> blobs_;
     DebugServer server_;
     Inspector inspector_;

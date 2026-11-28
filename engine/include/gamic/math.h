@@ -120,6 +120,11 @@ inline Vec3 transform_point(const Mat4& a, Vec3 p) {
     float w = a.at(3, 0) * p.x + a.at(3, 1) * p.y + a.at(3, 2) * p.z + a.at(3, 3);
     return w != 0 && w != 1 ? Vec3{x / w, y / w, z / w} : Vec3{x, y, z};
 }
+// Direction (w = 0): rotation/scale only, no translation.
+inline Vec3 transform_dir(const Mat4& a, Vec3 d) {
+    return {a.at(0, 0) * d.x + a.at(0, 1) * d.y + a.at(0, 2) * d.z, a.at(1, 0) * d.x + a.at(1, 1) * d.y + a.at(1, 2) * d.z,
+            a.at(2, 0) * d.x + a.at(2, 1) * d.y + a.at(2, 2) * d.z};
+}
 inline Mat4 mat4_trs(Vec3 t, Quat q, Vec3 s) {
     Mat4 r;
     float xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;

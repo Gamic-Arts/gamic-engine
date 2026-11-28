@@ -3,10 +3,12 @@
 #include "core/log.h"
 
 #include <cgltf.h>
+#include <nlohmann/json.hpp>
 #include <stb_image.h>
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 
 namespace gamic {
 namespace fs = std::filesystem;
@@ -194,6 +196,18 @@ uint32_t Assets::mesh(const std::string& path, std::string* error) {
     bool found;
     uint32_t id = lookup(meshes_, path, error, found);
     if (found) return id;
+    if (path.rfind("gen:", 0) == 0) {
+        if (placeholder_gen_) { // --validate: the game would create it at runtime
+            id = static_cast<uint32_t>(meshes_.paths.size());
+            meshes_.paths.push_back(path);
+            meshes_.ids[path] = id;
+            return id;
+        }
+        std::string err = "generated mesh \"" + path + "\" doesn't exist yet: the game must call create_mesh(\"" +
+                          path.substr(4) + "\", ...) before anything refers to it";
+        if (error) *error = err;
+        return 0;
+    }
     MeshData data;
     std::string err;
     bool ok;
@@ -267,11 +281,91 @@ const std::string& Assets::sound_full_path(uint32_t id) const {
     return id < sound_full_paths_.size() ? sound_full_paths_[id] : sound_full_paths_[0];
 }
 
+uint32_t Assets::reserve_texture(const std::string& name) {
+    if (auto it = textures_.ids.find(name); it != textures_.ids.end()) return it->second;
+    const auto id = static_cast<uint32_t>(textures_.paths.size());
+    textures_.paths.push_back(name);
+    textures_.ids[name] = id;
+    return id;
+}
+
+uint32_t Assets::create_mesh(const std::string& name, const MeshData& data, std::string* error) {
+    const std::string path = "gen:" + name;
+    if (name.empty() || data.vertices.empty() || data.indices.empty() || data.indices.size() % 3 != 0) {
+        std::string err = "create_mesh(\"" + name + "\"): need a name, vertices and a multiple of 3 indices (got " +
+                          std::to_string(data.vertices.size()) + " vertices, " + std::to_string(data.indices.size()) + " indices)";
+        GAMIC_ERROR("assets", "%s", err.c_str());
+        if (error) *error = err;
+        return 0;
+    }
+    for (uint32_t i : data.indices)
+        if (i >= data.vertices.size()) {
+            std::string err = "create_mesh(\"" + name + "\"): index " + std::to_string(i) + " is out of range (" +
+                              std::to_string(data.vertices.size()) + " vertices)";
+            GAMIC_ERROR("assets", "%s", err.c_str());
+            if (error) *error = err;
+            return 0;
+        }
+    uint32_t id;
+    if (auto it = meshes_.ids.find(path); it != meshes_.ids.end()) {
+        id = it->second;
+    } else {
+        id = static_cast<uint32_t>(meshes_.paths.size());
+        meshes_.paths.push_back(path);
+        meshes_.ids[path] = id;
+    }
+    renderer_.set_mesh(id, data);
+    return id;
+}
+
+uint32_t Assets::material(const std::string& path, std::string* error) {
+    bool found;
+    uint32_t id = lookup(materials_, path, error, found);
+    if (found) return id;
+    auto fail = [&](const std::string& msg) -> uint32_t {
+        GAMIC_ERROR("assets", "%s", msg.c_str());
+        materials_.failures[path] = msg;
+        if (error) *error = msg;
+        return 0;
+    };
+    std::ifstream in(full_path(path));
+    if (!in) return fail("material \"" + path + "\" not found (looked at " + full_path(path) + ")");
+    nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) return fail("material \"" + path + "\": invalid JSON");
+    MaterialDesc d;
+    d.name = path;
+    const std::string shader = j.value("shader", "");
+    if (shader.empty()) return fail("material \"" + path + "\": missing \"shader\" (path to a .wgsl file under assets/)");
+    d.shader_path = full_path(shader);
+    d.post = j.value("post", false);
+    const std::string blend = j.value("blend", "opaque");
+    if (blend == "opaque") d.blend = BlendMode::Opaque;
+    else if (blend == "alpha") d.blend = BlendMode::Alpha;
+    else if (blend == "additive") d.blend = BlendMode::Additive;
+    else return fail("material \"" + path + "\": unknown blend \"" + blend + "\" (opaque|alpha|additive)");
+    const std::string cull = j.value("cull", "none");
+    if (cull == "none") d.cull = CullMode::None;
+    else if (cull == "back") d.cull = CullMode::Back;
+    else if (cull == "front") d.cull = CullMode::Front;
+    else return fail("material \"" + path + "\": unknown cull \"" + cull + "\" (none|back|front)");
+    d.depth_test = j.value("depth_test", true);
+    d.depth_write = j.value("depth_write", d.blend == BlendMode::Opaque);
+    for (const auto& [key, _] : j.items())
+        if (key != "shader" && key != "post" && key != "blend" && key != "cull" && key != "depth_test" && key != "depth_write")
+            return fail("material \"" + path + "\": unknown key \"" + key + "\" (shader, post, blend, cull, depth_test, depth_write)");
+    id = static_cast<uint32_t>(materials_.paths.size());
+    materials_.paths.push_back(path);
+    materials_.ids[path] = id;
+    renderer_.set_material(id, d, nullptr); // compile errors are logged; the id stays valid (hot reload can fix it)
+    return id;
+}
+
 uint32_t Assets::resolve(GamicFieldType kind, const std::string& path, std::string* error) {
     switch (kind) {
     case GAMIC_FIELD_TEXTURE: return texture(path, error);
     case GAMIC_FIELD_MESH: return mesh(path, error);
     case GAMIC_FIELD_SOUND: return sound(path, error);
+    case GAMIC_FIELD_MATERIAL: return material(path, error);
     default:
         if (error) *error = "not an asset field";
         return 0;
@@ -279,7 +373,9 @@ uint32_t Assets::resolve(GamicFieldType kind, const std::string& path, std::stri
 }
 
 std::string Assets::path_of(GamicFieldType kind, uint32_t id) const {
-    const Table* t = kind == GAMIC_FIELD_TEXTURE ? &textures_ : kind == GAMIC_FIELD_MESH ? &meshes_ : &sounds_;
+    const Table* t = kind == GAMIC_FIELD_TEXTURE ? &textures_ : kind == GAMIC_FIELD_MESH ? &meshes_
+                     : kind == GAMIC_FIELD_MATERIAL                                 ? &materials_
+                                                                                    : &sounds_;
     return id < t->paths.size() ? t->paths[id] : "<invalid " + std::to_string(id) + ">";
 }
 

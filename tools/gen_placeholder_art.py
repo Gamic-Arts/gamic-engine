@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Regenerate placeholder assets (stdlib only, deterministic):
-  textures/player.png, orb.png, checker.png, crate.png
+  textures/player.png, orb.png, checker.png, crate.png, glow.png
   models/gem.gltf            (octahedron, embedded buffer; exercises the glTF loader)
   models/plant.gltf          (4-joint skinned stalk with "sway" + "bounce" clips; exercises skinning)
   sounds/jump.wav
@@ -41,6 +41,12 @@ def orb(x, y):  # 16x16 soft white disc (tinted by sprite color)
     a = max(0.0, min(1.0, (1.0 - d) * 4.0))
     v = int(255 * (1.0 - 0.35 * d))
     return (v, v, v, int(a * 255))
+
+
+def glow(x, y):  # 64x64 soft radial glow for particles/trails (white; tinted by the effect color)
+    d = min(1.0, math.hypot(x - 31.5, y - 31.5) / 32.0)
+    a = (1.0 - d) ** 2.2 if d < 1.0 else 0.0
+    return (255, 255, 255, int(a * 255))
 
 
 def checker(x, y):  # 32x18: one pixel per world tile of the orbs arena
@@ -253,6 +259,7 @@ write_png("textures/player.png", 16, 16, player)
 write_png("textures/orb.png", 16, 16, orb)
 write_png("textures/checker.png", 32, 18, checker)
 write_png("textures/crate.png", 32, 32, crate)
+write_png("textures/glow.png", 64, 64, glow)
 write_gem("models/gem.gltf")
 write_skinned_plant("models/plant.gltf")
 write_wav("sounds/jump.wav", 0.22, sweep(220, 520, 0.22, square=True))

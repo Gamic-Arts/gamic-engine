@@ -20,12 +20,16 @@ add_library(gamic_engine STATIC
     src/core/log.cpp
     src/debug/debug_server.cpp
     src/debug/inspector.cpp
+    src/fx/effects.cpp
     src/host/game_module.cpp
     src/input/input.cpp
     src/input/input_events.cpp
     src/physics/physics.cpp
+    src/render/fonts.cpp
     src/render/renderer.cpp
     src/render/renderer_device.cpp
+    src/render/renderer_pipelines.cpp
+    src/render/renderer_submit.cpp
     src/render/third_party_impl.cpp
     src/scenario/scenario.cpp
     src/world/serialize.cpp
@@ -34,7 +38,7 @@ add_library(gamic_engine STATIC
 )
 target_include_directories(gamic_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(gamic_engine PUBLIC
-    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio gamic_imgui Jolt SDL3::SDL3-static dawn::webgpu_dawn)
+    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio gamic_imgui Jolt SDL3::SDL3-static dawn::webgpu_dawn freetype)
 target_compile_definitions(gamic_engine PRIVATE
     GAMIC_DEFAULT_ASSET_DIR="${GAMIC_ASSET_DIR}"
     GAMIC_DEFAULT_GAME="${GAMIC_DEFAULT_GAME}"

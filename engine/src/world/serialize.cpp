@@ -69,6 +69,7 @@ json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const {
         }
         case GAMIC_FIELD_MESH:
         case GAMIC_FIELD_TEXTURE:
+        case GAMIC_FIELD_MATERIAL:
         case GAMIC_FIELD_SOUND: {
             uint32_t id;
             std::memcpy(&id, p, 4);
@@ -204,6 +205,7 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
         }
         case GAMIC_FIELD_MESH:
         case GAMIC_FIELD_TEXTURE:
+        case GAMIC_FIELD_MATERIAL:
         case GAMIC_FIELD_SOUND: {
             uint32_t id = 0;
             if (j.is_string() && !j.get<std::string>().empty()) {

@@ -51,7 +51,7 @@ bool Inspector::edit_field(const FieldInfo& f, uint8_t* base, Serializer& s) {
     const char* label = f.name.c_str();
     ImGui::PushID(label);
     bool changed = false;
-    if (f.count > 1 && f.type != GAMIC_FIELD_STRING && f.type != GAMIC_FIELD_BYTES) {
+    if (f.count > 1 && f.type != GAMIC_FIELD_BYTES) { // arrays (char[M][N] too) are listed, not edited
         ImGui::TextDisabled("%s: %s[%u]", label, field_type_name(f.type), f.count);
         ImGui::PopID();
         return false;

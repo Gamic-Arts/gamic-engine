@@ -56,7 +56,7 @@ void read_value(const FieldInfo& f, const uint8_t* p, Rml::Variant& v) {
         break;
     }
     case GAMIC_FIELD_BOOL: v = *p != 0; break;
-    default: v = Rml::String(reinterpret_cast<const char*>(p), strnlen(reinterpret_cast<const char*>(p), f.size));
+    default: v = Rml::String(reinterpret_cast<const char*>(p), strnlen(reinterpret_cast<const char*>(p), f.element_size()));
     }
 }
 
@@ -86,8 +86,8 @@ void write_value(const FieldInfo& f, uint8_t* p, const Rml::Variant& v) {
     case GAMIC_FIELD_BOOL: *p = v.Get<bool>() ? 1 : 0; break;
     default: {
         const auto s = v.Get<Rml::String>();
-        std::memset(p, 0, f.size);
-        std::memcpy(p, s.data(), std::min<size_t>(s.size(), f.size - 1));
+        std::memset(p, 0, f.element_size());
+        std::memcpy(p, s.data(), std::min<size_t>(s.size(), f.element_size() - 1));
     }
     }
 }
@@ -138,7 +138,7 @@ void bind_state_fields(Rml::DataModelConstructor& ctor, const TypeInfo& type, st
     for (const FieldInfo& f : type.fields) {
         if (!bindable(f.type)) continue;
         FieldInfo element = f;
-        const bool array = f.type != GAMIC_FIELD_STRING && f.count > 1; // char[N] is one string
+        const bool array = f.count > 1; // char[N] is one string (count 1); char[M][N] is M strings
         if (!array) element.count = 1;
         auto def = std::make_unique<ElementDef>(element, state);
         ElementDef* e = def.get();

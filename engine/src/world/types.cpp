@@ -90,7 +90,7 @@ void migrate_instance(const TypeInfo& from, const uint8_t* src, const TypeInfo& 
     for (const FieldInfo& nf : to.fields) {
         const FieldInfo* of = from.field(nf.name);
         if (!of || of->type != nf.type) continue;
-        if (nf.type == GAMIC_FIELD_STRING) {
+        if (nf.type == GAMIC_FIELD_STRING && nf.count <= 1 && of->count <= 1) { // one string: keep its prefix
             uint32_t n = std::min(of->size, nf.size);
             std::memcpy(dst + nf.offset, src + of->offset, n);
             if (nf.size) dst[nf.offset + nf.size - 1] = 0;
@@ -107,7 +107,7 @@ std::vector<std::string> describe_layout_change(const TypeInfo& from, const Type
     for (const FieldInfo& nf : to.fields) {
         const FieldInfo* of = from.field(nf.name);
         if (!of) notes.push_back("+" + nf.name + " (new, default value)");
-        else if (of->type != nf.type || (nf.type != GAMIC_FIELD_STRING && of->element_size() != nf.element_size()))
+        else if (of->type != nf.type || ((nf.type != GAMIC_FIELD_STRING || nf.count > 1) && of->element_size() != nf.element_size()))
             notes.push_back("~" + nf.name + " (" + field_type_name(of->type) + " -> " + field_type_name(nf.type) +
                             ", reset to default)");
         else if (of->count != nf.count)

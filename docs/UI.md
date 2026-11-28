@@ -40,7 +40,7 @@ struct MyGame {
 - **Data model `game`** = your reflected state. Bound: i32/u32/u64, f32, bool, `char[N]` strings
   (enum fields as their names). Use `{{ field }}`, `data-if`, `data-class-x="expr"`,
   `data-style-width="..."`, and two-way `data-value` on inputs (writes the state inside the tick).
-  Fixed arrays of those (`int ticks[4]`) bind as arrays: `data-for="t : ticks"` (with `it_index`),
+  Fixed arrays of those (`int ticks[4]`, and strings: `char names[8][24]`) bind as arrays: `data-for="t : ticks"` (with `it_index`),
   `ticks[2]`, `ticks.size`. For lists of records use parallel arrays (`float bar_h[16]; int bar_kind[16];`
   then `bar_kind[it_index]` inside the loop) and a count or a zero entry to stop (`data-if`).
   Not bound: vectors, colors, handles, entities.

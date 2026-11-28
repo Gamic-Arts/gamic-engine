@@ -83,7 +83,7 @@ json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const {
         }
         case GAMIC_FIELD_STRING: {
             const char* s = reinterpret_cast<const char*>(p);
-            return std::string(s, strnlen(s, f.size));
+            return std::string(s, strnlen(s, f.element_size()));
         }
         case GAMIC_FIELD_BYTES: {
             static const char* hex = "0123456789abcdef";
@@ -95,7 +95,7 @@ json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const {
         return nullptr;
     };
     const uint8_t* p = base + f.offset;
-    if (f.count <= 1 || f.type == GAMIC_FIELD_STRING || f.type == GAMIC_FIELD_BYTES) return element(p);
+    if (f.count <= 1 || f.type == GAMIC_FIELD_BYTES) return element(p); // char[N]: count 1; char[M][N]: M strings
     json arr = json::array();
     for (uint32_t i = 0; i < f.count; ++i) arr.push_back(element(p + i * f.element_size()));
     return arr;
@@ -239,9 +239,9 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
         case GAMIC_FIELD_STRING: {
             if (!j.is_string()) return fail(error, "expected a string, got " + j.dump());
             auto s = j.get<std::string>();
-            if (s.size() >= f.size)
-                return fail(error, "string too long (" + std::to_string(s.size()) + " >= " + std::to_string(f.size) + ")");
-            std::memset(p, 0, f.size);
+            if (s.size() >= f.element_size())
+                return fail(error, "string too long (" + std::to_string(s.size()) + " >= " + std::to_string(f.element_size()) + ")");
+            std::memset(p, 0, f.element_size());
             std::memcpy(p, s.data(), s.size());
             return true;
         }
@@ -261,7 +261,7 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
     };
 
     uint8_t* p = base + f.offset;
-    if (f.count <= 1 || f.type == GAMIC_FIELD_STRING || f.type == GAMIC_FIELD_BYTES) return element(v, p);
+    if (f.count <= 1 || f.type == GAMIC_FIELD_BYTES) return element(v, p);
     if (!v.is_array() || v.size() != f.count)
         return fail(error, "expected an array of " + std::to_string(f.count) + " elements, got " + v.dump());
     for (uint32_t i = 0; i < f.count; ++i)

@@ -1,4 +1,5 @@
 #include "ui/ui_system.h"
+#include "world/serialize.h"
 
 #include "assets/assets.h"
 #include "core/log.h"
@@ -455,7 +456,7 @@ nlohmann::json UiSystem::visible_elements() {
                 for (int k = 0; k < x->GetNumChildren(); ++k) gather(x->GetChild(k));
             };
             gather(el);
-            if (text.size() > 80) text = text.substr(0, 77) + "...";
+            if (text.size() > 80) text = utf8_clean(text.substr(0, 77)) + "...";   // never mid-character
             nlohmann::json e = {{"tag", el->GetTagName()},
                                 {"rect", {std::lround(o.x / scale_), std::lround(o.y / scale_), std::lround(s.x / scale_), std::lround(s.y / scale_)}},
                                 {"document", path}};
@@ -477,7 +478,7 @@ nlohmann::json UiSystem::dump() {
         doc->QuerySelectorAll(all, "[id]");
         for (Rml::Element* el : all) {
             std::string text = el->GetInnerRML();
-            if (text.size() > 80) text = text.substr(0, 77) + "...";
+            if (text.size() > 80) text = utf8_clean(text.substr(0, 77)) + "...";   // never mid-character
             auto& e = elements[el->GetId()] = {{"visible", el->IsVisible(true)}, {"text", text}, {"document", d.path}};
             if (el->GetScrollHeight() > el->GetClientHeight() + 1.0f) e["scroll_top"] = el->GetScrollTop(); // scroll containers
         }

@@ -25,7 +25,10 @@ for i, group in enumerate(packs):
     data, loader = os.path.join(out, f'assets_{i}.data'), os.path.join(out, f'assets_{i}.js')
     args = [sys.executable, os.path.join(emcc_dir, 'tools', 'file_packager.py'), data, '--js-output=' + loader, '--no-node']
     for rel in group: args += ['--preload', os.path.join(assets, rel) + '@/assets/' + rel.replace(os.sep, '/')]
-    subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
+    r = subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    for line in r.stderr.splitlines():   # the FORCE_FILESYSTEM reminder is handled by Gamic.cmake
+        if 'FORCE_FILESYSTEM' not in line: print(line, file=sys.stderr)
+    if r.returncode: sys.exit(f'web_pack: file_packager failed on package {i}')
     js.append(open(loader).read()); os.remove(loader)
 open(os.path.join(out, 'assets.packs.js'), 'w').write('\n'.join(js))
 print(f'{len(files)} assets in {len(packs)} packages: ' + ', '.join(f'assets_{i}.data {os.path.getsize(os.path.join(out, f"assets_{i}.data")) / 1048576:.1f} MiB' for i in range(len(packs))))

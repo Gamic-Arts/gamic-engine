@@ -401,7 +401,8 @@ bool UiSystem::element_center(const std::string& id, Vec2& out, std::string* err
     return false;
 }
 
-bool UiSystem::element_rect(const std::string& id, float xywh[4]) {
+bool UiSystem::element_rect(const std::string& id_or_selector, float xywh[4]) {
+    const std::string id = !id_or_selector.empty() && id_or_selector[0] == '#' ? id_or_selector.substr(1) : id_or_selector;   // "#pad" or "pad"
     for (const Doc& d : docs_) {
         auto* doc = static_cast<Rml::ElementDocument*>(d.element);
         Rml::Element* el = doc ? doc->GetElementById(id) : nullptr;

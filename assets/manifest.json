@@ -24,6 +24,14 @@
       "shader": "shaders/glow.wgsl",
       "type": "material"
     },
+    "materials/shadow_receiver.json": {
+      "blend": "opaque",
+      "bytes": 45,
+      "post": false,
+      "sha1": "d93186b934b45a53483c35d835f004a24b2932b9",
+      "shader": "shaders/shadow_receiver.wgsl",
+      "type": "material"
+    },
     "materials/sky.json": {
       "blend": "opaque",
       "bytes": 55,
@@ -119,6 +127,16 @@
       ],
       "lines": 29,
       "sha1": "d9467f43b0e3962af7643df2161163e46e90b448",
+      "type": "shader"
+    },
+    "shaders/shadow_receiver.wgsl": {
+      "bytes": 657,
+      "functions": [
+        "fs_main",
+        "vs_main"
+      ],
+      "lines": 17,
+      "sha1": "1cf9c2e62868e80281b2bf1bc34dae1131dbf6f8",
       "type": "shader"
     },
     "shaders/sky.wgsl": {

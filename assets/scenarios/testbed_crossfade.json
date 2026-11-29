@@ -1,0 +1,59 @@
+{
+  "description": "Animator crossfade: switching clips with fade > 0 blends the old clip out over `fade` seconds; fade 0 cuts.",
+  "game": "testbed",
+  "scene": "scenes/testbed_crossfade.json",
+  "frames": 60,
+  "input": [
+    {
+      "frame": 20,
+      "command": "clip plant_fade bounce"
+    },
+    {
+      "frame": 20,
+      "command": "clip plant_cut bounce"
+    }
+  ],
+  "screenshots": [
+    {
+      "frame": 27,
+      "path": "out/testbed_crossfade/mid.png",
+      "golden": "tests/golden/testbed_crossfade/mid.png"
+    }
+  ],
+  "expect": [
+    {
+      "path": "/entities/plant_fade/Animator/fading",
+      "op": "==",
+      "value": "sway",
+      "frame": 27
+    },
+    {
+      "path": "/entities/plant_fade/Animator/blend",
+      "op": ">",
+      "value": 0.1,
+      "frame": 27
+    },
+    {
+      "path": "/entities/plant_fade/Animator/blend",
+      "op": "<",
+      "value": 0.4,
+      "frame": 27
+    },
+    {
+      "path": "/entities/plant_cut/Animator/fading",
+      "op": "==",
+      "value": "",
+      "frame": 27
+    },
+    {
+      "path": "/entities/plant_fade/Animator/fading",
+      "op": "==",
+      "value": ""
+    },
+    {
+      "path": "/entities/plant_fade/Animator/blend",
+      "op": "==",
+      "value": 1
+    }
+  ]
+}

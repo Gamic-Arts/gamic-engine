@@ -157,10 +157,12 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
             auto* an = static_cast<GamicAnimator*>(world_.get(e, kAnim));
             const AnimClip* clip = an && an->clip[0] ? sk->clip(an->clip) : nullptr;
             const Mat4 model = mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
+            PoseFade fade;
+            if (an && an->fading[0]) fade = {sk->clip(an->fading), an->fading_time, an->blend};
             if (sk->has_springs)
-                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose, globals);
+                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose, globals, fade);
             else
-                evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose, globals);
+                evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose, globals, fade);
             joints = &pose;
             if (it != posed.end()) it->second.model = model, it->second.sk = sk;
         }

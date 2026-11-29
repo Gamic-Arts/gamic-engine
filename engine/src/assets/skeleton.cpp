@@ -110,13 +110,30 @@ Quat from_to(Vec3 a, Vec3 b) {   // shortest arc
 }
 } // namespace
 
-void evaluate_pose_springs(const Skeleton& sk, const AnimClip* clip, float time, const Mat4& model, float dt,
-                           SpringState& st, std::vector<Mat4>& out, std::vector<Mat4>* globals) {
+// The local joint poses of `clip` at `time`, crossfaded from fade.from (lerp translation/scale, nlerp rotation).
+static std::vector<Joint> sample_pose(const Skeleton& sk, const AnimClip* clip, float time, const PoseFade& fade) {
     std::vector<Joint> pose = sk.joints;
     if (clip) {
-        float t = std::clamp(time, 0.0f, clip->duration);
+        const float t = std::clamp(time, 0.0f, clip->duration);
         for (const auto& ch : clip->channels) sample(ch, t, pose[ch.joint]);
     }
+    if (fade.from && fade.weight < 1) {
+        std::vector<Joint> old = sk.joints;
+        const float t = std::clamp(fade.from_time, 0.0f, fade.from->duration);
+        for (const auto& ch : fade.from->channels) sample(ch, t, old[ch.joint]);
+        const float w = std::clamp(fade.weight, 0.0f, 1.0f);
+        for (size_t i = 0; i < pose.size(); ++i) {
+            pose[i].t = old[i].t + (pose[i].t - old[i].t) * w;
+            pose[i].s = old[i].s + (pose[i].s - old[i].s) * w;
+            pose[i].r = nlerp(old[i].r, pose[i].r, w);
+        }
+    }
+    return pose;
+}
+
+void evaluate_pose_springs(const Skeleton& sk, const AnimClip* clip, float time, const Mat4& model, float dt,
+                           SpringState& st, std::vector<Mat4>& out, std::vector<Mat4>* globals, const PoseFade& fade) {
+    std::vector<Joint> pose = sample_pose(sk, clip, time, fade);
     const size_t n = pose.size();
     if (st.tail.size() != n) st = SpringState{std::vector<Vec3>(n), std::vector<Vec3>(n), false};
     dt = std::clamp(dt, 0.0f, 1.0f / 20);
@@ -156,12 +173,9 @@ int Skeleton::joint(const char* name) const {
     return -1;
 }
 
-void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::vector<Mat4>& out, std::vector<Mat4>* globals) {
-    std::vector<Joint> pose = sk.joints;
-    if (clip) {
-        float t = std::clamp(time, 0.0f, clip->duration);
-        for (const auto& ch : clip->channels) sample(ch, t, pose[ch.joint]);
-    }
+void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::vector<Mat4>& out, std::vector<Mat4>* globals,
+                   const PoseFade& fade) {
+    std::vector<Joint> pose = sample_pose(sk, clip, time, fade);
     std::vector<Mat4> global(pose.size());
     for (int i : sk.order) {
         const Joint& j = pose[i];

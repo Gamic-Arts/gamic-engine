@@ -3,6 +3,7 @@
 // sound, blobs and the music clock. Not a real game; see the arena repo for one. Scene: assets/scenes/testbed.json.
 #include <gamic/gamic.h>
 
+#include <cstdio>
 #include <cstdlib>
 
 using namespace gamic;
@@ -71,6 +72,15 @@ struct Testbed {
         wheel += g.input.mouse().wheel;
         for (const std::string& c : g.commands())   // game commands (scenarios, debug server): "plays N"
             if (c.rfind("plays ", 0) == 0) plays = std::atoi(c.c_str() + 6);
+            else if (c.rfind("clip ", 0) == 0) {   // "clip ENTITY NAME": switch an Animator's clip (crossfades)
+                const size_t sp = c.find(' ', 5);
+                if (sp == std::string::npos) continue;
+                Entity e = g.find(c.substr(5, sp - 5).c_str());
+                if (Animator* an = e ? g.get<Animator>(e) : nullptr) {
+                    std::snprintf(an->clip, sizeof an->clip, "%s", c.c_str() + sp + 1);
+                    an->time = 0, an->playing = true;
+                }
+            }
             else if (c == "read_input_config") plays = static_cast<int>(g.read_text("config/input.json").size());   // read_asset
         for (const UiAction& a : g.ui_actions()) {
             if (a.is("play")) {

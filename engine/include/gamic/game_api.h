@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 14u
+#define GAMIC_ENGINE_API_VERSION 15u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -219,6 +219,12 @@ typedef struct GamicAnimator {
     float speed;   // playback rate (1 = normal)
     bool loop;
     bool playing;  // set false by the engine when a non-looping clip ends
+    float fade;    // seconds to blend into a newly set clip (0 = cut); the engine notices the change itself
+    // engine-managed crossfade state (read-only for games): the clip fading out, its time, the new clip's weight
+    char fading[32];
+    float fading_time;
+    float blend;   // 0..1, 1 = only `clip`
+    char last[32]; // the clip seen last tick (to notice a change)
 } GamicAnimator;
 
 // Attaches this entity's mesh to a joint of another entity's skinned mesh (a hat on a head, a sword in a

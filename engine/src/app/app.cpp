@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -87,7 +88,23 @@ void App::update_animators(float dt) {
         auto& an = *static_cast<GamicAnimator*>(world_.get(e, ids[0]));
         auto& mr = *static_cast<GamicMeshRenderer*>(world_.get(e, ids[1]));
         const Skeleton* sk = assets_->skeleton(mr.mesh.id);
-        if (!sk || !an.clip[0] || !an.playing) continue;
+        if (!sk) continue;
+        if (std::strncmp(an.clip, an.last, sizeof an.clip) != 0) {   // a new clip: fade the old one out
+            if (an.fade > 0 && an.last[0] && sk->clip(an.last)) {
+                std::memcpy(an.fading, an.last, sizeof an.fading);
+                an.blend = 0;
+            } else an.fading[0] = 0, an.blend = 1;
+            std::memcpy(an.last, an.clip, sizeof an.last);
+        }
+        if (an.fading[0]) {
+            const AnimClip* from = sk->clip(an.fading);
+            an.fading_time += dt * an.speed;
+            if (from && from->duration > 0) an.fading_time = std::fmod(an.fading_time, from->duration);
+            an.blend = an.fade > 0 ? std::min(1.0f, an.blend + dt / an.fade) : 1.0f;
+            if (an.blend >= 1) an.fading[0] = 0;
+        }
+        if (!an.fading[0]) an.fading_time = an.time;   // the next fade starts from where this clip is
+        if (!an.clip[0] || !an.playing) continue;
         const AnimClip* clip = sk->clip(an.clip);
         if (!clip) {
             static std::vector<std::string> warned;

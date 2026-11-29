@@ -198,6 +198,13 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
    (`tools/vrm_import.py`: J_Bip skeleton, one atlas); the web build runs at the display rate and
    downloads ~6 MB gzipped (wasm 4.0, data 2.0). Left: the cafe UI screens, guests and staff as
    characters, alpha-tested hair/eyes, then the stage 3 comparison with the Unity build.
+   **Stage 4 started:** `tools/unity_export.py` reads MaidWF's Unity project without Unity (YAML,
+   compressed meshes, materials) and exports the neighborhood, the AkibaStage cafe and its fixture
+   art (engine: vertex colors, materials see them, alpha test); the world draws with a port of
+   MaidWF's AkibaStage look and camera cutaway; the whole loop plays (chant card, between-days
+   screens, boon and evening votes, sounds rendered by MaidWF's own synth, music); a QA autopilot
+   plays several days headless. Left: venue interiors (FBX), streaming and the size budget,
+   the remaining UI screens, outfits/expressions/spring bones, touch, and the Worker cut-over.
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

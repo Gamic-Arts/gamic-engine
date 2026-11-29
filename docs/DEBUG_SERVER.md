@@ -48,7 +48,7 @@ first use. Its tools:
 ## Agents: jump, observe, act
 
 - `{"cmd":"save_state","path":"out/states/s.json"}` / `{"cmd":"load_state",...}`: the whole game (entities,
-  state, blobs, tick) to a file and back; `"blobs": false` leaves out blobs init recreates. Scenarios start
+  state, blobs, tick) to a file and back; `"blobs": false` leaves out all blobs and `"blobs": ["a", "b"]` keeps only those (decoded audio is big and init remakes it). Scenarios start
   from one with `"from_state"`, the command line with `--load-state`.
 - `{"cmd":"step_until","path":"/state/phase","op":"==","value":"shop"}`: run until a dump condition holds.
 - `{"cmd":"observe"}`: what the player sees: entities in view (screen px, distance, components) nearest

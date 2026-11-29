@@ -27,7 +27,7 @@ const char* kHelp = R"(commands (send one JSON object per line):
   {"cmd":"destroy","entity":"c1"}
   {"cmd":"input","action":"jump","down":true}       hold/release an action (injected)
   {"cmd":"pointer","x":640,"y":360,"down":true}      move/press the pointer (virtual pixels)
-  {"cmd":"save_state","path":"out/states/s.json","blobs":true} | {"cmd":"load_state","path":"..."}   the whole game to a file and back
+  {"cmd":"save_state","path":"out/states/s.json","blobs":["name"]} | {"cmd":"load_state","path":"..."}   the whole game to a file and back
   {"cmd":"observe","max":60}                       entities in view (screen px, distance) and visible UI elements (id, text, rect)
   {"cmd":"game","text":"help"}                     a game command (the game reads g.commands() next tick)
   {"cmd":"step_until","path":"/state/phase","op":"==","value":"shop","max":36000}   run until a dump condition holds
@@ -96,7 +96,10 @@ json App::handle_command(const json& req, int client, bool* deferred) {
     if (cmd == "save_state" || cmd == "load_state") {
         const std::string path = req.value("path", "out/states/state.json");
         std::string e;
-        if (!(cmd == "save_state" ? save_state(path, &e, req.value("blobs", true)) : load_state(path, &e))) return err(e);
+        std::vector<std::string> only;   // "blobs": false (none) or ["name", ...] (just those); default all
+        if (req.contains("blobs") && req["blobs"].is_array()) for (const auto& b : req["blobs"]) only.push_back(b.get<std::string>());
+        const bool some = req.contains("blobs") && (req["blobs"].is_array() || req["blobs"] == false);
+        if (!(cmd == "save_state" ? save_state(path, &e, some ? &only : nullptr) : load_state(path, &e))) return err(e);
         return {{"ok", true}, {"path", path}, {"tick", tick_}};
     }
     if (cmd == "step_until") {   // run until a dump condition holds (same ops as scenario expect), or "max" ticks

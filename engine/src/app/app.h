@@ -109,7 +109,7 @@ private:
     int run_serve();
     nlohmann::json dump();
     // Save states (app_state.cpp): the whole running game to a JSON file and back.
-    bool save_state(const std::string& path, std::string* error, bool with_blobs = true);
+    bool save_state(const std::string& path, std::string* error, const std::vector<std::string>* only_blobs = nullptr);
     bool load_state(const std::string& path, std::string* error);
     nlohmann::json observe(int max_entities = 60); // app_observe.cpp: what the player sees (agents)
 

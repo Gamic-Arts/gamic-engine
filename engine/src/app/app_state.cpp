@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "world/serialize.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -34,7 +35,7 @@ bool from_hex(const std::string& s, std::vector<uint8_t>& out) {
 }
 } // namespace
 
-bool App::save_state(const std::string& path, std::string* error, bool with_blobs) {
+bool App::save_state(const std::string& path, std::string* error, const std::vector<std::string>* only_blobs) {
     json j;
     j["gamic_state"] = 1;
     j["game"] = game_.exports() ? game_.exports()->name : "";
@@ -50,8 +51,8 @@ bool App::save_state(const std::string& path, std::string* error, bool with_blob
     }
     j["entities"] = std::move(ents);
     json b = json::object();
-    if (with_blobs)
-        for (const auto& [name, bytes] : blobs_) b[name] = to_hex(bytes);
+    for (const auto& [name, bytes] : blobs_)   // all, or only the listed ones (decoded audio is big and init remakes it)
+        if (!only_blobs || std::find(only_blobs->begin(), only_blobs->end(), name) != only_blobs->end()) b[name] = to_hex(bytes);
     j["blobs"] = std::move(b);
     std::error_code ec;
     if (fs::path(path).has_parent_path()) fs::create_directories(fs::path(path).parent_path(), ec);

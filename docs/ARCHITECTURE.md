@@ -126,6 +126,8 @@ Skinned glTF files (JOINTS_0/WEIGHTS_0 + a skin) load into a `Skeleton`: joints,
 matrices, and clips with linear, step or cubic channels. The `Animator` component (clip, time,
 speed, loop, playing, fade) is advanced by the engine every tick, so it's deterministic and dumpable;
 a clip change with `fade` > 0 keeps the old clip running as `fading` and blends local joint poses by `blend`.
+`Animator.library` plays clips from another skinned glTF: `Assets::clip_source` retargets its channels onto the
+mesh's joints by name once and caches them.
 Rendering evaluates the pose on the CPU (≤ 128 joints; spring joints from glTF extras `gamic_spring` swing after the clip) and skins on the GPU (`mesh_skinned`,
 `shadow_skinned`).
 

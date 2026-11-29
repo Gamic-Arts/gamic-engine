@@ -36,6 +36,10 @@ public:
 
     // Skeleton (joints + clips) for a skinned glTF mesh, or null for static meshes.
     const Skeleton* skeleton(uint32_t mesh_id) const;
+    // Where an Animator's clips come from: the mesh's own skeleton, or (library != 0 and != mesh) a library
+    // mesh's clips retargeted onto the mesh's joints by name (cached; channels of unknown joints dropped).
+    // Null when the mesh is not skinned.
+    const Skeleton* clip_source(uint32_t mesh_id, uint32_t library_id);
 
     std::string full_path(const std::string& rel) const;
     const std::string& sound_full_path(uint32_t id) const;
@@ -61,6 +65,7 @@ private:
     bool placeholder_gen_ = false;
     std::vector<std::string> sound_full_paths_{""};
     std::map<uint32_t, std::unique_ptr<Skeleton>> skeletons_;
+    std::map<uint64_t, std::unique_ptr<Skeleton>> retargeted_;   // (mesh << 32 | library): clips only
 };
 
 } // namespace gamic

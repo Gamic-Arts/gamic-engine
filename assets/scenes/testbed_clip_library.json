@@ -1,0 +1,100 @@
+{
+  "game": "testbed",
+  "description": "Two skinned plants: one looping 'sway', one non-looping 'bounce'.",
+  "entities": [
+    {
+      "name": "fixed_camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.6,
+            4.5
+          ],
+          "rotation": {
+            "euler": [
+              -8,
+              0,
+              0
+            ]
+          }
+        },
+        "Camera": {}
+      }
+    },
+    {
+      "name": "sun",
+      "components": {
+        "DirectionalLight": {
+          "shadow_extent": 8
+        }
+      }
+    },
+    {
+      "name": "floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            20,
+            1,
+            20
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "color": "#5b7a55"
+        },
+        "RigidBody": {
+          "half_extents": [
+            10,
+            0.5,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "name": "plant_lib",
+      "prefab": "prefabs/plant.json",
+      "components": {
+        "Transform": {
+          "position": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "Animator": {
+          "clip": "lean",
+          "loop": true,
+          "library": "models/plant_moves.gltf"
+        }
+      }
+    },
+    {
+      "name": "plant_own",
+      "prefab": "prefabs/plant.json",
+      "components": {
+        "Transform": {
+          "position": [
+            1,
+            0,
+            0
+          ]
+        },
+        "MeshRenderer": {
+          "color": "#d0a040"
+        },
+        "Animator": {
+          "clip": "sway",
+          "loop": true
+        }
+      }
+    }
+  ]
+}

@@ -89,15 +89,16 @@ void App::update_animators(float dt) {
         auto& mr = *static_cast<GamicMeshRenderer*>(world_.get(e, ids[1]));
         const Skeleton* sk = assets_->skeleton(mr.mesh.id);
         if (!sk) continue;
+        const Skeleton* src = assets_->clip_source(mr.mesh.id, an.library.id);   // its own clips or a library's
         if (std::strncmp(an.clip, an.last, sizeof an.clip) != 0) {   // a new clip: fade the old one out
-            if (an.fade > 0 && an.last[0] && sk->clip(an.last)) {
+            if (an.fade > 0 && an.last[0] && src->clip(an.last)) {
                 std::memcpy(an.fading, an.last, sizeof an.fading);
                 an.blend = 0;
             } else an.fading[0] = 0, an.blend = 1;
             std::memcpy(an.last, an.clip, sizeof an.last);
         }
         if (an.fading[0]) {
-            const AnimClip* from = sk->clip(an.fading);
+            const AnimClip* from = src->clip(an.fading);
             an.fading_time += dt * an.speed;
             if (from && from->duration > 0) an.fading_time = std::fmod(an.fading_time, from->duration);
             an.blend = an.fade > 0 ? std::min(1.0f, an.blend + dt / an.fade) : 1.0f;
@@ -105,14 +106,14 @@ void App::update_animators(float dt) {
         }
         if (!an.fading[0]) an.fading_time = an.time;   // the next fade starts from where this clip is
         if (!an.clip[0] || !an.playing) continue;
-        const AnimClip* clip = sk->clip(an.clip);
+        const AnimClip* clip = src->clip(an.clip);
         if (!clip) {
             static std::vector<std::string> warned;
             std::string key = world_.name(e) + "/" + an.clip;
             if (std::find(warned.begin(), warned.end(), key) == warned.end()) {
                 warned.push_back(key);
                 GAMIC_WARN("anim", "entity %s: no clip \"%s\" in %s (clips: %s)", world_.name(e).c_str(), an.clip,
-                          assets_->path_of(GAMIC_FIELD_MESH, mr.mesh.id).c_str(), sk->clip_names().c_str());
+                          assets_->path_of(GAMIC_FIELD_MESH, mr.mesh.id).c_str(), src->clip_names().c_str());
             }
             continue;
         }

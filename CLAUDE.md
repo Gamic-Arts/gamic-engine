@@ -112,7 +112,7 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   `clear`, `text`, `rect`, `line`, `ui()`. Raw C API: `g.api()`; lower-level helpers live in `game.h`.
   Component pointers are invalidated by add/remove of that type or destroy — re-fetch after.
 - Built-ins the engine simulates/renders: Transform, MeshRenderer, Sprite, Camera, DirectionalLight,
-  RigidBody (Jolt), CharacterController (Jolt CharacterVirtual), Animator (skinned glTF clips, `fade` crossfades on clip change; spring
+  RigidBody (Jolt), CharacterController (Jolt CharacterVirtual), Animator (skinned glTF clips, `fade` crossfades on clip change, `library` = clips from another glTF on the same rig; spring
   joints, morph targets via MeshRenderer.morph), Attachment (a mesh on another entity's joint),
   PostProcess, ParticleEmitter, Trail. Edit Transform/velocity to
   teleport/push.

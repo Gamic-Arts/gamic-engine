@@ -284,6 +284,34 @@ const Skeleton* Assets::skeleton(uint32_t mesh_id) const {
     return it == skeletons_.end() ? nullptr : it->second.get();
 }
 
+const Skeleton* Assets::clip_source(uint32_t mesh_id, uint32_t library_id) {
+    const Skeleton* sk = skeleton(mesh_id);
+    if (!sk || !library_id || library_id == mesh_id) return sk;
+    const uint64_t key = (uint64_t(mesh_id) << 32) | library_id;
+    if (auto it = retargeted_.find(key); it != retargeted_.end()) return it->second.get();
+    const Skeleton* lib = skeleton(library_id);
+    if (!lib) {
+        GAMIC_WARN("assets", "Animator.library %s is not a skinned glTF: playing %s's own clips", path_of(GAMIC_FIELD_MESH, library_id).c_str(),
+                   path_of(GAMIC_FIELD_MESH, mesh_id).c_str());
+        return sk;
+    }
+    auto out = std::make_unique<Skeleton>();
+    size_t dropped = 0;
+    for (const AnimClip& c : lib->clips) {
+        AnimClip rc{c.name, c.duration, {}};
+        for (const AnimChannel& ch : c.channels) {
+            const int j = sk->joint(lib->joints[ch.joint].name.c_str());
+            if (j < 0) { ++dropped; continue; }
+            rc.channels.push_back(ch);
+            rc.channels.back().joint = j;
+        }
+        out->clips.push_back(std::move(rc));
+    }
+    if (dropped) GAMIC_INFO("assets", "clips of %s on %s: %zu channels for joints it lacks dropped", path_of(GAMIC_FIELD_MESH, library_id).c_str(),
+                            path_of(GAMIC_FIELD_MESH, mesh_id).c_str(), dropped);
+    return (retargeted_[key] = std::move(out)).get();
+}
+
 const std::string& Assets::sound_full_path(uint32_t id) const {
     return id < sound_full_paths_.size() ? sound_full_paths_[id] : sound_full_paths_[0];
 }

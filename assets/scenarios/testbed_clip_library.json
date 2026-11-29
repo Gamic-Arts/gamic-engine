@@ -1,0 +1,25 @@
+{
+  "description": "Animator.library: a clip from another skinned glTF on the same rig (plant_moves.gltf, joints in another order) plays on the plant, matched by joint name.",
+  "game": "testbed",
+  "scene": "scenes/testbed_clip_library.json",
+  "frames": 40,
+  "screenshots": [
+    {
+      "frame": 36,
+      "path": "out/testbed_clip_library/lean.png",
+      "golden": "tests/golden/testbed_clip_library/lean.png"
+    }
+  ],
+  "expect": [
+    {
+      "path": "/entities/plant_lib/Animator/time",
+      "op": ">",
+      "value": 0.6
+    },
+    {
+      "path": "/entities/plant_lib/Animator/playing",
+      "op": "==",
+      "value": true
+    }
+  ]
+}

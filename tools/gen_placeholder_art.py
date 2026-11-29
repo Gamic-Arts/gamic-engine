@@ -6,6 +6,7 @@
   models/plant_colors.gltf   (the same with COLOR_0 bands; skinned vertex colors and materials)
   models/plant_springs.gltf  (plant_colors with spring joint j2: its tail is j3; testbed_springs)
   models/plant_morph.gltf    (plant_colors with one morph target, "wide"; testbed_morph)
+  models/plant_moves.gltf    (a clip library on the plant's rig, joints listed in reverse: "lean"; testbed_clip_library)
   sounds/jump.wav
 """
 import base64, math, os, struct, sys, wave, zlib
@@ -117,7 +118,7 @@ def SPRING(on):   # spring joints (engine assets/skeleton.h): the top of the sta
     return {"extras": {"gamic_spring": {"stiffness": 1.0, "gravity": 0.2, "drag": 0.4}}} if on else {}
 
 
-def write_skinned_plant(rel, colors=False, springs=False, morph=False):
+def write_skinned_plant(rel, colors=False, springs=False, morph=False, library=False):
     """colors: COLOR_0 bands up the stalk (red, yellow, green, blue). 4-joint chain (y = 0, 0.5, 1.0, 1.5), 8-sided tapered stalk, clips "sway" (1.6s) and "bounce" (0.8s)."""
     import json
     sides, rings, height = 8, 9, 2.0
@@ -182,6 +183,7 @@ def write_skinned_plant(rel, colors=False, springs=False, morph=False):
     for j in range(4):
         ibm += [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.5 * j, 0, 1]
     a_ibm = add(ibm, "f", 5126, "MAT4", 4)
+    a_ibm_rev = add(sum([ibm[i * 16:(i + 1) * 16] for i in (3, 2, 1, 0)], []), "f", 5126, "MAT4", 4) if library else None
 
     def clip(name, duration, keys, fn):
         times = [duration * i / keys for i in range(keys + 1)]
@@ -214,7 +216,17 @@ def write_skinned_plant(rel, colors=False, springs=False, morph=False):
             rot += [math.sin(ang / 2), 0.0, 0.0, math.cos(ang / 2)]
         return [(1, "translation", vals), (3, "rotation", rot)]
 
-    animations = [clip("sway", 1.6, 16, sway), clip("bounce", 0.8, 16, bounce)]
+    def lean(times):   # the clip library's: the whole stalk leans over and twists (a pose sway/bounce never reach)
+        out = []
+        for j in (1, 2, 3):
+            vals = []
+            for t in times:
+                ang = math.radians(30) * (0.5 - 0.5 * math.cos(2 * math.pi * t / 1.2))
+                vals += [0.0, math.sin(ang / 2) * 0.6, math.sin(ang / 2) * 0.8, math.cos(ang / 2)]
+            out.append((1 + j, "rotation", vals))
+        return out
+
+    animations = [clip("lean", 1.2, 16, lean)] if library else [clip("sway", 1.6, 16, sway), clip("bounce", 0.8, 16, bounce)]
     blob = b"".join(chunks)
     gltf = {
         "asset": {"version": "2.0", "generator": "tools/gen_placeholder_art.py"},
@@ -227,7 +239,9 @@ def write_skinned_plant(rel, colors=False, springs=False, morph=False):
             {"name": "j2", "translation": [0, 0.5, 0], "children": [4], **SPRING(springs)},
             {"name": "j3", "translation": [0, 0.5, 0]},
         ],
-        "skins": [{"joints": [1, 2, 3, 4], "inverseBindMatrices": a_ibm, "skeleton": 1}],
+        # the library lists its joints in another order: clips must follow joint names, not indices
+        "skins": [{"joints": [1, 2, 3, 4], "inverseBindMatrices": a_ibm, "skeleton": 1}] if not library else
+                 [{"joints": [4, 3, 2, 1], "inverseBindMatrices": a_ibm_rev, "skeleton": 1}],
         "meshes": [{"name": "plant", "primitives": [{"attributes": {
             "POSITION": a_pos, "NORMAL": a_nrm, "TEXCOORD_0": a_uv, "JOINTS_0": a_jnt, "WEIGHTS_0": a_wgt,
             **({"COLOR_0": a_col} if colors else {})},
@@ -282,5 +296,6 @@ write_skinned_plant("models/plant.gltf")
 write_skinned_plant("models/plant_colors.gltf", colors=True)
 write_skinned_plant("models/plant_springs.gltf", colors=True, springs=True)
 write_skinned_plant("models/plant_morph.gltf", colors=True, morph=True)
+write_skinned_plant("models/plant_moves.gltf", library=True)
 write_wav("sounds/jump.wav", 0.22, sweep(220, 520, 0.22, square=True))
 print("wrote assets under", os.path.normpath(ROOT), file=sys.stderr)

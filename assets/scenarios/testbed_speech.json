@@ -1,5 +1,5 @@
 {
-  "description": "Speech input (game_api.h speech_*): headless runs simulate the microphone; \"listen\" starts a session, an interim result then a final one arrive, the final ends it.",
+  "description": "Speech input (game_api.h speech_*): headless runs simulate the microphone; \"listen\" starts a session, an interim result then a final one arrive, the final ends it. The microphone meter: closed reads -1; \"mic\" opens it and the level follows the simulated input.",
   "game": "testbed",
   "scene": "scenes/testbed.json",
   "frames": 20,
@@ -21,6 +21,14 @@
         "hello world",
         "yellow world"
       ]
+    },
+    {
+      "frame": 12,
+      "command": "mic"
+    },
+    {
+      "frame": 15,
+      "mic_level": 0.75
     }
   ],
   "expect": [
@@ -55,6 +63,23 @@
       "path": "/speech/reason",
       "op": "==",
       "value": "end"
+    },
+    {
+      "path": "/state/loudness",
+      "op": "==",
+      "value": -1,
+      "frame": 10
+    },
+    {
+      "path": "/state/loudness",
+      "op": "==",
+      "value": 0,
+      "frame": 14
+    },
+    {
+      "path": "/state/loudness",
+      "op": "==",
+      "value": 0.75
     }
   ]
 }

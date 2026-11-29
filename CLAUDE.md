@@ -133,7 +133,8 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   in-memory, starts empty), `g.haptic(...)`. WebSockets: `g.ws_open(url)`, `ws_status`, `ws_send`, `ws_receive`
   (text; Apple + browser backends; scenarios that use them set `"realtime": true`). Voice input: `g.speech_start(lang)`,
   `g.speech_results()` each tick (interim + final, up to 5 alternatives), `speech_status`, `speech_stop`
-  (SFSpeechRecognizer / browser SpeechRecognition; headless simulates it: scenario `{"speech": [...]}`). In render, `v.ui_rect("#id")` aligns drawing with UI layout.
+  (SFSpeechRecognizer / browser SpeechRecognition; headless simulates it: scenario `{"speech": [...]}`);
+  loudness: `g.mic_open()`, `g.mic_level()` (0..1, -1 closed; scenario `{"mic_level": x}`). In render, `v.ui_rect("#id")` aligns drawing with UI layout.
 - Prefer data in scenes/prefabs (tuning values in components) over constants in code.
 - Screens and menus: RmlUi documents in `assets/ui/` (HTML/CSS-like, bound to the state, clicks ->
   `g.ui_actions()`, scenarios click `"#id"`). Read docs/UI.md (incl. RmlUi vs browser CSS).

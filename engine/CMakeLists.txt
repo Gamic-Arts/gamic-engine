@@ -37,6 +37,7 @@ add_library(gamic_engine STATIC
     src/render/renderer_submit.cpp
     src/render/third_party_impl.cpp
     src/scenario/scenario.cpp
+    src/voice/mic.cpp
     src/voice/speech.cpp
     src/ui/ui_model.cpp
     src/ui/ui_system.cpp
@@ -61,8 +62,8 @@ if(APPLE)
     target_sources(gamic_engine PRIVATE src/net/websocket_apple.mm)
     set_source_files_properties(src/net/websocket_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
     # Speech: SFSpeechRecognizer fed by AVAudioEngine (Objective-C++, ARC).
-    target_sources(gamic_engine PRIVATE src/voice/speech_apple.mm)
-    set_source_files_properties(src/voice/speech_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+    target_sources(gamic_engine PRIVATE src/voice/speech_apple.mm src/voice/mic_apple.mm)
+    set_source_files_properties(src/voice/speech_apple.mm src/voice/mic_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
     target_link_libraries(gamic_engine PUBLIC "-framework Speech" "-framework AVFoundation")
 endif()
 if(EMSCRIPTEN)

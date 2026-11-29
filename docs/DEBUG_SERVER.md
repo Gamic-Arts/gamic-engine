@@ -56,6 +56,7 @@ first use. Its tools:
 - `{"cmd":"game","text":"..."}`: a game command; games read `g.commands()` (and should answer `help`).
 - `{"cmd":"speech","alternatives":["..."],"final":true}` (or `"text"`): a speech result, as if the microphone heard it
   (games read `g.speech_results()`; headless/`--serve` runs simulate the microphone).
+- `{"cmd":"mic","level":0.8}`: the simulated microphone's loudness (`g.mic_level()`).
 
 ## Recording
 

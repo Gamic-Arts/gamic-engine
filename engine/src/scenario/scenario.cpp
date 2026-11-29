@@ -69,6 +69,12 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 out.input.push_back(std::move(in));
                 continue;
             }
+            if (e.contains("mic_level")) {
+                in.mic_level = e["mic_level"].get<float>();
+                in.has_pointer = true; // not an action
+                out.input.push_back(std::move(in));
+                continue;
+            }
             if (e.contains("speech")) {
                 const auto& sp = e["speech"];
                 if (sp.is_string()) in.speech.push_back(sp.get<std::string>());

@@ -54,6 +54,7 @@ struct Testbed {
     char heard_alt[64] = {};      // its second alternative
     int interim = 0;              // interim results seen
     int listening = 0;            // speech_status this tick (0 idle, 1 listening, 2 unavailable)
+    float loudness = -1;          // mic_level ("mic" opens the microphone)
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
@@ -86,6 +87,7 @@ struct Testbed {
                 }
             }
             else if (c == "listen") g.speech_start("en-US");
+            else if (c == "mic") g.mic_open();
             else if (c == "read_input_config") plays = static_cast<int>(g.read_text("config/input.json").size());   // read_asset
         for (const GamicSpeechResult& r : g.speech_results()) {   // speech: interim results, then the final one
             if (!r.final) { ++interim; continue; }
@@ -93,6 +95,7 @@ struct Testbed {
             std::snprintf(heard_alt, sizeof heard_alt, "%s", r.count > 1 ? r.alternatives[1] : "");
         }
         listening = int(g.speech_status());
+        loudness = g.mic_level();
         for (const UiAction& a : g.ui_actions()) {
             if (a.is("play")) {
                 if (plays < 4) play_ticks[plays] = int(g.tick);
@@ -235,6 +238,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, plays, volume, play_ticks, menu, mouse_x, wheel)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, plays, volume, play_ticks, menu, mouse_x, wheel)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

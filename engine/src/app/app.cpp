@@ -268,6 +268,7 @@ bool App::setup(std::string* error) {
     if (!register_game_types(false, error)) return false;
     platform_.init(game_.exports()->name, args_.headless);
     speech_.set_simulated(args_.headless);   // scenarios and --serve: no microphone, injected results
+    mic_.set_simulated(args_.headless);
     GAMIC_INFO("host", "loaded game \"%s\" from %s (state %u bytes, %u component types)", game_.exports()->name,
               game_path.c_str(), state_type_.size, game_.exports()->component_count);
 
@@ -417,6 +418,7 @@ bool App::tick() {
     game_cmds_.swap(game_cmds_pending_);
     game_cmds_pending_.clear();
     speech_.begin_tick(static_cast<double>(tick_) * timestep_.step);
+    mic_.poll();
     record_tick();
     input_events_.begin_tick(tick_, timestep_.step, [&](double t) { return music_.time_at(t, timestep_.step); });
     GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),

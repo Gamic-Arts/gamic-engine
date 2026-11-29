@@ -125,6 +125,9 @@ uint32_t api_speech_results(GamicSpeechResult* out, uint32_t max) {
     }
     return n;
 }
+bool api_mic_open() { return g_app->mic().open(); }
+void api_mic_close() { g_app->mic().close(); }
+float api_mic_level() { return g_app->mic().level(); }
 uint32_t api_ws_open(const char* url) { return url ? g_app->websockets().open(url) : 0; }
 uint32_t api_ws_status(uint32_t ws) { return static_cast<uint32_t>(g_app->websockets().status(ws)); }
 bool api_ws_send(uint32_t ws, const char* text, uint32_t bytes) { return text && g_app->websockets().send(ws, std::string_view(text, bytes)); }
@@ -367,6 +370,9 @@ void App::build_api() {
     api_.speech_stop = api_speech_stop;
     api_.speech_status = api_speech_status;
     api_.speech_results = api_speech_results;
+    api_.mic_open = api_mic_open;
+    api_.mic_close = api_mic_close;
+    api_.mic_level = api_mic_level;
     api_.ui_element_rect = api_ui_element_rect;
     api_.open_file_dialog = api_open_file_dialog;
     api_.take_picked_file = api_take_picked_file;

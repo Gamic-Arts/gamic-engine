@@ -331,6 +331,10 @@ public:
         if (!out.empty()) api_->speech_results(out.data(), static_cast<uint32_t>(out.size()));
         return out;
     }
+    // Microphone loudness (game_api.h mic_*): open it, read mic_level() (0..1, -1 = closed/none) every tick.
+    bool mic_open() const { return api_->mic_open(); }
+    void mic_close() const { api_->mic_close(); }
+    float mic_level() const { return api_->mic_level(); }
     std::vector<std::string> commands() const {
         std::vector<std::string> out;
         char buf[512];

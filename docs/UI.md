@@ -84,6 +84,11 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - Inputs: `<input type="range|text|checkbox|radio">`, `<select>`; sliders are styled through
   `slidertrack`, `sliderbar`, `sliderarrowdec/inc` children.
 - Colors accept `#rrggbbaa`.
+- Circles: `border-radius` takes lengths, not percentages (`border-radius: 42dp` on an 84dp box). A
+  bound size (`data-style-width`) needs a bound radius too (`data-style-border-radius="(s / 2) + 'dp'"`).
+- Bound positions: centre a variable-size element inside a fixed box with positive offsets
+  (`data-style-left="(120 - s / 2) + 'dp'"` in a 240dp box); negative bound left/top and bound margins
+  did not apply in practice.
 - Every shown document's `body` and full-screen layers take the pointer even when transparent: a
   document drawn over another (a HUD, an overlay) swallows clicks meant for the one below. Give purely
   visual layers `pointer-events: none`. Scenario `click` checks this and fails naming what covers the

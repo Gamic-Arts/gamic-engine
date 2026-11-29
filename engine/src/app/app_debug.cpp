@@ -31,6 +31,7 @@ const char* kHelp = R"(commands (send one JSON object per line):
   {"cmd":"observe","max":60}                       entities in view (screen px, distance) and visible UI elements (id, text, rect)
   {"cmd":"game","text":"help"}                     a game command (the game reads g.commands() next tick)
   {"cmd":"speech","alternatives":["moe moe kyun"]} as if the microphone heard it ("final":false = interim)
+  {"cmd":"mic","level":0.8}                        the simulated microphone's loudness (mic_level)
   {"cmd":"step_until","path":"/state/phase","op":"==","value":"shop","max":36000}   run until a dump condition holds
   {"cmd":"screenshot","path":"out/shot.png"}       game image; add "window":true for what the window shows (incl. inspector)
   {"cmd":"raycast","origin":[0,5,0],"direction":[0,-1,0],"max_distance":100}
@@ -208,6 +209,11 @@ json App::handle_command(const json& req, int client, bool* deferred) {
         if (r.alternatives.empty()) return err("speech: give \"text\" or \"alternatives\": [best, ...] (and \"final\": false for an interim result)");
         speech_.inject(std::move(r));
         return {{"ok", true}};
+    }
+    if (cmd == "mic") {   // the simulated microphone's loudness (headless / --serve)
+        if (!req.contains("level")) return err("mic: give \"level\": 0..1");
+        mic_.set_level(req["level"].get<float>());
+        return {{"ok", true}, {"open", mic_.is_open()}};
     }
     if (cmd == "pointer") {
         pointer_pos_ = {req.value("x", pointer_pos_.x), req.value("y", pointer_pos_.y)};

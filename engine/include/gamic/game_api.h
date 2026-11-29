@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 17u
+#define GAMIC_ENGINE_API_VERSION 18u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -489,6 +489,12 @@ typedef struct GamicEngineAPI {
     void (*speech_stop)(void);
     uint32_t (*speech_status)(char* reason, uint32_t cap);
     uint32_t (*speech_results)(GamicSpeechResult* out, uint32_t max);
+    // Microphone loudness (karaoke, a shout): mic_open starts metering (the first time asks for the
+    // microphone) and returns false without one; mic_level is the peak amplitude 0..1 of the latest input,
+    // -1 while closed or refused. Headless runs simulate it (scenario {"mic_level": x}, debug "mic").
+    bool (*mic_open)(void);
+    void (*mic_close)(void);
+    float (*mic_level)(void);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

@@ -224,8 +224,11 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
    and pets), voice (engine: speech recognition on Apple and the web, microphone loudness; chanting,
    greetings, janken and karaoke by voice; the cook beat and ketchup art), and the rest (engine:
    generated audio, `world_to_screen`, gamepads; animalese voices with speech bubbles, guide markers,
-   the neighborhood map, the end-of-run screen). Not ported: MaidWF's glass shaders and IK; MaidWF has
-   no localization to port (English UI, Japanese phrases render).
+   the neighborhood map, the end-of-run screen), then MaidWF's window and glass shaders (AkibaWindow's
+   painted panes and interior-mapped venue rooms, MatteGlass, AkibaGlass) and IK (engine: LimbIK and
+   joint_position; hands on carried items, feet on stairs). The browser speech and mic bridges were
+   exercised with fake recognisers and microphones; real hardware (a microphone, a gamepad) is the
+   owner's to try. MaidWF has no localization to port (English UI, Japanese phrases render).
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

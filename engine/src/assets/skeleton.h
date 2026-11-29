@@ -67,12 +67,14 @@ struct Skeleton {
     std::vector<AnimClip> clips;
     bool has_springs = false;
     const AnimClip* clip(const std::string& name) const;
+    int joint(const char* name) const;   // index by name, -1 if none
     std::string clip_names() const;
 };
 
 // Fills `out` with joints.size() skinning matrices (global * inverse_bind) for `clip` at `time`
 // (clip may be null => rest pose). Time is clamped to [0, duration].
-void evaluate_pose(const Skeleton& skeleton, const AnimClip* clip, float time, std::vector<Mat4>& out);
+void evaluate_pose(const Skeleton& skeleton, const AnimClip* clip, float time, std::vector<Mat4>& out,
+                   std::vector<Mat4>* globals = nullptr);   // also each joint's mesh-space pose (attachments)
 
 // Spring bones carry state between frames (their tails, in world space), per drawn entity.
 struct SpringState {
@@ -82,7 +84,7 @@ struct SpringState {
 // evaluate_pose plus the skeleton's spring joints, simulated for `dt` seconds in world space (`model` is the
 // entity's matrix, so walking swings them). Render-only: never feeds back into the simulation.
 void evaluate_pose_springs(const Skeleton& skeleton, const AnimClip* clip, float time, const Mat4& model, float dt,
-                           SpringState& state, std::vector<Mat4>& out);
+                           SpringState& state, std::vector<Mat4>& out, std::vector<Mat4>* globals = nullptr);
 
 // Loads a glTF whose first skinned primitive defines the mesh. `skinned` is false (and nothing is
 // written) if the file has no skin; callers then use the static loader.

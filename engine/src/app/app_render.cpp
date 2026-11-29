@@ -135,24 +135,38 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
     const double now = (static_cast<double>(tick_) + alpha) * timestep_.step;
     const float spring_dt = springs_time_ < 0 ? 0.0f : static_cast<float>(std::max(0.0, now - springs_time_));
     springs_time_ = now;
-    for (GamicEntity e : world_.query(mesh_ids, 2)) {
+    // attachments draw after their targets, at the target joint's pose this frame
+    const GamicComponentId kAttach = component_id<GamicAttachment>();
+    const GamicComponentId attach_ids[] = {kT, kMesh, kAttach};
+    const auto attached = world_.query(attach_ids, 3);
+    struct Posed {
+        Mat4 model;
+        const Skeleton* sk;
+        std::vector<Mat4> globals;
+    };
+    std::unordered_map<GamicEntity, Posed> posed;
+    for (GamicEntity a : attached) posed.try_emplace(static_cast<GamicAttachment*>(world_.get(a, kAttach))->target);
+    auto draw = [&](GamicEntity e, const Mat4* place) {
         auto& mr = *static_cast<GamicMeshRenderer*>(world_.get(e, kMesh));
-        if (!mr.visible || mr.mesh.id == 0) continue;
+        if (!mr.visible || mr.mesh.id == 0) return;
         GamicTransform t = interpolated(e, *static_cast<GamicTransform*>(world_.get(e, kT)), alpha);
+        auto it = posed.find(e);
+        std::vector<Mat4>* globals = it != posed.end() ? &it->second.globals : nullptr;
         const std::vector<Mat4>* joints = nullptr;
         if (const Skeleton* sk = assets_->skeleton(mr.mesh.id)) {
             auto* an = static_cast<GamicAnimator*>(world_.get(e, kAnim));
             const AnimClip* clip = an && an->clip[0] ? sk->clip(an->clip) : nullptr;
             const Mat4 model = mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
             if (sk->has_springs)
-                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose);
+                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose, globals);
             else
-                evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose);
+                evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose, globals);
             joints = &pose;
+            if (it != posed.end()) it->second.model = model, it->second.sk = sk;
         }
         MeshDraw d;
         d.mesh = mr.mesh.id;
-        d.model = mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
+        d.model = place ? *place * mat4_trs({0, 0, 0}, Quat{}, t.scale) : mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
         d.color = mr.color;
         d.texture = mr.texture.id;
         d.emissive = mr.emissive;
@@ -163,6 +177,17 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         std::copy(std::begin(mr.morph), std::end(mr.morph), d.morph);
         d.joints = joints;
         renderer_.draw_mesh(d);
+    };
+    for (GamicEntity e : world_.query(mesh_ids, 2))
+        if (!world_.get(e, kAttach)) draw(e, nullptr);
+    for (GamicEntity a : attached) {
+        const auto& at = *static_cast<GamicAttachment*>(world_.get(a, kAttach));
+        auto it = posed.find(at.target);
+        if (it == posed.end() || !it->second.sk) { draw(a, nullptr); continue; }   // target not drawn: own Transform
+        const int j = it->second.sk->joint(at.joint);
+        if (j < 0 || j >= static_cast<int>(it->second.globals.size())) { draw(a, nullptr); continue; }
+        const Mat4 place = it->second.model * it->second.globals[j] * mat4_trs(at.offset, normalize(Quat(at.rotation)), {1, 1, 1});
+        draw(a, &place);
     }
     if (springs_.size() > 64) std::erase_if(springs_, [&](const auto& kv) { return !world_.alive(kv.first); });   // destroyed entities
     const GamicComponentId sprite_ids[] = {kT, kSprite};

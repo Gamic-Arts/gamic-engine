@@ -111,7 +111,7 @@ Quat from_to(Vec3 a, Vec3 b) {   // shortest arc
 } // namespace
 
 void evaluate_pose_springs(const Skeleton& sk, const AnimClip* clip, float time, const Mat4& model, float dt,
-                           SpringState& st, std::vector<Mat4>& out) {
+                           SpringState& st, std::vector<Mat4>& out, std::vector<Mat4>* globals) {
     std::vector<Joint> pose = sk.joints;
     if (clip) {
         float t = std::clamp(time, 0.0f, clip->duration);
@@ -147,9 +147,16 @@ void evaluate_pose_springs(const Skeleton& sk, const AnimClip* clip, float time,
     st.ready = true;
     out.resize(n);
     for (size_t i = 0; i < n; ++i) out[i] = global[i] * pose[i].inverse_bind;
+    if (globals) *globals = global;
 }
 
-void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::vector<Mat4>& out) {
+int Skeleton::joint(const char* name) const {
+    for (size_t i = 0; i < joints.size(); ++i)
+        if (joints[i].name == name) return static_cast<int>(i);
+    return -1;
+}
+
+void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::vector<Mat4>& out, std::vector<Mat4>* globals) {
     std::vector<Joint> pose = sk.joints;
     if (clip) {
         float t = std::clamp(time, 0.0f, clip->duration);
@@ -163,6 +170,7 @@ void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::ve
     }
     out.resize(pose.size());
     for (size_t i = 0; i < pose.size(); ++i) out[i] = global[i] * pose[i].inverse_bind;
+    if (globals) *globals = std::move(global);
 }
 
 bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton& sk, bool* skinned,

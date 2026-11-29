@@ -1,0 +1,17 @@
+{
+ "description": "Attachments (engine Attachment component): a box on the stalk's top joint stays on the tip as the sway clip bends it.",
+ "game": "testbed",
+ "scene": "scenes/testbed_attachment.json",
+ "frames": 40,
+ "screenshots": [
+  {
+   "frame": 10,
+   "path": "out/testbed_attachment/f10.png"
+  },
+  {
+   "frame": 40,
+   "path": "out/testbed_attachment/f40.png",
+   "golden": "tests/golden/testbed_attachment.png"
+  }
+ ]
+}

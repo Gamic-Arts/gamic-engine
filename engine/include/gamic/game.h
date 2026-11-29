@@ -287,6 +287,9 @@ GAMIC_REFLECT_EX(GamicCharacterController, "CharacterController",
                 GAMIC_F(GamicCharacterController, max_slope_deg), GAMIC_F(GamicCharacterController, gravity_scale),
                 GAMIC_F(GamicCharacterController, velocity), GAMIC_F(GamicCharacterController, on_ground))
 
+GAMIC_REFLECT_EX(GamicAttachment, "Attachment", (GamicAttachment{0, "", {0, 0, 0}, {0, 0, 0, 1}}),
+                 GAMIC_F_ENTITY(GamicAttachment, target), GAMIC_F(GamicAttachment, joint), GAMIC_F(GamicAttachment, offset),
+                 GAMIC_F(GamicAttachment, rotation))
 GAMIC_REFLECT_EX(GamicAnimator, "Animator", (GamicAnimator{"", 0.0f, 1.0f, true, true}), GAMIC_F(GamicAnimator, clip),
                 GAMIC_F(GamicAnimator, time), GAMIC_F(GamicAnimator, speed), GAMIC_F(GamicAnimator, loop),
                 GAMIC_F(GamicAnimator, playing))
@@ -304,4 +307,5 @@ using DirectionalLight = GamicDirectionalLight;
 using RigidBody = GamicRigidBody;
 using CharacterController = GamicCharacterController;
 using Animator = GamicAnimator;
+using Attachment = GamicAttachment;
 } // namespace gamic

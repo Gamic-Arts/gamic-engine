@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 10u
+#define GAMIC_ENGINE_API_VERSION 11u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -220,6 +220,16 @@ typedef struct GamicAnimator {
     bool loop;
     bool playing;  // set false by the engine when a non-looping clip ends
 } GamicAnimator;
+
+// Attaches this entity's mesh to a joint of another entity's skinned mesh (a hat on a head, a sword in a
+// hand): each frame it is drawn at that joint's animated pose, then `offset`/`rotation` in the joint's space,
+// with this entity's Transform.scale. Its own Transform position/rotation are ignored while the target draws.
+typedef struct GamicAttachment {
+    GamicEntity target;
+    char joint[32];
+    GamicVec3 offset;
+    GamicQuat rotation;
+} GamicAttachment;
 
 // ---- Queries / events -------------------------------------------------------------------------
 typedef struct GamicRayHit {

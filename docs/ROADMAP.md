@@ -178,10 +178,10 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
 - **Content pipeline:** a Unity editor exporter (glTF + Gamic scene JSON) or native world builders.
 - **Asset streaming:** on-demand asset packs with async loading (75 MB up front, venues streamed),
   every file under the Worker's 25 MiB limit; see "Threading" (async asset loading).
-- **UI and input:** RmlUi with the design tokens (`Tok`) as RCSS, gamepad input and focus navigation,
-  touch controls; CJK text (shared with Robin Rogue's localization).
-- **Platform:** spatial audio; speech recognition + microphone through the native/browser plugin hook
-  (shared with Robin Rogue).
+- **UI and input:** RmlUi with the design tokens (`Tok`) as RCSS, gamepad input (done: `Pad:` bindings,
+  `g.input.gamepad()`) and focus navigation (not yet), touch controls; CJK text.
+- **Platform:** spatial audio (pan + falloff via `play_samples` so far); speech recognition and
+  microphone loudness (done: `speech_*`, `mic_*`; Apple + browser backends, simulated headless).
 
 **Stages:**
 
@@ -216,6 +216,16 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
    `Attachment`, a mesh on another entity's joint). It also runs as an iOS app (simulator).
    **Stage 4 done** (2026-11-28, the owner's call). Later, separate tasks for the owner: frame rate
    and touch on a real phone, and the Worker cut-over (MaidWF's deploy).
+   **Fidelity pass (2026-11-28, the owner's review):** agent tooling first (save/load state,
+   `from_state`, game commands, `step_until`, `observe`, click hit-checks), then MaidWF's third-person
+   camera (engine: mouse API), its look (game materials receive shadows, the AkibaStage port, the day
+   arc and sky, rendering at the display's pixel density), characters (engine: Animator crossfades and
+   clip libraries by joint name; MaidWF's gait, carried items, the animal cast as guests, pedestrians
+   and pets), voice (engine: speech recognition on Apple and the web, microphone loudness; chanting,
+   greetings, janken and karaoke by voice; the cook beat and ketchup art), and the rest (engine:
+   generated audio, `world_to_screen`, gamepads; animalese voices with speech bubbles, guide markers,
+   the neighborhood map, the end-of-run screen). Not ported: MaidWF's glass shaders and IK; MaidWF has
+   no localization to port (English UI, Japanese phrases render).
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

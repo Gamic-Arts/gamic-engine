@@ -53,8 +53,22 @@ function(gamic_add_shipping_app name)
 
     if(EMSCRIPTEN)
         set_target_properties(${app} PROPERTIES SUFFIX ".html")
+        # GAMIC_WEB_SPLIT_ASSETS: the assets go in several data packages under GAMIC_WEB_PACK_MIB each (hosts with a
+        # per-file cap) instead of one, loaded by the shell (assets.packs.js) before the game starts.
+        if(GAMIC_WEB_SPLIT_ASSETS)
+            if(NOT GAMIC_WEB_PACK_MIB)
+                set(GAMIC_WEB_PACK_MIB 20)
+            endif()
+            find_package(Python3 COMPONENTS Interpreter REQUIRED)
+            add_custom_command(TARGET ${app} POST_BUILD
+                COMMAND ${Python3_EXECUTABLE} ${GAMIC_ROOT}/tools/web_pack.py ${EMSCRIPTEN_ROOT_PATH} ${GAMIC_ASSET_DIR} ${CMAKE_BINARY_DIR}/bin ${GAMIC_WEB_PACK_MIB}
+                COMMENT "Packing ${name}'s assets for the web")
+            target_link_options(${app} PRIVATE "-sFORCE_FILESYSTEM=1")
+        else()
+            target_link_options(${app} PRIVATE "--preload-file=${GAMIC_ASSET_DIR}@/assets")
+            file(WRITE ${CMAKE_BINARY_DIR}/bin/assets.packs.js "// assets are preloaded with the game (no split packages)\n")
+        endif()
         target_link_options(${app} PRIVATE
-            "--preload-file=${GAMIC_ASSET_DIR}@/assets"
             "--preload-file=${GAMIC_ROOT}/engine/shaders@/gamic_shaders"
             "--shell-file=${GAMIC_ROOT}/cmake/web_shell.html"
             "-sALLOW_MEMORY_GROWTH=1" "-sSTACK_SIZE=1048576" "-sASYNCIFY=1" "-sEXIT_RUNTIME=0")

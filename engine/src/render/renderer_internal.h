@@ -32,6 +32,8 @@ struct InstanceData {
     float color[4];
     float extra[4]; // x: emissive
     float params[8];
+    uint32_t morph[4];  // skinned meshes: first vec4 of the mesh's deltas in morphs[], vertex count, target count
+    float weights[8];   // MeshRenderer.morph
 };
 struct PostUniforms {
     float texel[2];
@@ -43,7 +45,7 @@ struct PostMaterialUniforms {
     float params[16];
 };
 static_assert(sizeof(FrameUniforms) <= kUniformStride);
-static_assert(sizeof(InstanceData) == 192);
+static_assert(sizeof(InstanceData) == 240);
 static_assert(sizeof(PostUniforms) == 32);
 
 std::string to_string(wgpu::StringView s);

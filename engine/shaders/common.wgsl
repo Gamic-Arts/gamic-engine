@@ -21,6 +21,8 @@ struct Instance {
     color: vec4f,
     extra: vec4f,                 // x: emissive
     params: array<vec4f, 2>,      // MeshRenderer.params[0..8): free for materials
+    morph: vec4u,                 // skinned meshes: first delta in morphs, vertex count, target count
+    weights: array<vec4f, 2>,     // MeshRenderer.morph[0..8)
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -28,6 +30,18 @@ struct Instance {
 @group(0) @binding(1) var<uniform> globals: array<vec4f, 16>;
 @group(1) @binding(0) var<storage, read> instances: array<Instance>;
 @group(1) @binding(1) var<uniform> joints: array<mat4x4f, 128>;
+@group(1) @binding(2) var<storage, read> morphs: array<vec4f>;
+
+// A skinned vertex's morph target offset (glTF POSITION deltas weighted by MeshRenderer.morph).
+fn morph_offset(ii: u32, vi: u32) -> vec3f {
+    let m = instances[ii].morph;
+    var d = vec3f(0.0);
+    for (var k = 0u; k < m.z; k++) {
+        let w = instances[ii].weights[k / 4u][k % 4u];
+        if (w != 0.0) { d += morphs[m.x + k * m.y + vi].xyz * w; }
+    }
+    return d;
+}
 
 fn skin_matrix(ids: vec4u, weights: vec4f) -> mat4x4f {
     return joints[ids.x] * weights.x + joints[ids.y] * weights.y + joints[ids.z] * weights.z +

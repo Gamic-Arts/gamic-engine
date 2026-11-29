@@ -108,6 +108,14 @@ void Renderer::set_skinned_mesh(uint32_t id, const SkinnedMeshData& mesh) {
     g.ib = create_buffer(wgpu::BufferUsage::Index, mesh.indices.data(), mesh.indices.size() * sizeof(uint32_t), "skinned ib");
     g.index_count = static_cast<uint32_t>(mesh.indices.size());
     g.skinned = true;
+    g.morph_targets = 0;
+    if (mesh.morph_targets > 0) {   // appended (a reloaded mesh leaves its old block unused)
+        g.morph_base = static_cast<uint32_t>(morph_data_.size() / 4);
+        g.morph_vertices = static_cast<uint32_t>(mesh.vertices.size());
+        g.morph_targets = mesh.morph_targets;
+        for (const Vec3& d : mesh.morphs) morph_data_.insert(morph_data_.end(), {d.x, d.y, d.z, 0});
+        morphs_dirty_ = true;
+    }
 }
 
 const Renderer::GpuTexture& Renderer::texture_or_white(uint32_t id) const {
@@ -255,8 +263,12 @@ void Renderer::build_mesh_batches(std::vector<uint8_t>& instances) {
     for (size_t i = 0; i < sorted.size(); ++i) {
         const MeshDraw& d = sorted[i]->d;
         InstanceData inst{d.model, normal_matrix(d.model), {d.color.r, d.color.g, d.color.b, d.color.a},
-                          {d.emissive, 0, 0, 0}, {}};
+                          {d.emissive, 0, 0, 0}, {}, {}, {}};
         std::copy(std::begin(d.params), std::end(d.params), inst.params);
+        if (const GpuMesh& gm = meshes_[d.mesh]; gm.morph_targets > 0) {
+            inst.morph[0] = gm.morph_base, inst.morph[1] = gm.morph_vertices, inst.morph[2] = gm.morph_targets;
+            std::copy(std::begin(d.morph), std::end(d.morph), inst.weights);
+        }
         std::memcpy(instances.data() + i * sizeof(InstanceData), &inst, sizeof(inst));
         const bool skinned = meshes_[d.mesh].skinned;
         MeshBatch* last = mesh_batches_.empty() ? nullptr : &mesh_batches_.back();

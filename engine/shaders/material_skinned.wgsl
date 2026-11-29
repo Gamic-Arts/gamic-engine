@@ -14,12 +14,13 @@ struct VertexIn {
     @location(4) weights: vec4f,
     @location(5) color: vec4f, // vertex color (glTF COLOR_0; white when the mesh has none)
     @builtin(instance_index) instance: u32,
+    @builtin(vertex_index) vertex: u32, // morph targets (MeshRenderer.morph)
 };
 
 fn camera_position() -> vec3f { return frame.camera_pos.xyz; }
 fn time() -> f32 { return frame.camera_pos.w; }
 fn world_position(v: VertexIn) -> vec4f {
-    return instances[v.instance].model * (skin_matrix(v.joints, v.weights) * vec4f(v.position, 1.0));
+    return instances[v.instance].model * (skin_matrix(v.joints, v.weights) * vec4f(v.position + morph_offset(v.instance, v.vertex), 1.0));
 }
 fn world_normal(v: VertexIn) -> vec3f {
     let n = skin_matrix(v.joints, v.weights) * vec4f(v.normal, 0.0);

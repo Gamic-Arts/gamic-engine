@@ -71,6 +71,18 @@
       "type": "mesh",
       "vertices": 73
     },
+    "models/plant_morph.gltf": {
+      "bytes": 16241,
+      "clips": {
+        "bounce": 0.8,
+        "sway": 1.6
+      },
+      "joints": 4,
+      "sha1": "f472944caf2343aaf0c8b7dba3d693d5b4112a3b",
+      "triangles": 136,
+      "type": "mesh",
+      "vertices": 73
+    },
     "models/plant_springs.gltf": {
       "bytes": 14806,
       "clips": {

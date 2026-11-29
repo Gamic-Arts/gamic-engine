@@ -276,6 +276,11 @@ bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton&
 
     // ---- geometry (all primitives of the skinned mesh, in mesh-node space)
     mesh = {};
+    struct MorphPrim {
+        uint32_t base, target;
+        const cgltf_accessor* deltas;
+    };
+    std::vector<MorphPrim> morph_prims;
     for (cgltf_size pi = 0; pi < mesh_node->mesh->primitives_count; ++pi) {
         const cgltf_primitive& prim = mesh_node->mesh->primitives[pi];
         if (prim.type != cgltf_primitive_type_triangles) continue;
@@ -311,11 +316,28 @@ bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton&
             sv.px = p[0], sv.py = p[1], sv.pz = p[2], sv.nx = n[0], sv.ny = n[1], sv.nz = n[2], sv.u = t[0], sv.v = t[1];
             mesh.vertices.push_back(sv);
         }
+        for (cgltf_size k = 0; k < prim.targets_count && k < static_cast<cgltf_size>(kMaxMorphs); ++k)
+            for (cgltf_size a = 0; a < prim.targets[k].attributes_count; ++a) {
+                const cgltf_attribute& at = prim.targets[k].attributes[a];
+                if (at.type != cgltf_attribute_type_position || at.data->count != pos->count) continue;
+                morph_prims.push_back({base, static_cast<uint32_t>(k), at.data});
+                mesh.morph_targets = std::max(mesh.morph_targets, static_cast<uint32_t>(k + 1));
+            }
         if (prim.indices)
             for (cgltf_size i = 0; i < prim.indices->count; ++i)
                 mesh.indices.push_back(base + static_cast<uint32_t>(cgltf_accessor_read_index(prim.indices, i)));
         else
             for (cgltf_size i = 0; i < pos->count; ++i) mesh.indices.push_back(base + static_cast<uint32_t>(i));
+    }
+    if (mesh.morph_targets > 0) {
+        const size_t nv = mesh.vertices.size();
+        mesh.morphs.assign(nv * mesh.morph_targets, Vec3{});
+        for (const MorphPrim& mp : morph_prims)
+            for (cgltf_size v = 0; v < mp.deltas->count; ++v) {
+                float d[3] = {0, 0, 0};
+                cgltf_accessor_read_float(mp.deltas, v, d, 3);
+                mesh.morphs[mp.target * nv + mp.base + v] = {d[0], d[1], d[2]};
+            }
     }
     if (mesh.vertices.empty()) {
         if (error) *error = path + ": skinned mesh has no primitive with POSITION/JOINTS_0/WEIGHTS_0";

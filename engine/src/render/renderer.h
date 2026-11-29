@@ -90,6 +90,7 @@ struct MeshDraw {
     uint32_t material = 0; // 0 = built-in lit
     int32_t order = 0;     // draw order (low first); equal-order draws are batched
     float params[8] = {};
+    float morph[8] = {};                       // morph target weights (skinned meshes with targets)
     const std::vector<Mat4>* joints = nullptr; // skinning matrices (skinned meshes)
 };
 
@@ -213,6 +214,7 @@ private:
         wgpu::Buffer vb, ib;
         uint32_t index_count = 0;
         bool skinned = false;
+        uint32_t morph_base = 0, morph_vertices = 0, morph_targets = 0; // into morph_data_ (vec4s)
     };
     struct GpuTexture {
         wgpu::Texture texture;
@@ -309,6 +311,9 @@ private:
     wgpu::BindGroup output_blit_group_;
     wgpu::Buffer quad_index_buffer_;
     wgpu::Buffer frame_uniforms_, globals_uniforms_, post_uniforms_, post_mat_uniforms_;
+    std::vector<float> morph_data_{0, 0, 0, 0};   // every skinned mesh's morph deltas (vec4s; one dummy)
+    wgpu::Buffer morph_buffer_;                   // morph_data_ on the GPU (object group binding 2)
+    bool morphs_dirty_ = true;
     wgpu::Buffer instance_buffer_, joint_uniforms_, camera_uniforms_, vertex_buffer_, ui_uniforms_;
     uint64_t instance_capacity_ = 0, joint_capacity_ = 0, vertex_capacity_ = 0, ui_uniform_capacity_ = 0;
     wgpu::BindGroup ui_group_;

@@ -236,11 +236,11 @@ GAMIC_REFLECT_EX(GamicSprite, "Sprite", (GamicSprite{{0}, {1, 1}, {1, 1, 1, 1}, 
                 GAMIC_F(GamicSprite, texture), GAMIC_F(GamicSprite, size), GAMIC_F(GamicSprite, color),
                 GAMIC_F(GamicSprite, uv_min), GAMIC_F(GamicSprite, uv_max), GAMIC_F(GamicSprite, order))
 
-GAMIC_REFLECT_EX(GamicMeshRenderer, "MeshRenderer", (GamicMeshRenderer{{0}, {0}, {1, 1, 1, 1}, 0.0f, true, true, {0}, 0, {}}),
+GAMIC_REFLECT_EX(GamicMeshRenderer, "MeshRenderer", (GamicMeshRenderer{{0}, {0}, {1, 1, 1, 1}, 0.0f, true, true, {0}, 0, {}, {}}),
                 GAMIC_F(GamicMeshRenderer, mesh), GAMIC_F(GamicMeshRenderer, texture), GAMIC_F(GamicMeshRenderer, color),
                 GAMIC_F(GamicMeshRenderer, emissive), GAMIC_F(GamicMeshRenderer, cast_shadows),
                 GAMIC_F(GamicMeshRenderer, visible), GAMIC_F(GamicMeshRenderer, material), GAMIC_F(GamicMeshRenderer, order),
-                GAMIC_F(GamicMeshRenderer, params))
+                GAMIC_F(GamicMeshRenderer, params), GAMIC_F(GamicMeshRenderer, morph))
 
 GAMIC_REFLECT_EX(GamicParticleEmitter, "ParticleEmitter",
                 (GamicParticleEmitter{{0}, {1, 1, 1, 1}, 0.0f, true, 0, 1.0f, 2.0f, {0, 0, 0}, 0.0f, 0.0f, 0.2f, true, 1000, 0, 0}),

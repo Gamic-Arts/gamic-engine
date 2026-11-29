@@ -160,6 +160,7 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         d.material = mr.material.id;
         d.order = mr.order;
         std::copy(std::begin(mr.params), std::end(mr.params), d.params);
+        std::copy(std::begin(mr.morph), std::end(mr.morph), d.morph);
         d.joints = joints;
         renderer_.draw_mesh(d);
     }

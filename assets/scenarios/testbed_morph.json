@@ -1,0 +1,13 @@
+{
+ "description": "Morph targets (engine: glTF POSITION targets on skinned meshes, weighted by MeshRenderer.morph): the right stalk is swollen by its 'wide' target and still sways with its skeleton.",
+ "game": "testbed",
+ "scene": "scenes/testbed_morph.json",
+ "frames": 20,
+ "screenshots": [
+  {
+   "frame": 20,
+   "path": "out/testbed_morph/stalks.png",
+   "golden": "tests/golden/testbed_morph.png"
+  }
+ ]
+}

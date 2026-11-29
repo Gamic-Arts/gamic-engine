@@ -21,9 +21,15 @@ struct SkinnedVertex {
     uint8_t color[4]; // glTF COLOR_0 as RGBA8 (white when the mesh has none)
 };
 
+constexpr int kMaxMorphs = 8; // morph target weights per draw (MeshRenderer.morph)
+
 struct SkinnedMeshData {
     std::vector<SkinnedVertex> vertices;
     std::vector<uint32_t> indices;
+    // glTF morph targets (POSITION deltas), target-major: morphs[k * vertices.size() + v]; primitives
+    // without targets contribute zeros. The first kMaxMorphs targets are kept.
+    std::vector<Vec3> morphs;
+    uint32_t morph_targets = 0;
 };
 
 struct Joint {

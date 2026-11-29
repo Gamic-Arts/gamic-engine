@@ -294,7 +294,8 @@ bool Renderer::create_static_resources(std::string* error) {
     const auto VF = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
     const auto F = wgpu::ShaderStage::Fragment;
     bgl_frame_ = layout({uniform(0, VF, sizeof(FrameUniforms), false), uniform(1, VF, sizeof(globals_), false)}, "frame");
-    bgl_object_ = layout({storage(0, VF), uniform(1, wgpu::ShaderStage::Vertex, kJointBlock, true)}, "object");
+    bgl_object_ = layout({storage(0, VF), uniform(1, wgpu::ShaderStage::Vertex, kJointBlock, true), storage(2, wgpu::ShaderStage::Vertex)},
+                         "object");
     bgl_material_ = layout({texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering),
                             texture(2, wgpu::TextureSampleType::Depth), sampler(3, wgpu::SamplerBindingType::NonFiltering)},
                            "material");

@@ -5,6 +5,7 @@
   models/plant.gltf          (4-joint skinned stalk with "sway" + "bounce" clips; exercises skinning)
   models/plant_colors.gltf   (the same with COLOR_0 bands; skinned vertex colors and materials)
   models/plant_springs.gltf  (plant_colors with spring joint j2: its tail is j3; testbed_springs)
+  models/plant_morph.gltf    (plant_colors with one morph target, "wide"; testbed_morph)
   sounds/jump.wav
 """
 import base64, math, os, struct, sys, wave, zlib
@@ -116,11 +117,11 @@ def SPRING(on):   # spring joints (engine assets/skeleton.h): the top of the sta
     return {"extras": {"gamic_spring": {"stiffness": 1.0, "gravity": 0.2, "drag": 0.4}}} if on else {}
 
 
-def write_skinned_plant(rel, colors=False, springs=False):
+def write_skinned_plant(rel, colors=False, springs=False, morph=False):
     """colors: COLOR_0 bands up the stalk (red, yellow, green, blue). 4-joint chain (y = 0, 0.5, 1.0, 1.5), 8-sided tapered stalk, clips "sway" (1.6s) and "bounce" (0.8s)."""
     import json
     sides, rings, height = 8, 9, 2.0
-    pos, nrm, uv, jnt, wgt, idx, col = [], [], [], [], [], [], []
+    pos, nrm, uv, jnt, wgt, idx, col, wide = [], [], [], [], [], [], [], []
     bands = [(1, .2, .2, 1), (1, .85, .2, 1), (.2, .9, .3, 1), (.25, .45, 1, 1)]
     for r in range(rings):
         y = height * r / (rings - 1)
@@ -132,6 +133,7 @@ def write_skinned_plant(rel, colors=False, springs=False):
             nx, nz = math.cos(a), math.sin(a)
             pos += [nx * w, y, nz * w]
             nrm += [nx, 0.0, nz]
+            wide += [nx * 0.18, 0.0, nz * 0.18]   # morph target "wide": the stalk swells
             col += bands[min(int(y / height * 4), 3)]
             uv += [k / sides, 1.0 - y / height]
             nxt = min(seg + 1, 3)
@@ -146,6 +148,7 @@ def write_skinned_plant(rel, colors=False, springs=False):
             idx += [a0, b0, a1, a1, b0, b1]
     tip = len(pos) // 3
     col += bands[3]
+    wide += [0.0, 0.0, 0.0]
     pos += [0.0, height + 0.15, 0.0]; nrm += [0.0, 1.0, 0.0]; uv += [0.5, 0.0]; jnt += [3, 0, 0, 0]; wgt += [1, 0, 0, 0]
     top = (rings - 1) * sides
     for k in range(sides):
@@ -173,6 +176,8 @@ def write_skinned_plant(rel, colors=False, springs=False):
     a_wgt = add(wgt, "f", 5126, "VEC4", count)
     a_idx = add(idx, "H", 5123, "SCALAR", len(idx))
     a_col = add(col, "f", 5126, "VEC4", count) if colors else None
+    wx, wz = wide[0::3], wide[2::3]
+    a_wide = add(wide, "f", 5126, "VEC3", count, {"min": [min(wx), 0.0, min(wz)], "max": [max(wx), 0.0, max(wz)]}) if morph else None
     ibm = []
     for j in range(4):
         ibm += [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.5 * j, 0, 1]
@@ -226,7 +231,8 @@ def write_skinned_plant(rel, colors=False, springs=False):
         "meshes": [{"name": "plant", "primitives": [{"attributes": {
             "POSITION": a_pos, "NORMAL": a_nrm, "TEXCOORD_0": a_uv, "JOINTS_0": a_jnt, "WEIGHTS_0": a_wgt,
             **({"COLOR_0": a_col} if colors else {})},
-            "indices": a_idx}]}],
+            "indices": a_idx, **({"targets": [{"POSITION": a_wide}]} if morph else {})}],
+            **({"extras": {"targetNames": ["wide"]}} if morph else {})}],
         "animations": animations,
         "buffers": [{"byteLength": len(blob),
                      "uri": "data:application/octet-stream;base64," + base64.b64encode(blob).decode()}],
@@ -275,5 +281,6 @@ write_gem("models/gem.gltf")
 write_skinned_plant("models/plant.gltf")
 write_skinned_plant("models/plant_colors.gltf", colors=True)
 write_skinned_plant("models/plant_springs.gltf", colors=True, springs=True)
+write_skinned_plant("models/plant_morph.gltf", colors=True, morph=True)
 write_wav("sounds/jump.wav", 0.22, sweep(220, 520, 0.22, square=True))
 print("wrote assets under", os.path.normpath(ROOT), file=sys.stderr)

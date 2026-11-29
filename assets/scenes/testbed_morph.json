@@ -1,0 +1,110 @@
+{
+  "game": "testbed",
+  "description": "Morph targets on a skinned mesh: the same swaying stalk at MeshRenderer.morph[0] = 0 (left) and 1 (right, swollen by its target 'wide').",
+  "entities": [
+    {
+      "name": "fixed_camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.6,
+            4.5
+          ],
+          "rotation": {
+            "euler": [
+              -8,
+              0,
+              0
+            ]
+          }
+        },
+        "Camera": {}
+      }
+    },
+    {
+      "name": "sun",
+      "components": {
+        "DirectionalLight": {
+          "shadow_extent": 8
+        }
+      }
+    },
+    {
+      "name": "floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            20,
+            1,
+            20
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "color": "#5b7a55"
+        },
+        "RigidBody": {
+          "half_extents": [
+            10,
+            0.5,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "name": "plant_still",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.8,
+            0,
+            0
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "models/plant_morph.gltf"
+        },
+        "Animator": {
+          "clip": "sway",
+          "loop": true
+        }
+      }
+    },
+    {
+      "name": "plant_wide",
+      "components": {
+        "Transform": {
+          "position": [
+            0.8,
+            0,
+            0
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "models/plant_morph.gltf",
+          "morph": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "Animator": {
+          "clip": "sway",
+          "loop": true
+        }
+      }
+    }
+  ]
+}

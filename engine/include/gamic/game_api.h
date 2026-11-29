@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 9u
+#define GAMIC_ENGINE_API_VERSION 10u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -112,6 +112,7 @@ typedef struct GamicMeshRenderer {
     GamicMaterial material; // 0 = built-in lit; otherwise a game WGSL material
     int32_t order;          // draw order (low first, e.g. a sky at -10); equal orders batch into instanced draws
     float params[8];        // per-instance values for materials (instances[i].params[0..2] in WGSL)
+    float morph[8];         // morph target weights (skinned glTF meshes with targets, in the file's order)
 } GamicMeshRenderer;
 
 // Post-processing for the frame (the first PostProcess found is used): bloom, sRGB output, and an

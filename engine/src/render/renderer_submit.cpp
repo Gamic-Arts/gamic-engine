@@ -207,14 +207,20 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
         stats_.mesh_batches = static_cast<uint32_t>(mesh_batches_.size());
         const uint64_t inst_bytes = std::max<uint64_t>(instances.size(), sizeof(InstanceData));
         const uint64_t joint_bytes = std::max<uint64_t>(1, joint_data_.size() / kMaxJoints) * kJointBlock;
-        const bool regroup = !object_group_ || inst_bytes > instance_capacity_ || joint_bytes > joint_capacity_;
+        bool regroup = !object_group_ || inst_bytes > instance_capacity_ || joint_bytes > joint_capacity_;
+        if (morphs_dirty_) {   // a new skinned mesh with morph targets: re-upload them all
+            morph_buffer_ = create_buffer(wgpu::BufferUsage::Storage, morph_data_.data(), morph_data_.size() * sizeof(float), "morphs");
+            morphs_dirty_ = false;
+            regroup = true;
+        }
         ensure_buffer(instance_buffer_, instance_capacity_, inst_bytes, wgpu::BufferUsage::Storage, "instances");
         ensure_buffer(joint_uniforms_, joint_capacity_, joint_bytes, wgpu::BufferUsage::Uniform, "joint uniforms");
         if (regroup) {
-            wgpu::BindGroupEntry e[2];
+            wgpu::BindGroupEntry e[3];
             e[0].binding = 0, e[0].buffer = instance_buffer_, e[0].size = instance_capacity_;
             e[1].binding = 1, e[1].buffer = joint_uniforms_, e[1].size = kJointBlock;
-            object_group_ = make_group(bgl_object_, {e[0], e[1]});
+            e[2].binding = 2, e[2].buffer = morph_buffer_, e[2].size = morph_data_.size() * sizeof(float);
+            object_group_ = make_group(bgl_object_, {e[0], e[1], e[2]});
         }
         if (!instances.empty()) queue_.WriteBuffer(instance_buffer_, 0, instances.data(), instances.size());
         if (!joint_data_.empty()) queue_.WriteBuffer(joint_uniforms_, 0, joint_data_.data(), joint_data_.size() * sizeof(Mat4));

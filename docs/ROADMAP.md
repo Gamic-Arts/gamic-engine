@@ -213,8 +213,9 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
    Then the whole cast in MaidWF's outfits and VRM spring bones (engine: 128 joints, `gamic_spring`
    joints swinging after the clip; ~60 MiB gzip on the web). Then facial expressions (engine:
    morph targets on skinned meshes, `MeshRenderer.morph`; ~60 MiB gzip). Then outfit props (engine:
-   `Attachment`, a mesh on another entity's joint). Left, both needing the owner: testing on a real
-   phone (touch, frame rate) and the Worker cut-over (MaidWF's deploy).
+   `Attachment`, a mesh on another entity's joint). It also runs as an iOS app (simulator).
+   **Stage 4 done** (2026-11-28, the owner's call). Later, separate tasks for the owner: frame rate
+   and touch on a real phone, and the Worker cut-over (MaidWF's deploy).
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

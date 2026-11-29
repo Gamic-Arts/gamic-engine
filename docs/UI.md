@@ -84,6 +84,10 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - Inputs: `<input type="range|text|checkbox|radio">`, `<select>`; sliders are styled through
   `slidertrack`, `sliderbar`, `sliderarrowdec/inc` children.
 - Colors accept `#rrggbbaa`.
+- Scroll containers (`overflow-y: auto`) need a styled scrollbar: RmlUi has no default size for
+  `scrollbarvertical`, and unstyled it takes the content's width (flex rows collapse to a sliver as
+  soon as the list overflows). Give it a width: `scrollbarvertical { width: 10dp; }` plus
+  `slidertrack` / `sliderbar` colors.
 - **Not supported by Gamic's renderer yet** (they need render-interface shaders and offscreen layers):
   `box-shadow`, gradient decorators (`linear-gradient`, `radial-gradient`, `conic-gradient`),
   `filter`/`backdrop-filter`. Use background colors, borders, images and `font-effect` instead.

@@ -1,0 +1,100 @@
+{
+  "game": "testbed",
+  "description": "Spring joints: two bouncing stalks; the right one's top joints are springs (glTF extras gamic_spring) and lag and droop.",
+  "entities": [
+    {
+      "name": "fixed_camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.6,
+            4.5
+          ],
+          "rotation": {
+            "euler": [
+              -8,
+              0,
+              0
+            ]
+          }
+        },
+        "Camera": {}
+      }
+    },
+    {
+      "name": "sun",
+      "components": {
+        "DirectionalLight": {
+          "shadow_extent": 8
+        }
+      }
+    },
+    {
+      "name": "floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            20,
+            1,
+            20
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "color": "#5b7a55"
+        },
+        "RigidBody": {
+          "half_extents": [
+            10,
+            0.5,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "name": "plant_plain",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.8,
+            0,
+            0
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "models/plant_colors.gltf"
+        },
+        "Animator": {
+          "clip": "bounce",
+          "loop": true
+        }
+      }
+    },
+    {
+      "name": "plant_springs",
+      "components": {
+        "Transform": {
+          "position": [
+            0.8,
+            0,
+            0
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "models/plant_springs.gltf"
+        },
+        "Animator": {
+          "clip": "bounce",
+          "loop": true
+        }
+      }
+    }
+  ]
+}

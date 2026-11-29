@@ -7,6 +7,9 @@
 #pragma once
 
 #include "assets/assets.h"
+#include "assets/skeleton.h"
+
+#include <unordered_map>
 #include "audio/audio.h"
 #include "audio/music.h"
 #include "core/args.h"
@@ -81,6 +84,9 @@ public:
     bool in_render() const { return in_render_; }
 
 private:
+    // spring bones (assets/skeleton.h): their state per drawn entity, and the sim time of the last render
+    std::unordered_map<uint64_t, SpringState> springs_;
+    double springs_time_ = -1;
     // app.cpp
     bool setup(std::string* error);
     void teardown();

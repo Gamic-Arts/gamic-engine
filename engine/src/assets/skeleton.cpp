@@ -2,7 +2,10 @@
 
 #include <cgltf.h>
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
+#include <cstring>
 #include <cmath>
 #include <functional>
 
@@ -70,6 +73,80 @@ std::string Skeleton::clip_names() const {
     std::string s;
     for (const auto& c : clips) s += (s.empty() ? "" : ", ") + c.name;
     return s;
+}
+
+namespace {
+Quat quat_from_mat(const Mat4& m) {   // rotation part (columns normalised: tolerates scale)
+    Vec3 x = normalize_or_zero(transform_dir(m, {1, 0, 0})), y = normalize_or_zero(transform_dir(m, {0, 1, 0})),
+         z = normalize_or_zero(transform_dir(m, {0, 0, 1}));
+    float tr = x.x + y.y + z.z;
+    Quat q;
+    if (tr > 0) {
+        float s = std::sqrt(tr + 1) * 2;
+        q = {(y.z - z.y) / s, (z.x - x.z) / s, (x.y - y.x) / s, .25f * s};
+    } else if (x.x > y.y && x.x > z.z) {
+        float s = std::sqrt(1 + x.x - y.y - z.z) * 2;
+        q = {.25f * s, (y.x + x.y) / s, (z.x + x.z) / s, (y.z - z.y) / s};
+    } else if (y.y > z.z) {
+        float s = std::sqrt(1 + y.y - x.x - z.z) * 2;
+        q = {(y.x + x.y) / s, .25f * s, (z.y + y.z) / s, (z.x - x.z) / s};
+    } else {
+        float s = std::sqrt(1 + z.z - x.x - y.y) * 2;
+        q = {(z.x + x.z) / s, (z.y + y.z) / s, .25f * s, (x.y - y.x) / s};
+    }
+    return normalize(q);
+}
+Quat conj(Quat q) { return {-q.x, -q.y, -q.z, q.w}; }
+Quat from_to(Vec3 a, Vec3 b) {   // shortest arc
+    a = normalize_or_zero(a), b = normalize_or_zero(b);
+    float d = dot(a, b);
+    if (d < -0.9999f) {
+        Vec3 axis = normalize_or_zero(cross({1, 0, 0}, a));
+        if (length(axis) < 1e-3f) axis = normalize_or_zero(cross({0, 1, 0}, a));
+        return quat_axis_angle(axis, 3.14159265f);
+    }
+    Vec3 c = cross(a, b);
+    return normalize(Quat{c.x, c.y, c.z, 1 + d});
+}
+} // namespace
+
+void evaluate_pose_springs(const Skeleton& sk, const AnimClip* clip, float time, const Mat4& model, float dt,
+                           SpringState& st, std::vector<Mat4>& out) {
+    std::vector<Joint> pose = sk.joints;
+    if (clip) {
+        float t = std::clamp(time, 0.0f, clip->duration);
+        for (const auto& ch : clip->channels) sample(ch, t, pose[ch.joint]);
+    }
+    const size_t n = pose.size();
+    if (st.tail.size() != n) st = SpringState{std::vector<Vec3>(n), std::vector<Vec3>(n), false};
+    dt = std::clamp(dt, 0.0f, 1.0f / 20);
+    std::vector<Mat4> global(n), world(n);
+    for (int i : sk.order) {
+        Joint& j = pose[i];
+        const Mat4 parent = j.parent >= 0 ? global[j.parent] : j.base;
+        if (j.spring) {
+            // the bone's axis toward its tail, in its local frame
+            Vec3 axis = j.child >= 0 ? pose[j.child].t : Vec3{0, 0.07f, 0};
+            const float len = length(axis) * length(transform_dir(model * parent, normalize_or_zero(axis)));
+            axis = normalize_or_zero(axis);
+            const Mat4 pw = model * parent;
+            const Vec3 head = transform_point(pw, j.t);
+            const Quat prot = quat_from_mat(pw), rest = normalize(prot * normalize(j.r));
+            const Vec3 rest_dir = rotate(rest, axis);
+            if (!st.ready) st.tail[i] = st.prev[i] = head + rest_dir * len;
+            // VRMSpringBoneLogic: inertia (less drag), stiffness toward the animated direction, gravity; keep the length
+            Vec3 next = st.tail[i] + (st.tail[i] - st.prev[i]) * (1 - j.drag) + rest_dir * (j.stiffness * dt) + Vec3{0, -1, 0} * (j.gravity * dt);
+            next = head + normalize_or_zero(next - head) * len;
+            st.prev[i] = st.tail[i];
+            st.tail[i] = next;
+            const Quat world_rot = normalize(from_to(rest_dir, next - head) * rest);
+            j.r = normalize(conj(prot) * world_rot);
+        }
+        global[i] = parent * mat4_trs(j.t, normalize(j.r), j.s);
+    }
+    st.ready = true;
+    out.resize(n);
+    for (size_t i = 0; i < n; ++i) out[i] = global[i] * pose[i].inverse_bind;
 }
 
 void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::vector<Mat4>& out) {
@@ -142,6 +219,24 @@ bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton&
             j.inverse_bind = mat_from(m);
         }
         sk.joints.push_back(j);
+    }
+    for (cgltf_size i = 0; i < skin->joints_count; ++i) {   // spring settings and the tail joint
+        const cgltf_node* n = skin->joints[i];
+        if (n->children_count > 0) sk.joints[i].child = joint_index(n->children[0]);
+        const char* x = n->extras.data;
+        if (!x || !std::strstr(x, "gamic_spring")) continue;
+        try {
+            const auto j = nlohmann::json::parse(x).at("gamic_spring");
+            Joint& jt = sk.joints[i];
+            jt.spring = true;
+            sk.has_springs = true;
+            jt.stiffness = j.value("stiffness", 1.0f);
+            jt.gravity = j.value("gravity", 0.0f);
+            jt.drag = j.value("drag", 0.4f);
+        } catch (const std::exception& e) {
+            if (error) *error = path + ": joint " + sk.joints[i].name + ": bad gamic_spring extras (" + e.what() + ")";
+            return false;
+        }
     }
     std::vector<int> depth(sk.joints.size(), 0);
     for (size_t i = 0; i < sk.joints.size(); ++i)

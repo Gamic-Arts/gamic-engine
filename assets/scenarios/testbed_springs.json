@@ -1,0 +1,69 @@
+{
+ "description": "Spring bones (engine assets/skeleton.cpp): the right stalk's top joints follow the bounce with inertia and droop under gravity; the left one is rigid. Rendering only (dumps unchanged). Screenshots every other frame: springs step between rendered frames, as in a running window.",
+ "game": "testbed",
+ "scene": "scenes/testbed_springs.json",
+ "frames": 30,
+ "screenshots": [
+  {
+   "frame": 2,
+   "path": "out/testbed_springs/f2.png"
+  },
+  {
+   "frame": 4,
+   "path": "out/testbed_springs/f4.png"
+  },
+  {
+   "frame": 6,
+   "path": "out/testbed_springs/f6.png"
+  },
+  {
+   "frame": 8,
+   "path": "out/testbed_springs/f8.png"
+  },
+  {
+   "frame": 10,
+   "path": "out/testbed_springs/f10.png"
+  },
+  {
+   "frame": 12,
+   "path": "out/testbed_springs/f12.png"
+  },
+  {
+   "frame": 14,
+   "path": "out/testbed_springs/f14.png"
+  },
+  {
+   "frame": 16,
+   "path": "out/testbed_springs/f16.png"
+  },
+  {
+   "frame": 18,
+   "path": "out/testbed_springs/f18.png"
+  },
+  {
+   "frame": 20,
+   "path": "out/testbed_springs/f20.png"
+  },
+  {
+   "frame": 22,
+   "path": "out/testbed_springs/f22.png"
+  },
+  {
+   "frame": 24,
+   "path": "out/testbed_springs/f24.png"
+  },
+  {
+   "frame": 26,
+   "path": "out/testbed_springs/f26.png"
+  },
+  {
+   "frame": 28,
+   "path": "out/testbed_springs/f28.png"
+  },
+  {
+   "frame": 30,
+   "path": "out/testbed_springs/f30.png",
+   "golden": "tests/golden/testbed_springs.png"
+  }
+ ]
+}

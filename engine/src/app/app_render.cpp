@@ -132,6 +132,9 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
     const GamicComponentId mesh_ids[] = {kT, kMesh};
     const GamicComponentId kAnim = component_id<GamicAnimator>();
     std::vector<Mat4> pose;
+    const double now = (static_cast<double>(tick_) + alpha) * timestep_.step;
+    const float spring_dt = springs_time_ < 0 ? 0.0f : static_cast<float>(std::max(0.0, now - springs_time_));
+    springs_time_ = now;
     for (GamicEntity e : world_.query(mesh_ids, 2)) {
         auto& mr = *static_cast<GamicMeshRenderer*>(world_.get(e, kMesh));
         if (!mr.visible || mr.mesh.id == 0) continue;
@@ -140,7 +143,11 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         if (const Skeleton* sk = assets_->skeleton(mr.mesh.id)) {
             auto* an = static_cast<GamicAnimator*>(world_.get(e, kAnim));
             const AnimClip* clip = an && an->clip[0] ? sk->clip(an->clip) : nullptr;
-            evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose);
+            const Mat4 model = mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
+            if (sk->has_springs)
+                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose);
+            else
+                evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose);
             joints = &pose;
         }
         MeshDraw d;
@@ -156,6 +163,7 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         d.joints = joints;
         renderer_.draw_mesh(d);
     }
+    if (springs_.size() > 64) std::erase_if(springs_, [&](const auto& kv) { return !world_.alive(kv.first); });   // destroyed entities
     const GamicComponentId sprite_ids[] = {kT, kSprite};
     for (GamicEntity e : world_.query(sprite_ids, 2)) {
         auto& s = *static_cast<GamicSprite*>(world_.get(e, kSprite));

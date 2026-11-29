@@ -125,7 +125,7 @@ to prove a game judges by timestamp rather than by the tick that saw the event.
 Skinned glTF files (JOINTS_0/WEIGHTS_0 + a skin) load into a `Skeleton`: joints, inverse bind
 matrices, and clips with linear, step or cubic channels. The `Animator` component (clip, time,
 speed, loop, playing) is advanced by the engine every tick, so it's deterministic and dumpable.
-Rendering evaluates the pose on the CPU (≤ 64 joints) and skins on the GPU (`mesh_skinned`,
+Rendering evaluates the pose on the CPU (≤ 128 joints; spring joints from glTF extras `gamic_spring` swing after the clip) and skins on the GPU (`mesh_skinned`,
 `shadow_skinned`).
 
 ## In-game UI

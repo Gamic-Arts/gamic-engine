@@ -4,6 +4,7 @@
   models/gem.gltf            (octahedron, embedded buffer; exercises the glTF loader)
   models/plant.gltf          (4-joint skinned stalk with "sway" + "bounce" clips; exercises skinning)
   models/plant_colors.gltf   (the same with COLOR_0 bands; skinned vertex colors and materials)
+  models/plant_springs.gltf  (plant_colors with spring joint j2: its tail is j3; testbed_springs)
   sounds/jump.wav
 """
 import base64, math, os, struct, sys, wave, zlib
@@ -111,7 +112,11 @@ def write_gem(rel):
         json.dump(gltf, f, indent=1)
 
 
-def write_skinned_plant(rel, colors=False):
+def SPRING(on):   # spring joints (engine assets/skeleton.h): the top of the stalk lags and droops
+    return {"extras": {"gamic_spring": {"stiffness": 1.0, "gravity": 0.2, "drag": 0.4}}} if on else {}
+
+
+def write_skinned_plant(rel, colors=False, springs=False):
     """colors: COLOR_0 bands up the stalk (red, yellow, green, blue). 4-joint chain (y = 0, 0.5, 1.0, 1.5), 8-sided tapered stalk, clips "sway" (1.6s) and "bounce" (0.8s)."""
     import json
     sides, rings, height = 8, 9, 2.0
@@ -214,7 +219,7 @@ def write_skinned_plant(rel, colors=False):
             {"name": "plant", "mesh": 0, "skin": 0},
             {"name": "root", "translation": [0, 0, 0], "children": [2]},
             {"name": "j1", "translation": [0, 0.5, 0], "children": [3]},
-            {"name": "j2", "translation": [0, 0.5, 0], "children": [4]},
+            {"name": "j2", "translation": [0, 0.5, 0], "children": [4], **SPRING(springs)},
             {"name": "j3", "translation": [0, 0.5, 0]},
         ],
         "skins": [{"joints": [1, 2, 3, 4], "inverseBindMatrices": a_ibm, "skeleton": 1}],
@@ -269,5 +274,6 @@ write_png("textures/glow.png", 64, 64, glow)
 write_gem("models/gem.gltf")
 write_skinned_plant("models/plant.gltf")
 write_skinned_plant("models/plant_colors.gltf", colors=True)
+write_skinned_plant("models/plant_springs.gltf", colors=True, springs=True)
 write_wav("sounds/jump.wav", 0.22, sweep(220, 520, 0.22, square=True))
 print("wrote assets under", os.path.normpath(ROOT), file=sys.stderr)

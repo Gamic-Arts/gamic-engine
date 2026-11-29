@@ -1,5 +1,5 @@
 // Lit meshes: directional light + hemispheric ambient + 3x3 PCF shadow map + exp^2 distance fog.
-// vs_main: static meshes (instanced). vs_skinned: GPU-skinned meshes (up to 64 joints, 4 weights).
+// vs_main: static meshes (instanced). vs_skinned: GPU-skinned meshes (up to 128 joints, 4 weights).
 #include "common.wgsl"
 
 @group(2) @binding(0) var albedo: texture_2d<f32>;

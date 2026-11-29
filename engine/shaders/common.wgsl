@@ -27,7 +27,7 @@ struct Instance {
 // Game-defined shader globals (set_shader_globals): 16 vec4s, e.g. time, beat, palette colors.
 @group(0) @binding(1) var<uniform> globals: array<vec4f, 16>;
 @group(1) @binding(0) var<storage, read> instances: array<Instance>;
-@group(1) @binding(1) var<uniform> joints: array<mat4x4f, 64>;
+@group(1) @binding(1) var<uniform> joints: array<mat4x4f, 128>;
 
 fn skin_matrix(ids: vec4u, weights: vec4f) -> mat4x4f {
     return joints[ids.x] * weights.x + joints[ids.y] * weights.y + joints[ids.z] * weights.z +

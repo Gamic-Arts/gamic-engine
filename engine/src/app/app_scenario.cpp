@@ -116,7 +116,10 @@ int App::run_headless() {
               sc.scene.empty() ? "" : ", scene ", sc.scene.c_str());
 
     init_game(sc.seed);
-    if (const std::string from = !args_.load_state.empty() ? args_.load_state : sc.from_state; !from.empty()) {
+    if (std::string from = !args_.load_state.empty() ? args_.load_state : sc.from_state; !from.empty()) {
+        std::error_code ec;   // a scenario's from_state is relative to the project root (as goldens), else the working directory
+        if (!sc.from_state.empty() && args_.load_state.empty() && fs::path(from).is_relative() && !fs::exists(from, ec))
+            from = (fs::absolute(assets_dir_, ec).parent_path() / from).lexically_normal().string();
         std::string e;
         if (!load_state(from, &e)) {
             GAMIC_ERROR("scenario", "from_state: %s", e.c_str());

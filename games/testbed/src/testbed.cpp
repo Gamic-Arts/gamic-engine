@@ -59,6 +59,7 @@ struct Testbed {
     int beeps = 0;                // generated sounds played ("beep": play_samples)
     bool labels = false;
     float tip_y = -1;             // "jointpos": plant_ik's j3 height before its IK          // "labels": name tags over the crates (world_to_screen)
+    int msaa = 0, shadows = -1;    // "graphics_high" / "graphics_low": the settings read back
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
@@ -93,6 +94,11 @@ struct Testbed {
             else if (c == "listen") g.speech_start("en-US");
             else if (c == "mic") g.mic_open();
             else if (c == "labels") labels = true;
+            else if (c == "graphics_high" || c == "graphics_low") {   // graphics quality: 4x MSAA + high shadows, or neither
+                const bool hi = c == "graphics_high";
+                g.set_graphics({hi ? 4 : 1, 1.0f, hi ? 3 : 0});
+                msaa = g.graphics().msaa, shadows = g.graphics().shadows;
+            }
             else if (c == "jointpos") {   // joint_position: the IK plant's tip as its sway posed it (scenes/testbed_ik.json)
                 if (auto p = g.joint_position(g.find("plant_ik"), "j3")) tip_y = p->y;
             }   // render tags world objects (world_to_screen)
@@ -257,6 +263,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, plays, volume, play_ticks, menu, mouse_x, wheel)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, volume, play_ticks, menu, mouse_x, wheel)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

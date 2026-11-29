@@ -14,7 +14,6 @@
 namespace gamic {
 
 constexpr uint32_t kMaxQuads = 65536;
-constexpr uint32_t kShadowSize = 2048;
 constexpr wgpu::TextureFormat kSceneFormat = wgpu::TextureFormat::RGBA16Float;  // HDR scene
 constexpr wgpu::TextureFormat kOutputFormat = wgpu::TextureFormat::RGBA8Unorm;  // display image
 constexpr wgpu::TextureFormat kDepthFormat = wgpu::TextureFormat::Depth32Float;

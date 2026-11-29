@@ -91,7 +91,9 @@ public:
     GamicPointer api_pointer() const;
     const std::vector<GamicInputEvent>& api_input_events() const { return input_events_.current(); }
     bool in_render() const { return in_render_; }
-    bool joint_position(GamicEntity e, const char* joint, Vec3& out);   // LimbIK entities: the animated pose, last frame
+    bool joint_position(GamicEntity e, const char* joint, Vec3& out);
+    void set_graphics(const GamicGraphics& g);   // app_render.cpp: MSAA, shadows, resolution (game_api.h)
+    GamicGraphics graphics() const;   // LimbIK entities: the animated pose, last frame
     // A world point on screen (virtual px) with the camera of the frame being drawn (or the last one drawn);
     // false behind the camera or before any frame was drawn.
     bool world_to_screen(Vec3 p, Vec2& out) const {
@@ -159,6 +161,7 @@ private:
     bool fit_short_side_ = false; // config/display.json "fit": "short_side"
     int short_side_ = 720;
     void fit_to_window();
+    float resolution_ = 1;   // GamicGraphics.resolution: share of the window's pixels rendered
     void update_safe_area();
     float safe_[4] = {}; // safe-area insets, virtual px: left, top, right, bottom
     std::string screenshot_request_;

@@ -130,6 +130,11 @@ public:
     // Retina window is sharp); screen-space drawing stays in virtual pixels. 1 headless.
     void set_render_scale(float s);
     float render_scale() const { return scale_; }
+    // Graphics quality: multisample anti-aliasing of the scene pass (1 = off, 4 = 4x MSAA; WebGPU allows only
+    // these) and the shadow map (0 = no shadows, 1 = 1024, 2 = 2048, 3 = 4096 px). Rebuilds what depends on them.
+    void set_graphics(int msaa, int shadow_quality);
+    int msaa() const { return msaa_; }
+    int shadow_quality() const { return shadow_quality_; }
     int pixel_width() const { return pw_; }
     int pixel_height() const { return ph_; }
     int height() const { return height_; }
@@ -264,7 +269,7 @@ private:
     bool create_device(const RendererDesc& desc, std::string* error);
     bool create_static_resources(std::string* error);
     void create_size_targets();
-    wgpu::Texture make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h, const char* label);
+    wgpu::Texture make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h, const char* label, int samples = 1);
     void create_texture(uint32_t id, const uint8_t* pixels, int w, int h);
     wgpu::Buffer create_buffer(wgpu::BufferUsage usage, const void* data, uint64_t bytes, const char* label);
     void ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage, const char* label);
@@ -290,6 +295,9 @@ private:
 
     int width_ = 1280, height_ = 720;
     float scale_ = 1;
+    int msaa_ = 1, shadow_quality_ = 2;
+    uint32_t shadow_size_ = 2048;
+    void create_shadow_map();
     int pw_ = 1280, ph_ = 720;   // render target size: the virtual size times scale_
     std::string shader_dir_;
     SDL_Window* window_ = nullptr;
@@ -311,8 +319,8 @@ private:
     double next_shader_poll_ = 0;
 
     wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_, sampler_repeat_;
-    wgpu::Texture scene_target_, depth_target_, shadow_map_, output_, post_temp_;
-    wgpu::TextureView scene_view_, depth_view_, shadow_view_, output_view_, post_temp_view_;
+    wgpu::Texture scene_msaa_, scene_target_, depth_target_, shadow_map_, output_, post_temp_;
+    wgpu::TextureView scene_msaa_view_, scene_view_, depth_view_, shadow_view_, output_view_, post_temp_view_;
     wgpu::Texture bloom_[kBloomLevels];
     wgpu::TextureView bloom_view_[kBloomLevels];
     uint32_t bloom_w_[kBloomLevels] = {}, bloom_h_[kBloomLevels] = {};

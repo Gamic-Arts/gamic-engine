@@ -121,6 +121,7 @@ struct PipeSpec {
     bool depth_write;
     wgpu::TextureFormat color;
     CullMode cull = CullMode::None;
+    uint32_t samples = 1;   // the scene pass's MSAA sample count
 };
 
 wgpu::RenderPipeline make_pipeline(const wgpu::Device& device, const PipeSpec& s) {
@@ -144,6 +145,7 @@ wgpu::RenderPipeline make_pipeline(const wgpu::Device& device, const PipeSpec& s
     d.primitive.topology = s.topology;
     d.primitive.cullMode = s.cull == CullMode::Back ? wgpu::CullMode::Back : s.cull == CullMode::Front ? wgpu::CullMode::Front : wgpu::CullMode::None;
     d.primitive.frontFace = wgpu::FrontFace::CCW;
+    d.multisample.count = s.samples;
     wgpu::DepthStencilState ds;
     ds.format = kDepthFormat;
     ds.depthWriteEnabled = s.depth_write ? wgpu::OptionalBool::True : wgpu::OptionalBool::False;
@@ -253,19 +255,21 @@ bool Renderer::build_pipelines(std::string* error) {
     device_.PushErrorScope(wgpu::ErrorFilter::Validation);
     Pipelines p;
     auto mk = [&](const PipeSpec& s) { return make_pipeline(device_, s); };
-    p.mesh = mk({"mesh", &m_mesh, "vs_main", "fs_main", &vb_mesh, &pl_mesh, T::TriangleList, B::Opaque, true, C::LessEqual, true, hdr});
-    p.mesh_skinned = mk({"mesh_skinned", &m_mesh, "vs_skinned", "fs_main", &vb_skin, &pl_mesh, T::TriangleList, B::Opaque,
+    const auto samples = static_cast<uint32_t>(msaa_);
+    auto mk_scene = [&](PipeSpec s) { s.samples = samples; return make_pipeline(device_, s); };   // drawn in the (MSAA) scene pass
+    p.mesh = mk_scene({"mesh", &m_mesh, "vs_main", "fs_main", &vb_mesh, &pl_mesh, T::TriangleList, B::Opaque, true, C::LessEqual, true, hdr});
+    p.mesh_skinned = mk_scene({"mesh_skinned", &m_mesh, "vs_skinned", "fs_main", &vb_skin, &pl_mesh, T::TriangleList, B::Opaque,
                          true, C::LessEqual, true, hdr});
     p.shadow = mk({"shadow", &m_shadow, "vs_main", nullptr, &vb_mesh_pos, &pl_shadow, T::TriangleList, B::Opaque, true,
                    C::LessEqual, true, hdr});
     p.shadow_skinned = mk({"shadow_skinned", &m_shadow, "vs_skinned", nullptr, &vb_skin_shadow, &pl_shadow, T::TriangleList,
                            B::Opaque, true, C::LessEqual, true, hdr});
-    p.sprite_world = mk({"sprite_world", &m_sprite, "vs_main", "fs_main", &vb_sprite, &pl_sprite, T::TriangleList, B::Alpha,
+    p.sprite_world = mk_scene({"sprite_world", &m_sprite, "vs_main", "fs_main", &vb_sprite, &pl_sprite, T::TriangleList, B::Alpha,
                          true, C::LessEqual, false, hdr});
-    p.line = mk({"line", &m_line, "vs_main", "fs_main", &vb_line, &pl_line, T::LineList, B::Alpha, true, C::LessEqual, false, hdr});
-    p.fx_alpha = mk({"fx_alpha", &m_fx, "vs_main", "fs_main", &vb_fx, &pl_sprite, T::TriangleList, B::Alpha, true,
+    p.line = mk_scene({"line", &m_line, "vs_main", "fs_main", &vb_line, &pl_line, T::LineList, B::Alpha, true, C::LessEqual, false, hdr});
+    p.fx_alpha = mk_scene({"fx_alpha", &m_fx, "vs_main", "fs_main", &vb_fx, &pl_sprite, T::TriangleList, B::Alpha, true,
                      C::LessEqual, false, hdr});
-    p.fx_add = mk({"fx_add", &m_fx, "vs_main", "fs_main", &vb_fx, &pl_sprite, T::TriangleList, B::Additive, true,
+    p.fx_add = mk_scene({"fx_add", &m_fx, "vs_main", "fs_main", &vb_fx, &pl_sprite, T::TriangleList, B::Additive, true,
                    C::LessEqual, false, hdr});
     p.screen_alpha = mk({"screen_alpha", &m_sprite, "vs_main", "fs_main", &vb_sprite, &pl_sprite, T::TriangleList, B::Alpha,
                          false, C::Always, false, ldr});
@@ -346,7 +350,7 @@ struct GamicPostVSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
         const wgpu::VertexBufferLayout vb = vbl(kMeshAttrs, 4, sizeof(MeshVertex));
         pipe = make_pipeline(device_, {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl, wgpu::PrimitiveTopology::TriangleList,
                                        d.blend, true, d.depth_test ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::Always,
-                                       d.depth_write, kSceneFormat, d.cull});
+                                       d.depth_write, kSceneFormat, d.cull, static_cast<uint32_t>(msaa_)});
         build_material_skinned(m, body, pl);
     }
     bool ok = true;
@@ -392,7 +396,7 @@ void Renderer::build_material_skinned(GpuMaterial& m, const std::string& body, c
     device_.PushErrorScope(wgpu::ErrorFilter::Validation);
     wgpu::RenderPipeline pipe = make_pipeline(
         device_, {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl, wgpu::PrimitiveTopology::TriangleList, d.blend, true,
-                  d.depth_test ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::Always, d.depth_write, kSceneFormat, d.cull});
+                  d.depth_test ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::Always, d.depth_write, kSceneFormat, d.cull, static_cast<uint32_t>(msaa_)});
     bool ok = true;
     wait(device_.PopErrorScope(wgpu::CallbackMode::WaitAnyOnly,
                                [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg) {

@@ -1,0 +1,20 @@
+{
+  "description": "Graphics quality (graphics_set): 4x MSAA and high shadows smooth the edges of the shadowed scene; then MSAA and shadows off (hard edges, no shadows).",
+  "game": "testbed",
+  "scene": "scenes/testbed_material_shadows.json",
+  "frames": 30,
+  "screenshots": [
+    {"frame": 12, "path": "out/testbed_graphics/high.png", "golden": "tests/golden/testbed_graphics/high.png"},
+    {"frame": 26, "path": "out/testbed_graphics/low.png", "golden": "tests/golden/testbed_graphics/low.png"}
+  ],
+  "expect": [
+    {"frame": 12, "path": "/state/msaa", "op": "==", "value": 4},
+    {"frame": 12, "path": "/state/shadows", "op": "==", "value": 3},
+    {"path": "/state/msaa", "op": "==", "value": 1},
+    {"path": "/state/shadows", "op": "==", "value": 0}
+  ],
+  "input": [
+    {"frame": 2, "command": "graphics_high"},
+    {"frame": 16, "command": "graphics_low"}
+  ]
+}

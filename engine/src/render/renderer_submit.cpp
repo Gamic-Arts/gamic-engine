@@ -180,12 +180,13 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
         Vec3 focus = frame_.camera_pos + frame_.camera_forward * (E * 0.5f);
         Mat4 light_view = mat4_look_at({0, 0, 0}, dir, up);
         Vec3 lp = transform_point(light_view, focus);
-        const float texel = 2 * E / static_cast<float>(kShadowSize);
+        const float texel = 2 * E / static_cast<float>(shadow_size_);
         lp.x = std::floor(lp.x / texel) * texel;
         lp.y = std::floor(lp.y / texel) * texel;
         Mat4 light_proj = mat4_ortho(lp.x - E, lp.x + E, lp.y - E, lp.y + E, -lp.z - 3 * E, -lp.z + 3 * E);
         light_vp = light_proj * light_view;
         for (const MeshCmd& m : mesh_cmds_) shadows = shadows || m.d.cast_shadows;
+        shadows = shadows && shadow_quality_ > 0;
     }
     {
         Vec3 ld = normalize_or_zero(frame_.light_dir);
@@ -197,7 +198,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
                          {frame_.ambient.r, frame_.ambient.g, frame_.ambient.b, 1},
                          {frame_.camera_pos.x, frame_.camera_pos.y, frame_.camera_pos.z, frame_.time},
                          {clear_color_.r, clear_color_.g, clear_color_.b, frame_.fog_density},
-                         {shadows ? 1.0f : 0.0f, 1.0f / static_cast<float>(kShadowSize), 0, 0}};
+                         {shadows ? 1.0f : 0.0f, 1.0f / static_cast<float>(shadow_size_), 0, 0}};
         queue_.WriteBuffer(frame_uniforms_, 0, &fu, sizeof(fu));
         queue_.WriteBuffer(globals_uniforms_, 0, globals_, sizeof(globals_));
     }
@@ -268,9 +269,10 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
     // ---- scene pass (HDR): meshes, world sprites, debug lines, effects
     {
         wgpu::RenderPassColorAttachment ca;
-        ca.view = scene_view_;
+        ca.view = msaa_ > 1 ? scene_msaa_view_ : scene_view_;
+        if (msaa_ > 1) ca.resolveTarget = scene_view_;
         ca.loadOp = wgpu::LoadOp::Clear;
-        ca.storeOp = wgpu::StoreOp::Store;
+        ca.storeOp = msaa_ > 1 ? wgpu::StoreOp::Discard : wgpu::StoreOp::Store;
         ca.clearValue = {clear_color_.r, clear_color_.g, clear_color_.b, clear_color_.a};
         wgpu::RenderPassDepthStencilAttachment da;
         da.view = depth_view_;

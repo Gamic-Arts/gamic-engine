@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 23u
+#define GAMIC_ENGINE_API_VERSION 24u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -258,6 +258,16 @@ typedef struct GamicGamepad {
     GamicVec2 left, right;
     float left_trigger, right_trigger;
 } GamicGamepad;
+
+// ---- Graphics quality ---------------------------------------------------------------------------
+// A settings menu's knobs. msaa: 1 (off) or 4 (4x multisample anti-aliasing of the 3D scene). resolution:
+// the share of the window's pixels the frame renders at, 0.5..1 (lower is faster and softer; windowed only).
+// shadows: 0 off, 1 low (1024 px map), 2 medium (2048, the default), 3 high (4096). Defaults: 1, 1, 2.
+typedef struct GamicGraphics {
+    int32_t msaa;
+    float resolution;
+    int32_t shadows;
+} GamicGraphics;
 
 // ---- Speech -------------------------------------------------------------------------------------
 // One recognition result: interim (final = false) while the player speaks, then the final one. Alternatives
@@ -526,6 +536,10 @@ typedef struct GamicEngineAPI {
     // Where a joint of an entity with LimbIK was in the last drawn frame, as the clip posed it (before the IK),
     // in the entity's model space; false if unknown (not drawn yet, no such joint). Foot placement reads it.
     bool (*joint_position)(GamicEntity entity, const char* joint, GamicVec3* out);
+    // Graphics quality (see GamicGraphics): applied from the next frame, out-of-range values clamped.
+    // Not saved by the engine: a game keeps its settings (g.save) and applies them at init.
+    void (*graphics_set)(const GamicGraphics* settings);
+    void (*graphics_get)(GamicGraphics* out);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

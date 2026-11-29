@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gamic {
 
@@ -292,4 +293,17 @@ bool App::joint_position(GamicEntity e, const char* joint, Vec3& out) {
     out = {m.at(0, 3), m.at(1, 3), m.at(2, 3)};
     return true;
 }
+
+void App::set_graphics(const GamicGraphics& g) {
+    const GamicGraphics before = graphics();
+    resolution_ = std::clamp(g.resolution > 0 ? g.resolution : 1.0f, 0.5f, 1.0f);
+    renderer_.set_graphics(g.msaa, g.shadows);
+    fit_to_window();
+    const GamicGraphics now = graphics();
+    if (now.msaa != before.msaa || now.shadows != before.shadows || std::fabs(now.resolution - before.resolution) > 1e-3f)
+        GAMIC_INFO("render", "graphics: msaa %dx, resolution %.2f, shadows %d", now.msaa, now.resolution, now.shadows);
+}
+
+GamicGraphics App::graphics() const { return {renderer_.msaa(), resolution_, renderer_.shadow_quality()}; }
+
 } // namespace gamic

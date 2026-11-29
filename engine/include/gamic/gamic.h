@@ -352,6 +352,13 @@ public:
         if (!api_->world_to_screen({p.x, p.y, p.z}, &s)) return std::nullopt;
         return Vec2{s.x, s.y};
     }
+    // Graphics quality (GamicGraphics: msaa 1|4, resolution 0.5..1, shadows 0..3); a settings menu sets it.
+    GamicGraphics graphics() const {
+        GamicGraphics s{};
+        api_->graphics_get(&s);
+        return s;
+    }
+    void set_graphics(const GamicGraphics& s) const { api_->graphics_set(&s); }
     // A joint's animated position (before LimbIK) in the entity's model space, as last drawn (LimbIK entities).
     std::optional<Vec3> joint_position(Entity e, const char* joint) const {
         GamicVec3 p;

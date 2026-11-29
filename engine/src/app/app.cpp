@@ -508,8 +508,8 @@ void App::fit_to_window() {
         }
     }
     // render at the window's pixel density (a Retina window: 2x), the virtual resolution unchanged
-    const float scale = std::min(static_cast<float>(pw) / static_cast<float>(renderer_.width()),
-                                 static_cast<float>(ph) / static_cast<float>(renderer_.height()));
+    const float scale = resolution_ * std::min(static_cast<float>(pw) / static_cast<float>(renderer_.width()),
+                                               static_cast<float>(ph) / static_cast<float>(renderer_.height()));
     if (std::fabs(scale - renderer_.render_scale()) > 1e-3f) {
         renderer_.set_render_scale(scale);
         ui_.set_scale(renderer_.render_scale());

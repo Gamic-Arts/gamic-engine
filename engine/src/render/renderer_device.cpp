@@ -194,13 +194,43 @@ wgpu::BindGroupEntry sampler_entry(uint32_t binding, const wgpu::Sampler& s) {
 } // namespace
 
 wgpu::Texture Renderer::make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h,
-                                    const char* label) {
+                                    const char* label, int samples) {
     wgpu::TextureDescriptor td;
+    td.sampleCount = static_cast<uint32_t>(samples);
     td.label = label;
     td.size = {w, h, 1};
     td.format = fmt;
     td.usage = usage;
     return device_.CreateTexture(&td);
+}
+
+void Renderer::create_shadow_map() {
+    shadow_size_ = shadow_quality_ <= 1 ? 1024u : shadow_quality_ == 2 ? 2048u : 4096u;   // quality 0 keeps a small map, unused
+    shadow_map_ = make_target(kDepthFormat, wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
+                              shadow_size_, shadow_size_, "shadow map");
+    shadow_view_ = shadow_map_.CreateView();
+}
+
+void Renderer::set_graphics(int msaa, int shadow_quality) {
+    msaa = msaa >= 4 ? 4 : 1;
+    shadow_quality = std::clamp(shadow_quality, 0, 3);
+    const bool msaa_changed = msaa != msaa_, map_changed = (shadow_quality <= 1 ? 1 : shadow_quality) != (shadow_quality_ <= 1 ? 1 : shadow_quality_);
+    msaa_ = msaa, shadow_quality_ = shadow_quality;
+    if (!device_) return;
+    if (map_changed) {   // every texture's material group binds the shadow map
+        create_shadow_map();
+        for (GpuTexture& t : textures_)
+            if (t.texture)
+                t.material_group = make_group(bgl_material_, {view_entry(0, t.texture.CreateView()), sampler_entry(1, sampler_linear_),
+                                                              view_entry(2, shadow_view_), sampler_entry(3, sampler_shadow_)});
+    }
+    if (msaa_changed) {   // the scene targets and every pipeline drawn into them
+        create_size_targets();
+        std::string err;
+        if (!build_pipelines(&err)) GAMIC_ERROR("render", "pipelines at %dx MSAA: %s", msaa_, err.c_str());
+        for (size_t id = 1; id < materials_.size(); ++id)
+            if (!materials_[id].desc.shader_path.empty() && !build_material(materials_[id], &err)) GAMIC_ERROR("render", "%s", err.c_str());
+    }
 }
 
 void Renderer::set_render_scale(float s) {
@@ -217,7 +247,10 @@ void Renderer::create_size_targets() {
     const auto W = static_cast<uint32_t>(pw_), H = static_cast<uint32_t>(ph_);
     using U = wgpu::TextureUsage;
     scene_target_ = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, W, H, "scene (HDR)");
-    depth_target_ = make_target(kDepthFormat, U::RenderAttachment, W, H, "scene depth");
+    depth_target_ = make_target(kDepthFormat, U::RenderAttachment, W, H, "scene depth", msaa_);
+    // MSAA: the scene pass draws into a multisampled target that resolves into scene_target_
+    scene_msaa_ = msaa_ > 1 ? make_target(kSceneFormat, U::RenderAttachment, W, H, "scene (HDR, multisampled)", msaa_) : nullptr;
+    scene_msaa_view_ = scene_msaa_ ? scene_msaa_.CreateView() : nullptr;
     output_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding | U::CopySrc, W, H, "display image");
     post_temp_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding, W, H, "post input");
     scene_view_ = scene_target_.CreateView();
@@ -256,9 +289,7 @@ bool Renderer::create_static_resources(std::string* error) {
     sampler_shadow_ = make_sampler(wgpu::FilterMode::Nearest, false); // mesh.wgsl compares depth itself
     sampler_repeat_ = make_sampler(wgpu::FilterMode::Linear, false, wgpu::AddressMode::Repeat);
 
-    shadow_map_ = make_target(kDepthFormat, wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
-                              kShadowSize, kShadowSize, "shadow map");
-    shadow_view_ = shadow_map_.CreateView();
+    create_shadow_map();
     create_size_targets();
 
     // Bind group layouts (see the @group/@binding declarations in engine/shaders/*.wgsl).
@@ -438,7 +469,7 @@ void Renderer::shutdown() {
     frame_uniforms_ = globals_uniforms_ = post_uniforms_ = post_mat_uniforms_ = nullptr;
     instance_buffer_ = joint_uniforms_ = camera_uniforms_ = vertex_buffer_ = quad_index_buffer_ = nullptr;
     instance_capacity_ = joint_capacity_ = vertex_capacity_ = 0;
-    scene_view_ = depth_view_ = shadow_view_ = output_view_ = post_temp_view_ = nullptr;
+    scene_msaa_view_ = scene_view_ = depth_view_ = shadow_view_ = output_view_ = post_temp_view_ = nullptr;
     scene_target_ = depth_target_ = shadow_map_ = output_ = post_temp_ = nullptr;
     for (int i = 0; i < kBloomLevels; ++i) bloom_view_[i] = nullptr, bloom_[i] = nullptr;
     sampler_nearest_ = sampler_linear_ = sampler_shadow_ = sampler_repeat_ = nullptr;

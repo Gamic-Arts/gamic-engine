@@ -108,7 +108,7 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   Enum fields: use `GAMIC_REFLECT(T, GAMIC_F(T, a), GAMIC_F_ENUM(T, mode, "a|b|c"))` instead.
 - `Game` (init/update/on_reload): `tick`, `dt`, `input`, `get/has/add/remove/create/destroy/find/spawn`,
   `each<Ts...>`, `touching(e)`, `contacts()`, `raycast()` (optional hit), `play_sound(path)`,
-  `texture/mesh/sound(path)`, `seed()`, `ui()`, `log(fmt, ...)`. `View` (render): read-only `get/each`,
+  `texture/mesh/sound(path)`, `read_text(path)` (asset data files), `seed()`, `ui()`, `log(fmt, ...)`. `View` (render): read-only `get/each`,
   `clear`, `text`, `rect`, `line`, `ui()`. Raw C API: `g.api()`; lower-level helpers live in `game.h`.
   Component pointers are invalidated by add/remove of that type or destroy — re-fetch after.
 - Built-ins the engine simulates/renders: Transform, MeshRenderer, Sprite, Camera, DirectionalLight,

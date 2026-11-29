@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 13u
+#define GAMIC_ENGINE_API_VERSION 14u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -458,6 +458,9 @@ typedef struct GamicEngineAPI {
     // size; 0 = no command at that index.
     uint32_t (*game_command)(uint32_t index, char* out, uint32_t cap);
     void (*mouse)(GamicMouse* out); // this tick's mouse motion, wheel and buttons (see GamicMouse)
+    // A file under assets/ (game data: JSON tables, text). Copies up to cap bytes into out and returns the
+    // file's size (call with cap 0 to ask the size); 0 if missing (logged with the path).
+    uint32_t (*read_asset)(const char* path, void* out, uint32_t cap);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

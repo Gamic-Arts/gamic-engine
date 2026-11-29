@@ -1,11 +1,15 @@
 {
- "description": "Game commands (game_api.h game_command): a scenario's {\"command\": \"plays 7\"} reaches the game's g.commands() on that tick.",
+ "description": "Game commands (game_api.h game_command): a scenario's {\"command\": \"plays 7\"} reaches the game's g.commands() on that tick. \"read_input_config\" reads assets/config/input.json through read_asset (g.read_text) and keeps its size.",
  "game": "testbed",
  "frames": 10,
  "input": [
   {
    "frame": 4,
    "command": "plays 7"
+  },
+  {
+   "frame": 7,
+   "command": "read_input_config"
   }
  ],
  "expect": [
@@ -18,7 +22,13 @@
   {
    "path": "/state/plays",
    "op": "==",
-   "value": 7
+   "value": 7,
+   "frame": 6
+  },
+  {
+   "path": "/state/plays",
+   "op": ">",
+   "value": 100
   }
  ]
 }

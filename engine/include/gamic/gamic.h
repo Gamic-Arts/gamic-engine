@@ -197,6 +197,12 @@ public:
 
     // ---- assets (by path; repeated loads return the same handle)
     GamicTexture texture(const char* path) const { return api_->load_texture(path); }
+    // The text of a file under assets/ (game data such as JSON tables); "" if missing (the engine logs it).
+    std::string read_text(const char* path) const {
+        std::string s(api_->read_asset(path, nullptr, 0), '\0');
+        if (!s.empty()) api_->read_asset(path, s.data(), static_cast<uint32_t>(s.size()));
+        return s;
+    }
     GamicMesh mesh(const char* path) const { return api_->load_mesh(path); }
     GamicSound sound(const char* path) const { return api_->load_sound(path); }
     GamicMaterial material(const char* path) const { return api_->load_material(path); } // materials/*.json

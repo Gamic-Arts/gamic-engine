@@ -71,6 +71,7 @@ struct Testbed {
         wheel += g.input.mouse().wheel;
         for (const std::string& c : g.commands())   // game commands (scenarios, debug server): "plays N"
             if (c.rfind("plays ", 0) == 0) plays = std::atoi(c.c_str() + 6);
+            else if (c == "read_input_config") plays = static_cast<int>(g.read_text("config/input.json").size());   // read_asset
         for (const UiAction& a : g.ui_actions()) {
             if (a.is("play")) {
                 if (plays < 4) play_ticks[plays] = int(g.tick);

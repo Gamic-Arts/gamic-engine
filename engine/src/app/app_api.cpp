@@ -1,6 +1,8 @@
 // The GamicEngineAPI function table: C trampolines forwarding to the single App instance.
 #include "app/app.h"
 
+#include <fstream>
+
 #include "audio/decode.h"
 #include "core/log.h"
 
@@ -207,6 +209,20 @@ uint32_t api_ui_actions(GamicUiAction* out, uint32_t cap) {
         for (uint32_t i = 0; i < cap && i < a.size(); ++i) out[i] = a[i];
     return static_cast<uint32_t>(a.size());
 }
+uint32_t api_read_asset(const char* path, void* out, uint32_t cap) {
+    if (!path) return 0;
+    std::ifstream in(std::filesystem::path(g_app->assets_dir()) / path, std::ios::binary | std::ios::ate);
+    if (!in) {
+        GAMIC_ERROR("assets", "read_asset: no file %s under %s", path, g_app->assets_dir().c_str());
+        return 0;
+    }
+    const auto size = static_cast<uint32_t>(in.tellg());
+    if (out && cap) {
+        in.seekg(0);
+        in.read(static_cast<char*>(out), std::min(size, cap));
+    }
+    return size;
+}
 void api_mouse(GamicMouse* out) {
     if (out) *out = g_app->mouse_this_tick();
 }
@@ -325,6 +341,7 @@ void App::build_api() {
     api_.ui_actions = api_ui_actions;
     api_.game_command = api_game_command;
     api_.mouse = api_mouse;
+    api_.read_asset = api_read_asset;
     api_.ui_element_rect = api_ui_element_rect;
     api_.open_file_dialog = api_open_file_dialog;
     api_.take_picked_file = api_take_picked_file;

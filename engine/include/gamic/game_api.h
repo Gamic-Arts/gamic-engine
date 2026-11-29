@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 24u
+#define GAMIC_ENGINE_API_VERSION 25u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -540,6 +540,8 @@ typedef struct GamicEngineAPI {
     // Not saved by the engine: a game keeps its settings (g.save) and applies them at init.
     void (*graphics_set)(const GamicGraphics* settings);
     void (*graphics_get)(GamicGraphics* out);
+    // UI text size (an accessibility setting): scales the dp unit of every UI document, 0.75..1.5 (1 = as designed).
+    void (*ui_set_text_scale)(float scale);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

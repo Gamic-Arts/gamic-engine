@@ -193,8 +193,15 @@ void UiSystem::resize(int width, int height) {
 void UiSystem::set_scale(float s) {
     if (std::fabs(s - scale_) < 1e-3f) return;
     scale_ = s;
-    if (auto* ctx = static_cast<Rml::Context*>(context_)) ctx->SetDensityIndependentPixelRatio(s);
+    if (auto* ctx = static_cast<Rml::Context*>(context_)) ctx->SetDensityIndependentPixelRatio(s * text_scale_);
     resize(vw_, vh_);
+}
+
+void UiSystem::set_text_scale(float k) {
+    k = std::clamp(k, 0.75f, 1.5f);
+    if (std::fabs(k - text_scale_) < 1e-3f) return;
+    text_scale_ = k;
+    if (auto* ctx = static_cast<Rml::Context*>(context_)) ctx->SetDensityIndependentPixelRatio(scale_ * text_scale_);
 }
 
 bool UiSystem::init(Renderer* renderer, Assets* assets, int width, int height, const std::string& assets_dir, std::string* error) {

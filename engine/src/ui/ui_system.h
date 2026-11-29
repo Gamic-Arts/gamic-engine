@@ -38,6 +38,9 @@ public:
     void queue_text(const std::string& utf8) { text_in_ += utf8; }
     void queue_key(UiKey k) { keys_in_.push_back(static_cast<int>(k)); }
     bool text_focused() const;
+    // Accessibility "text size": multiplies the dp unit (0.75..1.5), so every dp-sized element grows with its text.
+    void set_text_scale(float k);
+    float text_scale() const { return text_scale_; }
     UiSystem();
     ~UiSystem();
     bool init(Renderer* renderer, Assets* assets, int width, int height, const std::string& assets_dir, std::string* error);
@@ -90,6 +93,7 @@ private:
     const TypeInfo* state_type_ = nullptr;
     std::vector<uint8_t>* state_ = nullptr;
     bool pointer_was_down_ = false;
+    float text_scale_ = 1;
     std::string text_in_;          // typed this tick (UTF-8), for the focused text field
     std::vector<int> keys_in_;     // editing keys this tick (UiKey)
     float scale_ = 1;

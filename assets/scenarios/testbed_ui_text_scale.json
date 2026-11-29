@@ -1,0 +1,9 @@
+{
+  "description": "UI text size (ui_set_text_scale, an accessibility setting): 1.5 scales the dp unit of every UI document, so the form's panel and text are half again as big.",
+  "game": "testbed",
+  "scene": "scenes/testbed_form.json",
+  "frames": 20,
+  "input": [{"frame": 4, "command": "bigtext"}],
+  "screenshots": [{"frame": 15, "path": "out/testbed_ui_text_scale/big.png", "golden": "tests/golden/testbed_ui_text_scale/big.png"}],
+  "expect": [{"path": "/ui/elements/echo/visible", "op": "==", "value": true}]
+}

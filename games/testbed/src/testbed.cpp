@@ -96,6 +96,7 @@ struct Testbed {
             else if (c == "listen") g.speech_start("en-US");
             else if (c == "mic") g.mic_open();
             else if (c == "labels") labels = true;
+            else if (c == "bigtext") g.ui_text_scale(1.5f);   // the UI's dp unit x1.5 (accessibility text size)
             else if (c == "graphics_high" || c == "graphics_low") {   // graphics quality: 4x MSAA + high shadows, or neither
                 const bool hi = c == "graphics_high";
                 g.set_graphics({hi ? 4 : 1, 1.0f, hi ? 3 : 0});

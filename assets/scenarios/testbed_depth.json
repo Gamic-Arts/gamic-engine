@@ -1,0 +1,7 @@
+{
+  "description": "Reversed-Z depth: a sign 3 mm in front of a wall 80 m from the camera (tilted 25 degrees) draws whole, with no z-fighting.",
+  "game": "testbed",
+  "scene": "scenes/testbed_depth.json",
+  "frames": 6,
+  "screenshots": [{"frame": 4, "path": "out/testbed_depth/sign.png", "golden": "tests/golden/testbed_depth/sign.png"}]
+}

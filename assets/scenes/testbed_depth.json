@@ -1,0 +1,12 @@
+{
+  "game": "testbed",
+  "description": "Depth precision (reversed Z): 80 m away, a white sign stands 3 mm in front of a dark wall (a sign on a facade); it must draw as a clean rectangle, without z-fighting stripes.",
+  "entities": [
+    {"name": "fixed_camera", "components": {"Transform": {"position": [0, 1.6, 0]}, "Camera": {"fov_y_deg": 8, "near_plane": 0.1, "far_plane": 500}}},
+    {"name": "sun", "components": {"DirectionalLight": {}}},
+    {"name": "wall", "components": {"Transform": {"position": [0, 1.6, -80], "rotation": {"euler": [0, 25, 0]}, "scale": [12, 8, 0.2]},
+                                     "MeshRenderer": {"mesh": "builtin:cube", "color": "#2a2f3a", "cast_shadows": false}}},
+    {"name": "sign", "components": {"Transform": {"position": [0, 1.6, -80], "rotation": {"euler": [0, 25, 0]}, "scale": [6, 3, 0.206]},
+                                     "MeshRenderer": {"mesh": "builtin:cube", "color": "#f4f0e6", "cast_shadows": false}}}
+  ]
+}

@@ -256,7 +256,11 @@ bool Renderer::build_pipelines(std::string* error) {
     Pipelines p;
     auto mk = [&](const PipeSpec& s) { return make_pipeline(device_, s); };
     const auto samples = static_cast<uint32_t>(msaa_);
-    auto mk_scene = [&](PipeSpec s) { s.samples = samples; return make_pipeline(device_, s); };   // drawn in the (MSAA) scene pass
+    auto mk_scene = [&](PipeSpec s) {   // drawn in the (MSAA, reversed-Z) scene pass
+        s.samples = samples;
+        if (s.compare == C::LessEqual) s.compare = C::GreaterEqual;
+        return make_pipeline(device_, s);
+    };
     p.mesh = mk_scene({"mesh", &m_mesh, "vs_main", "fs_main", &vb_mesh, &pl_mesh, T::TriangleList, B::Opaque, true, C::LessEqual, true, hdr});
     p.mesh_skinned = mk_scene({"mesh_skinned", &m_mesh, "vs_skinned", "fs_main", &vb_skin, &pl_mesh, T::TriangleList, B::Opaque,
                          true, C::LessEqual, true, hdr});
@@ -349,7 +353,7 @@ struct GamicPostVSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
         const wgpu::PipelineLayout pl = pipeline_layout({bgl_frame_, bgl_object_, bgl_material_});
         const wgpu::VertexBufferLayout vb = vbl(kMeshAttrs, 4, sizeof(MeshVertex));
         pipe = make_pipeline(device_, {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl, wgpu::PrimitiveTopology::TriangleList,
-                                       d.blend, true, d.depth_test ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::Always,
+                                       d.blend, true, d.depth_test ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::Always,
                                        d.depth_write, kSceneFormat, d.cull, static_cast<uint32_t>(msaa_)});
         build_material_skinned(m, body, pl);
     }
@@ -396,7 +400,7 @@ void Renderer::build_material_skinned(GpuMaterial& m, const std::string& body, c
     device_.PushErrorScope(wgpu::ErrorFilter::Validation);
     wgpu::RenderPipeline pipe = make_pipeline(
         device_, {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl, wgpu::PrimitiveTopology::TriangleList, d.blend, true,
-                  d.depth_test ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::Always, d.depth_write, kSceneFormat, d.cull, static_cast<uint32_t>(msaa_)});
+                  d.depth_test ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::Always, d.depth_write, kSceneFormat, d.cull, static_cast<uint32_t>(msaa_)});
     bool ok = true;
     wait(device_.PopErrorScope(wgpu::CallbackMode::WaitAnyOnly,
                                [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg) {

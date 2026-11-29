@@ -169,7 +169,11 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
         queue_.WriteBuffer(vertex_buffer_, 0, staging.data(), (vtx_total + 3) & ~uint64_t{3});
     }
 
-    const Mat4 view_proj = frame_.proj * frame_.view;
+    // Reversed Z for the scene: depth 1 at the near plane, 0 far (z' = w - z), which with the float depth buffer
+    // keeps precision nearly even out to the far plane (no z-fighting between a facade and the sign on it).
+    Mat4 reverse_z;   // identity
+    reverse_z.m[10] = -1, reverse_z.m[14] = 1;
+    const Mat4 view_proj = reverse_z * frame_.proj * frame_.view;
     Mat4 light_vp;
     bool shadows = false;
     if (frame_.has_light) {
@@ -278,7 +282,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
         da.view = depth_view_;
         da.depthLoadOp = wgpu::LoadOp::Clear;
         da.depthStoreOp = wgpu::StoreOp::Discard;
-        da.depthClearValue = 1.0f;
+        da.depthClearValue = 0.0f;   // reversed Z
         wgpu::RenderPassDescriptor rp;
         rp.colorAttachmentCount = 1;
         rp.colorAttachments = &ca;

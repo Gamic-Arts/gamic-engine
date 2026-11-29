@@ -340,6 +340,12 @@ public:
     bool mic_open() const { return api_->mic_open(); }
     void mic_close() const { api_->mic_close(); }
     float mic_level() const { return api_->mic_level(); }
+    // A world point on screen (virtual px) as the last drawn frame showed it; nullopt behind the camera.
+    std::optional<Vec2> world_to_screen(Vec3 p) const {
+        GamicVec2 s;
+        if (!api_->world_to_screen({p.x, p.y, p.z}, &s)) return std::nullopt;
+        return Vec2{s.x, s.y};
+    }
     std::vector<std::string> commands() const {
         std::vector<std::string> out;
         char buf[512];
@@ -382,6 +388,12 @@ public:
         return api_->music_playing() ? t - (1.0 - alpha) * dt : t;
     }
     // Border box {x, y, w, h} (virtual px) of a visible UI document element, to draw aligned with it.
+    // A world point on screen (virtual px) with this frame's camera; nullopt behind the camera.
+    std::optional<Vec2> world_to_screen(Vec3 p) const {
+        GamicVec2 s;
+        if (!api_->world_to_screen({p.x, p.y, p.z}, &s)) return std::nullopt;
+        return Vec2{s.x, s.y};
+    }
     std::optional<ui::Rect> ui_rect(const char* id) const {
         float r[4];
         if (!api_->ui_element_rect(id, r)) return std::nullopt;

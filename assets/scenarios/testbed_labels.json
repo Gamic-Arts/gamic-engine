@@ -1,0 +1,26 @@
+{
+  "description": "world_to_screen: with \"labels\" the testbed's render marks a point 0.8 m above each crate of the stack where the camera shows it (pink squares over the crates).",
+  "game": "testbed",
+  "scene": "scenes/testbed.json",
+  "frames": 4,
+  "input": [
+    {
+      "frame": 1,
+      "command": "labels"
+    }
+  ],
+  "screenshots": [
+    {
+      "frame": 3,
+      "path": "out/testbed_labels/labels.png",
+      "golden": "tests/golden/testbed_labels/labels.png"
+    }
+  ],
+  "expect": [
+    {
+      "path": "/state/labels",
+      "op": "==",
+      "value": true
+    }
+  ]
+}

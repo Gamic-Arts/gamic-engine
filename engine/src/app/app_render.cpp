@@ -99,6 +99,9 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         fp.proj = mat4_perspective(deg_to_rad(60), aspect, 0.1f, 1000.0f);
     }
 
+    view_proj_ = fp.proj * fp.view;   // world_to_screen (game_api.h)
+    view_proj_set_ = true;
+
     // Light: first DirectionalLight (shadows only come from an explicit light).
     world_.each(kLight, [&](GamicEntity, void* data) {
         if (fp.has_light) return;

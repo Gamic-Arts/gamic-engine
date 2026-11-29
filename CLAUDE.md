@@ -135,7 +135,7 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   `g.speech_results()` each tick (interim + final, up to 5 alternatives), `speech_status`, `speech_stop`
   (SFSpeechRecognizer / browser SpeechRecognition; headless simulates it: scenario `{"speech": [...]}`);
   loudness: `g.mic_open()`, `g.mic_level()` (0..1, -1 closed; scenario `{"mic_level": x}`). Generated audio
-  (procedural voices): `g.play_samples(floats, channels, rate, volume, pan)`. In render, `v.ui_rect("#id")` aligns drawing with UI layout.
+  (procedural voices): `g.play_samples(floats, channels, rate, volume, pan)`. In render, `v.ui_rect("#id")` aligns drawing with UI layout. `v.world_to_screen(p)` puts HUD drawing over a world point (labels, bubbles).
 - Prefer data in scenes/prefabs (tuning values in components) over constants in code.
 - Screens and menus: RmlUi documents in `assets/ui/` (HTML/CSS-like, bound to the state, clicks ->
   `g.ui_actions()`, scenarios click `"#id"`). Read docs/UI.md (incl. RmlUi vs browser CSS).

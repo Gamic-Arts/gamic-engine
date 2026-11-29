@@ -57,6 +57,7 @@ struct Testbed {
     int listening = 0;            // speech_status this tick (0 idle, 1 listening, 2 unavailable)
     float loudness = -1;          // mic_level ("mic" opens the microphone)
     int beeps = 0;                // generated sounds played ("beep": play_samples)
+    bool labels = false;          // "labels": name tags over the crates (world_to_screen)
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
@@ -90,6 +91,7 @@ struct Testbed {
             }
             else if (c == "listen") g.speech_start("en-US");
             else if (c == "mic") g.mic_open();
+            else if (c == "labels") labels = true;   // render tags world objects (world_to_screen)
             else if (c == "beep") {   // play_samples: a generated 440 Hz blip (procedural audio)
                 float pcm[2205];
                 for (int i = 0; i < 2205; ++i) pcm[i] = std::sin(6.2831853f * 440.0f * float(i) / 22050.0f) * (1.0f - float(i) / 2205.0f) * .3f;
@@ -188,6 +190,10 @@ struct Testbed {
             style.font = v.font("fonts/rajdhani-semibold.ttf");
             v.text(style.font, {40, 96}, "GAMIC  FX  \u2014  materials, bloom, particles", 40, rgba(0.85f, 0.95f, 1.0f));
         }
+        if (labels)   // a tag 0.8 m above each crate of the stack, where the camera shows it
+            for (const char* name : {"crate_0", "crate_1", "crate_2", "crate_3", "crate_4"})
+                if (const Transform* t = v.get<Transform>(v.find(name)))
+                    if (auto s = v.world_to_screen(Vec3(t->position) + Vec3{0, 0.8f, 0})) v.rect(*s - Vec2{5, 5}, {10, 10}, rgba(1, 0.3f, 0.5f));
         hud(v.ui(style));
     }
 
@@ -246,6 +252,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, plays, volume, play_ticks, menu, mouse_x, wheel)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, plays, volume, play_ticks, menu, mouse_x, wheel)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

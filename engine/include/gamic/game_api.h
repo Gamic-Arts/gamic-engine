@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 19u
+#define GAMIC_ENGINE_API_VERSION 20u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -499,6 +499,9 @@ typedef struct GamicEngineAPI {
     // at `sample_rate`; copied, so the buffer can go right after. pan -1 left .. 1 right. Counted like
     // play_sound in headless runs (nothing is heard).
     void (*play_samples)(const float* samples, uint32_t frames, uint32_t channels, uint32_t sample_rate, float volume, float pan);
+    // Where a world point appears on screen (virtual px, top-left origin): the camera of the frame being drawn
+    // (in render), else the last one drawn. False when it is behind the camera (or nothing was drawn yet).
+    bool (*world_to_screen)(GamicVec3 world, GamicVec2* out);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

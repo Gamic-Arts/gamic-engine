@@ -89,6 +89,18 @@ public:
     GamicPointer api_pointer() const;
     const std::vector<GamicInputEvent>& api_input_events() const { return input_events_.current(); }
     bool in_render() const { return in_render_; }
+    // A world point on screen (virtual px) with the camera of the frame being drawn (or the last one drawn);
+    // false behind the camera or before any frame was drawn.
+    bool world_to_screen(Vec3 p, Vec2& out) const {
+        if (!view_proj_set_) return false;
+        const Mat4& m = view_proj_;
+        const float x = m.at(0, 0) * p.x + m.at(0, 1) * p.y + m.at(0, 2) * p.z + m.at(0, 3);
+        const float y = m.at(1, 0) * p.x + m.at(1, 1) * p.y + m.at(1, 2) * p.z + m.at(1, 3);
+        const float w = m.at(3, 0) * p.x + m.at(3, 1) * p.y + m.at(3, 2) * p.z + m.at(3, 3);
+        if (w <= 1e-4f) return false;
+        out = {(x / w * 0.5f + 0.5f) * static_cast<float>(renderer_.width()), (0.5f - y / w * 0.5f) * static_cast<float>(renderer_.height())};
+        return true;
+    }
 
 private:
     // spring bones (assets/skeleton.h): their state per drawn entity, and the sim time of the last render
@@ -194,6 +206,8 @@ private:
     uint64_t tick_ = 0;
     FixedTimestep timestep_;
     bool in_render_ = false;
+    Mat4 view_proj_;
+    bool view_proj_set_ = false;
 
     std::vector<GamicTransform> prev_transforms_; // by entity index
     std::vector<GamicEntity> prev_owner_;

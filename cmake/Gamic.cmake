@@ -92,16 +92,18 @@ function(gamic_add_shipping_app name)
     else()
         set(_res "$<TARGET_BUNDLE_CONTENT_DIR:${app}>/Resources")
     endif()
-    add_custom_command(TARGET ${app} POST_BUILD
+    # Bundling is its own step that runs on every build (an asset change alone does not relink the app),
+    # then the ad-hoc signature (Ninja simulator builds), which a changed resource invalidates.
+    set(_sign "")
+    if(IOS AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        set(_sign COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:${app}>)
+    endif()
+    add_custom_target(${app}_bundle ALL
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ASSET_DIR} ${_res}/assets
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ROOT}/engine/shaders ${_res}/gamic_shaders
-        COMMENT "Bundling assets and engine shaders into ${name}")
-    if(IOS AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
-        # Ninja builds (simulator): ad-hoc sign so the simulator will install the app.
-        add_custom_command(TARGET ${app} POST_BUILD
-            COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:${app}>
-            COMMENT "Ad-hoc signing ${name}.app")
-    endif()
+        ${_sign}
+        COMMENT "Bundling assets and engine shaders into ${name}" VERBATIM)
+    add_dependencies(${app}_bundle ${app})
 endfunction()
 
 # gamic_add_game_tests(GAMES <names...> [DETERMINISM <scenario names...>])

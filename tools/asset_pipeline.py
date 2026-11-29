@@ -244,7 +244,7 @@ def inspect_material(path, rep):
 
 # ---- references ------------------------------------------------------------------------------
 REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs|materials|shaders|fonts|ui)/[^"]+)"')
-RML_REF_RE = re.compile(r'(?:href|src)="([^"]+)"|\b(?:image|url)\(\s*"?([^\s")]+)')
+RML_REF_RE = re.compile(r'(?<![-\w])(?:href|src)="([^"]+)"|\b(?:image|url)\(\s*"?([^\s")]+)')  # not data-attr-src (a binding)
 WGSL_INCLUDE_RE = re.compile(r'^\s*#include\s+"([^"]+)"', re.M)
 
 

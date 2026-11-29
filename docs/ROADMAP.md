@@ -207,9 +207,11 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
    Worker's 25 MiB cap (`GAMIC_WEB_SPLIT_ASSETS`, ~46 MiB gzip in all); touch controls (stick,
    prompt buttons) and short-side fit for phones; all twelve tablet pages; the title screen (solo,
    host, join by code); MaidWF's classic outfit on the maid, tinted per player (engine: skinned
-   materials and vertex colors, drag scrolling in UI lists, multi-finger scenarios). Left: venue
-   interiors (FBX), expressions and spring bones, the wardrobe and settings screens, evening outing
-   controls, and the Worker cut-over (MaidWF's deploy: the owner's call).
+   materials and vertex colors, drag scrolling in UI lists, multi-finger scenarios); the evening
+   outings on screen (karaoke, watched scenes, physical objectives), the wardrobe and settings; the
+   venue interiors (their World prefabs) and the combat levels' greybox (~52 MiB gzip on the web).
+   Left: expressions and spring bones (engine: morph targets, per-joint overrides), the other
+   characters' outfits and props, phone testing, and the Worker cut-over (the owner's call).
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

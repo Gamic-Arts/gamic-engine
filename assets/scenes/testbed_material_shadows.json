@@ -1,0 +1,77 @@
+{
+  "game": "testbed",
+  "description": "A game material receiving the sun's shadows (shadow_at): the floor shows the block's shadow.",
+  "entities": [
+    {
+      "name": "fixed_camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.6,
+            4.5
+          ],
+          "rotation": {
+            "euler": [
+              -8,
+              0,
+              0
+            ]
+          }
+        },
+        "Camera": {}
+      }
+    },
+    {
+      "name": "sun",
+      "components": {
+        "DirectionalLight": {
+          "shadow_extent": 8
+        }
+      }
+    },
+    {
+      "name": "floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            20,
+            1,
+            20
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "color": "#e8e2d0",
+          "material": "materials/shadow_receiver.json"
+        }
+      }
+    },
+    {
+      "name": "block",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.2,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "color": "#d0603a"
+        }
+      }
+    }
+  ]
+}

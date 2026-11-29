@@ -15,7 +15,7 @@ namespace {
 
 const char* const kEngineShaders[] = {"common.wgsl", "mesh.wgsl",     "shadow.wgsl",   "sprite.wgsl",        "line.wgsl", "fx.wgsl",
                                       "blit.wgsl",   "post.wgsl",     "material.wgsl", "post_material.wgsl", "ui.wgsl",
-                                      "material_skinned.wgsl"};
+                                      "material_skinned.wgsl", "shadows.wgsl"};
 
 int count_lines(const std::string& s) {
     int n = 0;

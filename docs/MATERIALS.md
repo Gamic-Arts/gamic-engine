@@ -37,6 +37,7 @@ The engine puts `engine/shaders/material.wgsl` in front of your file, so you can
 | `frame` | `view_proj`, `camera_pos` (`.w` = time), `fog`, light (see `common.wgsl`) |
 | helpers | `world_position(v)`, `world_normal(v)`, `clip_position(world)`, `camera_position()`, `time()`, `apply_fog(color, world)` |
 | `albedo`, `albedo_smp` | MeshRenderer.texture (white if none) |
+| `shadow_at(world, normal)` | the sun's shadow at a world point: 1 lit, 0 shadowed (1 when shadows are off) |
 
 Materials run on skinned meshes too (Animator): the engine compiles the same file over a second
 prelude (`engine/shaders/material_skinned.wgsl`) whose `VertexIn` also has `joints`/`weights` and whose

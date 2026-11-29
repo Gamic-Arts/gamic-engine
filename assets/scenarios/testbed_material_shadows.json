@@ -1,0 +1,13 @@
+{
+ "description": "Game materials receive shadows (engine shadows.wgsl, shadow_at in the material preludes): the block's shadow falls on a floor drawn by materials/shadow_receiver.json.",
+ "game": "testbed",
+ "scene": "scenes/testbed_material_shadows.json",
+ "frames": 2,
+ "screenshots": [
+  {
+   "frame": 2,
+   "path": "out/testbed_material_shadows/shadow.png",
+   "golden": "tests/golden/testbed_material_shadows.png"
+  }
+ ]
+}

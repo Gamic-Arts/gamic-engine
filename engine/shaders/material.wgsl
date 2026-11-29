@@ -6,6 +6,9 @@
 
 @group(2) @binding(0) var albedo: texture_2d<f32>;   // MeshRenderer.texture (white if none)
 @group(2) @binding(1) var albedo_smp: sampler;
+@group(2) @binding(2) var shadow_map: texture_depth_2d;   // the sun's shadows: shadow_at(world, normal) below
+@group(2) @binding(3) var shadow_smp: sampler;            // unused: compares are done by hand (shadows.wgsl)
+#include "shadows.wgsl"
 
 struct VertexIn {
     @location(0) position: vec3f,

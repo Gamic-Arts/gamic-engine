@@ -27,7 +27,7 @@
       "command": "mic"
     },
     {
-      "frame": 15,
+      "frame": 10,
       "mic_level": 0.75
     }
   ],
@@ -73,13 +73,13 @@
     {
       "path": "/state/loudness",
       "op": "==",
-      "value": 0,
-      "frame": 14
+      "value": 0.75
     },
     {
       "path": "/state/loudness",
       "op": "==",
-      "value": 0.75
+      "value": -1,
+      "frame": 11
     }
   ]
 }

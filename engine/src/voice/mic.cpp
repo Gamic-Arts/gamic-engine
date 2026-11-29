@@ -14,12 +14,12 @@ MicMeter::~MicMeter() { close(); }
 
 bool MicMeter::open() {
     if (open_) return true;
-    level_ = 0;
-    if (simulated_) {
+    if (simulated_) {   // keeps the level a scenario set before the game opened the microphone
         open_ = true;
         GAMIC_INFO("mic", "open (simulated: the level comes from scenario \"mic_level\" events / the debug server)");
         return true;
     }
+    level_ = 0;
     open_ = mic_backend_open(*this);
     if (!open_) GAMIC_WARN("mic", "no microphone to open");
     return open_;
@@ -27,9 +27,8 @@ bool MicMeter::open() {
 
 void MicMeter::close() {
     if (!open_) return;
-    if (!simulated_) mic_backend_close(*this);
+    if (!simulated_) mic_backend_close(*this), level_ = 0;
     open_ = false;
-    level_ = 0;
 }
 
 void MicMeter::poll() {

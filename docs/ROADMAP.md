@@ -211,9 +211,9 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
    outings on screen (karaoke, watched scenes, physical objectives), the wardrobe and settings; the
    venue interiors (their World prefabs) and the combat levels' greybox (~52 MiB gzip on the web).
    Then the whole cast in MaidWF's outfits and VRM spring bones (engine: 128 joints, `gamic_spring`
-   joints swinging after the clip; ~60 MiB gzip on the web). Left: facial expressions (engine:
-   morph targets on skinned meshes), outfit props, phone testing, and the Worker cut-over (the
-   owner's call).
+   joints swinging after the clip; ~60 MiB gzip on the web). Then facial expressions (engine:
+   morph targets on skinned meshes, `MeshRenderer.morph`; ~60 MiB gzip). Left: outfit props (cat
+   ears, caps), phone testing, and the Worker cut-over (the owner's call).
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

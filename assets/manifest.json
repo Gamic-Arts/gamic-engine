@@ -218,6 +218,11 @@
       "type": "texture",
       "width": 16
     },
+    "ui/testbed/form.rml": {
+      "bytes": 441,
+      "sha1": "a7087f56c94343cae9ea3ba5b797d5ad86091244",
+      "type": "ui"
+    },
     "ui/testbed/menu.rcss": {
       "bytes": 1249,
       "sha1": "00d2aa6dfa15185f7ba067401d7adee423a01354",

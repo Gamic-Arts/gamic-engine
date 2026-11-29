@@ -203,8 +203,13 @@ plain-data snapshots; the Worker's room protocol (`room.ts`) is engine-neutral a
    art (engine: vertex colors, materials see them, alpha test); the world draws with a port of
    MaidWF's AkibaStage look and camera cutaway; the whole loop plays (chant card, between-days
    screens, boon and evening votes, sounds rendered by MaidWF's own synth, music); a QA autopilot
-   plays several days headless. Left: venue interiors (FBX), streaming and the size budget,
-   the remaining UI screens, outfits/expressions/spring bones, touch, and the Worker cut-over.
+   plays several days headless. Since then: the web build packs the world in files under the
+   Worker's 25 MiB cap (`GAMIC_WEB_SPLIT_ASSETS`, ~46 MiB gzip in all); touch controls (stick,
+   prompt buttons) and short-side fit for phones; all twelve tablet pages; the title screen (solo,
+   host, join by code); MaidWF's classic outfit on the maid, tinted per player (engine: skinned
+   materials and vertex colors, drag scrolling in UI lists, multi-finger scenarios). Left: venue
+   interiors (FBX), expressions and spring bones, the wardrobe and settings screens, evening outing
+   controls, and the Worker cut-over (MaidWF's deploy: the owner's call).
 2. **Vertical slice.** The cafe interior, 2 players over the existing Worker, VRM characters with
    basic animation, the cafe UI, on the web build. Builds the networking, character and lighting
    pieces at small scale. *Done when* two browsers play a shift together at 60 fps within the size

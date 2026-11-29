@@ -89,6 +89,8 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - Bound positions: centre a variable-size element inside a fixed box with positive offsets
   (`data-style-left="(120 - s / 2) + 'dp'"` in a 240dp box); negative bound left/top and bound margins
   did not apply in practice.
+- Data expressions need a leading zero on decimals (`0.25`, not `.25`); `--validate` reports the
+  expression that failed to parse.
 - Every shown document's `body` and full-screen layers take the pointer even when transparent: a
   document drawn over another (a HUD, an overlay) swallows clicks meant for the one below. Give purely
   visual layers `pointer-events: none`. Scenario `click` checks this and fails naming what covers the

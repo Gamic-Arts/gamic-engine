@@ -3,6 +3,7 @@
 // sound, blobs and the music clock. Not a real game; see the arena repo for one. Scene: assets/scenes/testbed.json.
 #include <gamic/gamic.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -55,6 +56,7 @@ struct Testbed {
     int interim = 0;              // interim results seen
     int listening = 0;            // speech_status this tick (0 idle, 1 listening, 2 unavailable)
     float loudness = -1;          // mic_level ("mic" opens the microphone)
+    int beeps = 0;                // generated sounds played ("beep": play_samples)
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
@@ -88,6 +90,12 @@ struct Testbed {
             }
             else if (c == "listen") g.speech_start("en-US");
             else if (c == "mic") g.mic_open();
+            else if (c == "beep") {   // play_samples: a generated 440 Hz blip (procedural audio)
+                float pcm[2205];
+                for (int i = 0; i < 2205; ++i) pcm[i] = std::sin(6.2831853f * 440.0f * float(i) / 22050.0f) * (1.0f - float(i) / 2205.0f) * .3f;
+                g.play_samples(pcm, 1, 22050, 1.0f, -.5f);
+                ++beeps;
+            }
             else if (c == "read_input_config") plays = static_cast<int>(g.read_text("config/input.json").size());   // read_asset
         for (const GamicSpeechResult& r : g.speech_results()) {   // speech: interim results, then the final one
             if (!r.final) { ++interim; continue; }
@@ -238,6 +246,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, plays, volume, play_ticks, menu, mouse_x, wheel)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, plays, volume, play_ticks, menu, mouse_x, wheel)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

@@ -125,6 +125,9 @@ uint32_t api_speech_results(GamicSpeechResult* out, uint32_t max) {
     }
     return n;
 }
+void api_play_samples(const float* samples, uint32_t frames, uint32_t channels, uint32_t rate, float volume, float pan) {
+    g_app->audio().play_samples(samples, frames, channels, rate, volume, pan);
+}
 bool api_mic_open() { return g_app->mic().open(); }
 void api_mic_close() { g_app->mic().close(); }
 float api_mic_level() { return g_app->mic().level(); }
@@ -373,6 +376,7 @@ void App::build_api() {
     api_.mic_open = api_mic_open;
     api_.mic_close = api_mic_close;
     api_.mic_level = api_mic_level;
+    api_.play_samples = api_play_samples;
     api_.ui_element_rect = api_ui_element_rect;
     api_.open_file_dialog = api_open_file_dialog;
     api_.take_picked_file = api_take_picked_file;

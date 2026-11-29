@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 18u
+#define GAMIC_ENGINE_API_VERSION 19u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -495,6 +495,10 @@ typedef struct GamicEngineAPI {
     bool (*mic_open)(void);
     void (*mic_close)(void);
     float (*mic_level)(void);
+    // Generated sound (procedural voices, synths): plays `frames` interleaved float samples (1 or 2 channels)
+    // at `sample_rate`; copied, so the buffer can go right after. pan -1 left .. 1 right. Counted like
+    // play_sound in headless runs (nothing is heard).
+    void (*play_samples)(const float* samples, uint32_t frames, uint32_t channels, uint32_t sample_rate, float volume, float pan);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

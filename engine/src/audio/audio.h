@@ -15,6 +15,8 @@ public:
     bool init(bool enabled);
     void shutdown();
     void play(const std::string& full_path, float volume);
+    // Generated sound: interleaved float samples (copied), at their own rate; pan -1 left .. 1 right.
+    void play_samples(const float* samples, uint32_t frames, uint32_t channels, uint32_t rate, float volume, float pan);
     void update(); // releases finished voices
     uint32_t plays() const { return plays_; }
     std::string device_name() const;   // "" when disabled

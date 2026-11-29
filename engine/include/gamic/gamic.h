@@ -20,6 +20,7 @@
 #include <gamic/meshes.h>
 #include <gamic/ui.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -332,6 +333,10 @@ public:
         return out;
     }
     // Microphone loudness (game_api.h mic_*): open it, read mic_level() (0..1, -1 = closed/none) every tick.
+    // Plays generated audio (interleaved floats, 1-2 channels) at its own rate; pan -1..1.
+    void play_samples(std::span<const float> samples, uint32_t channels, uint32_t rate, float volume = 1, float pan = 0) const {
+        api_->play_samples(samples.data(), static_cast<uint32_t>(samples.size() / std::max(1u, channels)), channels, rate, volume, pan);
+    }
     bool mic_open() const { return api_->mic_open(); }
     void mic_close() const { api_->mic_close(); }
     float mic_level() const { return api_->mic_level(); }

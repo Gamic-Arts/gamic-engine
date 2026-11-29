@@ -15,6 +15,11 @@ struct Audio::Impl {
     bool context_ready = false;
     bool ready = false;
     std::list<ma_sound> voices;
+    struct Generated {   // a sound made from samples: the buffer it reads and the sound that plays it
+        ma_audio_buffer buffer{};
+        ma_sound sound{};
+    };
+    std::list<Generated> generated;
 };
 
 Audio::Audio() : impl_(std::make_unique<Impl>()) {}
@@ -44,6 +49,8 @@ bool Audio::init(bool enabled) {
 void Audio::shutdown() {
     if (!impl_ || !impl_->ready) return;
     for (auto& v : impl_->voices) ma_sound_uninit(&v);
+    for (auto& g : impl_->generated) ma_sound_uninit(&g.sound), ma_audio_buffer_uninit(&g.buffer);
+    impl_->generated.clear();
     impl_->voices.clear();
     ma_engine_uninit(&impl_->engine);
     if (impl_->context_ready) ma_context_uninit(&impl_->context);
@@ -64,6 +71,27 @@ void Audio::play(const std::string& full_path, float volume) {
     }
     ma_sound_set_volume(&s, std::clamp(volume, 0.0f, 4.0f));
     ma_sound_start(&s);
+}
+
+void Audio::play_samples(const float* samples, uint32_t frames, uint32_t channels, uint32_t rate, float volume, float pan) {
+    ++plays_;
+    if (!impl_->ready || !samples || frames == 0 || channels == 0 || channels > 2 || rate == 0) return;
+    impl_->generated.emplace_back();
+    auto& g = impl_->generated.back();
+    ma_audio_buffer_config bc = ma_audio_buffer_config_init(ma_format_f32, channels, frames, samples, nullptr);
+    bc.sampleRate = rate;
+    if (ma_audio_buffer_init_copy(&bc, &g.buffer) != MA_SUCCESS) {
+        impl_->generated.pop_back();
+        return;
+    }
+    if (ma_sound_init_from_data_source(&impl_->engine, &g.buffer, 0, nullptr, &g.sound) != MA_SUCCESS) {
+        ma_audio_buffer_uninit(&g.buffer);
+        impl_->generated.pop_back();
+        return;
+    }
+    ma_sound_set_volume(&g.sound, std::clamp(volume, 0.0f, 4.0f));
+    ma_sound_set_pan(&g.sound, std::clamp(pan, -1.0f, 1.0f));
+    ma_sound_start(&g.sound);
 }
 
 std::string Audio::device_name() const {
@@ -92,6 +120,15 @@ uint32_t Audio::active_voices() const {
 
 void Audio::update() {
     if (!impl_->ready) return;
+    for (auto it = impl_->generated.begin(); it != impl_->generated.end();) {
+        if (ma_sound_at_end(&it->sound)) {
+            ma_sound_uninit(&it->sound);
+            ma_audio_buffer_uninit(&it->buffer);
+            it = impl_->generated.erase(it);
+        } else {
+            ++it;
+        }
+    }
     for (auto it = impl_->voices.begin(); it != impl_->voices.end();) {
         if (ma_sound_at_end(&*it)) {
             ma_sound_uninit(&*it);

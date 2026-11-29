@@ -54,6 +54,8 @@ first use. Its tools:
 - `{"cmd":"observe"}`: what the player sees: entities in view (screen px, distance, components) nearest
   first, and the visible UI elements (id, text, rect), topmost document first.
 - `{"cmd":"game","text":"..."}`: a game command; games read `g.commands()` (and should answer `help`).
+- `{"cmd":"speech","alternatives":["..."],"final":true}` (or `"text"`): a speech result, as if the microphone heard it
+  (games read `g.speech_results()`; headless/`--serve` runs simulate the microphone).
 
 ## Recording
 

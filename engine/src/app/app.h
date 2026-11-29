@@ -23,6 +23,7 @@
 #include "input/input.h"
 #include "input/input_events.h"
 #include "net/websocket.h"
+#include "voice/speech.h"
 #include "physics/physics.h"
 #include "platform/platform.h"
 #include "render/renderer.h"
@@ -73,6 +74,7 @@ public:
     const GamicMouse& mouse_this_tick() const { return mouse_tick_; }
     Platform& platform() { return platform_; }
     WebSockets& websockets() { return websockets_; }
+    Speech& speech() { return speech_; }
     SDL_Window* window() const { return window_; }
     uint64_t current_tick() const { return tick_; }
     double step_seconds() const { return timestep_.step; }
@@ -159,6 +161,7 @@ private:
     UiSystem ui_;
     Platform platform_;
     WebSockets websockets_; // game connections: survive hot reload, closed by init_game (reset)
+    Speech speech_;         // speech recognition (simulated when headless)
     std::map<std::string, std::vector<uint8_t>> blobs_;
     DebugServer server_;
     Inspector inspector_;

@@ -317,6 +317,20 @@ public:
     uint32_t ui_document(const char* path) const { return api_->ui_load(path); } // starts hidden
     void ui_show(uint32_t document, bool visible = true) const { api_->ui_show(document, visible); }
     // This tick's game commands (scenarios, debug server, inspector console), in order: see game_api.h.
+    // Speech recognition (game_api.h speech_*): start listening, then read speech_results() every tick.
+    bool speech_start(const char* lang = "") const { return api_->speech_start(lang); }
+    void speech_stop() const { api_->speech_stop(); }
+    uint32_t speech_status(std::string* reason = nullptr) const {   // 0 idle, 1 listening, 2 unavailable
+        char buf[256] = {};
+        const uint32_t s = api_->speech_status(buf, sizeof buf);
+        if (reason) *reason = buf;
+        return s;
+    }
+    std::vector<GamicSpeechResult> speech_results() const {
+        std::vector<GamicSpeechResult> out(api_->speech_results(nullptr, 0));
+        if (!out.empty()) api_->speech_results(out.data(), static_cast<uint32_t>(out.size()));
+        return out;
+    }
     std::vector<std::string> commands() const {
         std::vector<std::string> out;
         char buf[512];

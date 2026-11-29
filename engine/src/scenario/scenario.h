@@ -25,6 +25,8 @@ struct ScenarioInput {
     std::string click;        // {"frame": N, "click": "#play"}: press at N, release at N+1 on a UI element
     std::string pick_file;    // {"frame": N, "pick_file": "path"}: as if chosen in a file dialog / dropped
     std::string command;      // {"frame": N, "command": "text"}: a game command (game_api.h game_command)
+    std::vector<std::string> speech;   // {"frame": N, "speech": ["best", "alt"], "final": true}: as if heard
+    bool speech_final = true;
     bool has_mouse = false;   // {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}: mouse motion/wheel/buttons
     float mouse_dx = 0, mouse_dy = 0, wheel = 0;
     int right = -1;           // -1 unchanged, 0 released, 1 held

@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 16u
+#define GAMIC_ENGINE_API_VERSION 17u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -238,6 +238,15 @@ typedef struct GamicAttachment {
     GamicVec3 offset;
     GamicQuat rotation;
 } GamicAttachment;
+
+// ---- Speech -------------------------------------------------------------------------------------
+// One recognition result: interim (final = false) while the player speaks, then the final one. Alternatives
+// are the recogniser's transcriptions, best first (count of them filled, NUL-terminated, cut at 127 bytes).
+typedef struct GamicSpeechResult {
+    bool final;
+    uint32_t count;
+    char alternatives[5][128];
+} GamicSpeechResult;
 
 // ---- Queries / events -------------------------------------------------------------------------
 typedef struct GamicRayHit {
@@ -469,6 +478,17 @@ typedef struct GamicEngineAPI {
     // A file under assets/ (game data: JSON tables, text). Copies up to cap bytes into out and returns the
     // file's size (call with cap 0 to ask the size); 0 if missing (logged with the path).
     uint32_t (*read_asset)(const char* path, void* out, uint32_t cap);
+    // Speech recognition (a spoken chant, a voice command): one utterance at a time. speech_start(lang) starts
+    // listening (BCP 47 such as "ja-JP"; "" = the system's language; the first time asks for the microphone and
+    // speech permissions) and returns false when it cannot. The utterance ends by itself after a pause (a final
+    // result) or with speech_stop. speech_status: 0 idle, 1 listening, 2 unavailable, with the last reason
+    // ("end", "stopped", "no-speech", "not-allowed ...", "unsupported ...") copied to reason. speech_results:
+    // this tick's results (interim, then one final), up to max. Headless runs simulate the microphone: start
+    // succeeds and results come from scenario {"speech": [...]} events and the debug server's "speech" command.
+    bool (*speech_start)(const char* lang);
+    void (*speech_stop)(void);
+    uint32_t (*speech_status)(char* reason, uint32_t cap);
+    uint32_t (*speech_results)(GamicSpeechResult* out, uint32_t max);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

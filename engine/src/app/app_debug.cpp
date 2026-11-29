@@ -30,6 +30,7 @@ const char* kHelp = R"(commands (send one JSON object per line):
   {"cmd":"save_state","path":"out/states/s.json","blobs":["name"]} | {"cmd":"load_state","path":"..."}   the whole game to a file and back
   {"cmd":"observe","max":60}                       entities in view (screen px, distance) and visible UI elements (id, text, rect)
   {"cmd":"game","text":"help"}                     a game command (the game reads g.commands() next tick)
+  {"cmd":"speech","alternatives":["moe moe kyun"]} as if the microphone heard it ("final":false = interim)
   {"cmd":"step_until","path":"/state/phase","op":"==","value":"shop","max":36000}   run until a dump condition holds
   {"cmd":"screenshot","path":"out/shot.png"}       game image; add "window":true for what the window shows (incl. inspector)
   {"cmd":"raycast","origin":[0,5,0],"direction":[0,-1,0],"max_distance":100}
@@ -197,6 +198,16 @@ json App::handle_command(const json& req, int client, bool* deferred) {
         if (text.empty()) return err("game: give \"text\", e.g. {\"cmd\":\"game\",\"text\":\"help\"}");
         queue_game_command(text);
         return {{"ok", true}, {"queued", text}};
+    }
+    if (cmd == "speech") {   // as if the microphone heard this (a voice-input game under test)
+        SpeechResult r;
+        r.final = req.value("final", true);
+        if (req.contains("alternatives") && req["alternatives"].is_array())
+            for (const auto& a : req["alternatives"]) r.alternatives.push_back(a.get<std::string>());
+        else if (req.contains("text")) r.alternatives.push_back(req["text"].get<std::string>());
+        if (r.alternatives.empty()) return err("speech: give \"text\" or \"alternatives\": [best, ...] (and \"final\": false for an interim result)");
+        speech_.inject(std::move(r));
+        return {{"ok", true}};
     }
     if (cmd == "pointer") {
         pointer_pos_ = {req.value("x", pointer_pos_.x), req.value("y", pointer_pos_.y)};

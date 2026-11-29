@@ -69,6 +69,16 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 out.input.push_back(std::move(in));
                 continue;
             }
+            if (e.contains("speech")) {
+                const auto& sp = e["speech"];
+                if (sp.is_string()) in.speech.push_back(sp.get<std::string>());
+                else if (sp.is_array()) for (const auto& a : sp) in.speech.push_back(a.get<std::string>());
+                if (in.speech.empty()) return fail(error, "\"speech\" takes a transcript or a list of them, best first");
+                in.speech_final = e.value("final", true);
+                in.has_pointer = true; // not an action
+                out.input.push_back(std::move(in));
+                continue;
+            }
             if (e.contains("command")) {
                 in.command = e["command"].get<std::string>();
                 in.has_pointer = true; // not an action

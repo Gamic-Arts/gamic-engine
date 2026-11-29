@@ -19,6 +19,8 @@
     <key>UIStatusBarHidden</key><true/>
     <key>UIApplicationSupportsIndirectInputEvents</key><true/>
     <key>UIFileSharingEnabled</key><true/>
+    <key>NSMicrophoneUsageDescription</key><string>@GAMIC_APP_NAME@ listens when you speak to it (voice input).</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>@GAMIC_APP_NAME@ turns what you say into text for voice input.</string>
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
     <key>UISupportedInterfaceOrientations</key>
     <array>@GAMIC_PLIST_ORIENTATIONS@</array>

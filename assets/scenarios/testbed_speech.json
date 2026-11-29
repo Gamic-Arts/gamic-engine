@@ -1,0 +1,60 @@
+{
+  "description": "Speech input (game_api.h speech_*): headless runs simulate the microphone; \"listen\" starts a session, an interim result then a final one arrive, the final ends it.",
+  "game": "testbed",
+  "scene": "scenes/testbed.json",
+  "frames": 20,
+  "input": [
+    {
+      "frame": 2,
+      "command": "listen"
+    },
+    {
+      "frame": 6,
+      "speech": [
+        "hel"
+      ],
+      "final": false
+    },
+    {
+      "frame": 9,
+      "speech": [
+        "hello world",
+        "yellow world"
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "path": "/state/listening",
+      "op": "==",
+      "value": 1,
+      "frame": 5
+    },
+    {
+      "path": "/state/interim",
+      "op": "==",
+      "value": 1,
+      "frame": 8
+    },
+    {
+      "path": "/state/heard",
+      "op": "==",
+      "value": "hello world"
+    },
+    {
+      "path": "/state/heard_alt",
+      "op": "==",
+      "value": "yellow world"
+    },
+    {
+      "path": "/state/listening",
+      "op": "==",
+      "value": 0
+    },
+    {
+      "path": "/speech/reason",
+      "op": "==",
+      "value": "end"
+    }
+  ]
+}

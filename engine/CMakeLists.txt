@@ -37,6 +37,7 @@ add_library(gamic_engine STATIC
     src/render/renderer_submit.cpp
     src/render/third_party_impl.cpp
     src/scenario/scenario.cpp
+    src/voice/speech.cpp
     src/ui/ui_model.cpp
     src/ui/ui_system.cpp
     src/ui/ui_scroll.cpp
@@ -59,6 +60,10 @@ if(APPLE)
     # WebSockets: NSURLSessionWebSocketTask (Objective-C++, ARC).
     target_sources(gamic_engine PRIVATE src/net/websocket_apple.mm)
     set_source_files_properties(src/net/websocket_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+    # Speech: SFSpeechRecognizer fed by AVAudioEngine (Objective-C++, ARC).
+    target_sources(gamic_engine PRIVATE src/voice/speech_apple.mm)
+    set_source_files_properties(src/voice/speech_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+    target_link_libraries(gamic_engine PUBLIC "-framework Speech" "-framework AVFoundation")
 endif()
 if(EMSCRIPTEN)
     target_link_options(gamic_engine PUBLIC "-lwebsocket.js")   # the browser's WebSocket (emscripten/websocket.h)
@@ -76,6 +81,11 @@ endif()
 
 add_executable(gamic src/main.cpp)
 target_link_libraries(gamic PRIVATE gamic_engine)
+if(APPLE AND NOT IOS)
+    # A command-line tool has no bundle: embed an Info.plist (privacy usage strings for the microphone/speech)
+    target_link_options(gamic PRIVATE "LINKER:-sectcreate,__TEXT,__info_plist,${CMAKE_CURRENT_SOURCE_DIR}/../cmake/DevInfo.plist")
+    set_property(TARGET gamic APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../cmake/DevInfo.plist)
+endif()
 gamic_set_warnings(gamic)
 
 # Xcode: a "gamic" scheme that runs from the project root (so out/ lands there), and headers + WGSL in the

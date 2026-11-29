@@ -104,6 +104,27 @@ void api_draw_rect(GamicVec2 p, GamicVec2 size, GamicColor c, GamicTexture t) {
 void api_debug_line(GamicVec3 a, GamicVec3 b, GamicColor c) {
     if (g_app->in_render()) g_app->renderer().debug_line(a, b, c);
 }
+bool api_speech_start(const char* lang) { return g_app->speech().start(lang ? lang : ""); }
+void api_speech_stop() { g_app->speech().stop(); }
+uint32_t api_speech_status(char* reason, uint32_t cap) {
+    if (reason && cap) std::snprintf(reason, cap, "%s", g_app->speech().reason().c_str());
+    return static_cast<uint32_t>(g_app->speech().state());
+}
+uint32_t api_speech_results(GamicSpeechResult* out, uint32_t max) {
+    const auto& rs = g_app->speech().results();
+    if (!out) return static_cast<uint32_t>(rs.size());
+    uint32_t n = 0;
+    for (; n < max && n < rs.size(); ++n) {
+        GamicSpeechResult& r = out[n];
+        r = {};
+        r.final = rs[n].final;
+        for (const auto& a : rs[n].alternatives) {
+            if (r.count >= 5) break;
+            std::snprintf(r.alternatives[r.count++], sizeof r.alternatives[0], "%s", a.c_str());
+        }
+    }
+    return n;
+}
 uint32_t api_ws_open(const char* url) { return url ? g_app->websockets().open(url) : 0; }
 uint32_t api_ws_status(uint32_t ws) { return static_cast<uint32_t>(g_app->websockets().status(ws)); }
 bool api_ws_send(uint32_t ws, const char* text, uint32_t bytes) { return text && g_app->websockets().send(ws, std::string_view(text, bytes)); }
@@ -342,6 +363,10 @@ void App::build_api() {
     api_.game_command = api_game_command;
     api_.mouse = api_mouse;
     api_.read_asset = api_read_asset;
+    api_.speech_start = api_speech_start;
+    api_.speech_stop = api_speech_stop;
+    api_.speech_status = api_speech_status;
+    api_.speech_results = api_speech_results;
     api_.ui_element_rect = api_ui_element_rect;
     api_.open_file_dialog = api_open_file_dialog;
     api_.take_picked_file = api_take_picked_file;

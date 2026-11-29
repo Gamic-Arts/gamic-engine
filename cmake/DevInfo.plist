@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Embedded in the dev executable (macOS, engine/CMakeLists.txt): the privacy strings speech input needs. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>dev.gamic.engine</string>
+    <key>CFBundleName</key><string>Gamic</string>
+    <key>NSMicrophoneUsageDescription</key><string>Gamic listens when a game asks for voice input.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>Gamic turns speech into text for a game's voice input.</string>
+</dict>
+</plist>

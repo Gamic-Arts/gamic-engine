@@ -267,6 +267,7 @@ bool App::setup(std::string* error) {
     if (static_game_ ? !game_.load_static(static_game_, error) : !game_.load(game_path, error)) return false;
     if (!register_game_types(false, error)) return false;
     platform_.init(game_.exports()->name, args_.headless);
+    speech_.set_simulated(args_.headless);   // scenarios and --serve: no microphone, injected results
     GAMIC_INFO("host", "loaded game \"%s\" from %s (state %u bytes, %u component types)", game_.exports()->name,
               game_path.c_str(), state_type_.size, game_.exports()->component_count);
 
@@ -415,6 +416,7 @@ bool App::tick() {
     mouse_acc_.delta = {0, 0}, mouse_acc_.wheel = 0;   // buttons stay as held
     game_cmds_.swap(game_cmds_pending_);
     game_cmds_pending_.clear();
+    speech_.begin_tick(static_cast<double>(tick_) * timestep_.step);
     record_tick();
     input_events_.begin_tick(tick_, timestep_.step, [&](double t) { return music_.time_at(t, timestep_.step); });
     GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
@@ -437,6 +439,9 @@ nlohmann::json App::dump() {
     j["state"] = serializer_->instance_to_json(state_type_, state_.data());
     j["entities"] = serializer_->world_to_json();
     if (nlohmann::json m = music_.status(tick_, timestep_.step); !m.is_null()) j["music"] = m;
+    if (speech_.state() != SpeechState::Idle || !speech_.reason().empty())
+        j["speech"] = {{"state", speech_.state() == SpeechState::Listening ? "listening" : speech_.state() == SpeechState::Idle ? "idle" : "unavailable"},
+                       {"reason", speech_.reason()}};
     if (ui_.ready()) {
         nlohmann::json u = ui_.dump();
         if (!u["documents"].empty()) j["ui"] = u;

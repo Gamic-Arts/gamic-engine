@@ -28,6 +28,7 @@ struct Args {
     std::string scenario;
     std::string assets_dir;
     std::string dump_state;
+    std::string load_state; // start from a save state (app_state.cpp)
     std::optional<uint64_t> frames;
     std::optional<uint64_t> seed;
     std::vector<ScenarioScreenshot> screenshots;

@@ -34,6 +34,7 @@ Headless options:
   --seed <n>                RNG seed passed to game init (overrides).    default 1
   --screenshot <n>:<path>   Write a PNG after n ticks. Repeatable.
   --dump-state <path>       Write the game's JSON state dump at the end.
+  --load-state <path>       Start from a save state (debug server save_state / scenario from_state).
   --no-gpu                  Simulation only; skip all rendering.
   --update-goldens          Copy this run's screenshots over their "golden" reference images.
 
@@ -106,6 +107,9 @@ bool parse_args(int argc, const char* const* argv, Args& out, std::string* error
         } else if (!std::strcmp(a, "--assets")) {
             if (!(v = need(i, a))) return false;
             out.assets_dir = v;
+        } else if (!std::strcmp(a, "--load-state")) {
+            if (!(v = need(i, a))) return false;
+            out.load_state = v;
         } else if (!std::strcmp(a, "--dump-state")) {
             if (!(v = need(i, a))) return false;
             out.dump_state = v;

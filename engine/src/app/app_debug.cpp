@@ -27,6 +27,10 @@ const char* kHelp = R"(commands (send one JSON object per line):
   {"cmd":"destroy","entity":"c1"}
   {"cmd":"input","action":"jump","down":true}       hold/release an action (injected)
   {"cmd":"pointer","x":640,"y":360,"down":true}      move/press the pointer (virtual pixels)
+  {"cmd":"save_state","path":"out/states/s.json","blobs":true} | {"cmd":"load_state","path":"..."}   the whole game to a file and back
+  {"cmd":"observe","max":60}                       entities in view (screen px, distance) and visible UI elements (id, text, rect)
+  {"cmd":"game","text":"help"}                     a game command (the game reads g.commands() next tick)
+  {"cmd":"step_until","path":"/state/phase","op":"==","value":"shop","max":36000}   run until a dump condition holds
   {"cmd":"screenshot","path":"out/shot.png"}       game image; add "window":true for what the window shows (incl. inspector)
   {"cmd":"raycast","origin":[0,5,0],"direction":[0,-1,0],"max_distance":100}
   {"cmd":"physics_debug","enabled":true}           collider wireframes (also in screenshots)
@@ -85,6 +89,34 @@ json App::handle_command(const json& req, int client, bool* deferred) {
             tick();
         }
         json r = {{"ok", !game_.faulted()}, {"tick", tick_}};
+        if (game_.faulted()) r["error"] = game_.fault_message();
+        return r;
+    }
+    if (cmd == "observe") return {{"ok", true}, {"observe", observe(req.value("max", 60))}};
+    if (cmd == "save_state" || cmd == "load_state") {
+        const std::string path = req.value("path", "out/states/state.json");
+        std::string e;
+        if (!(cmd == "save_state" ? save_state(path, &e, req.value("blobs", true)) : load_state(path, &e))) return err(e);
+        return {{"ok", true}, {"path", path}, {"tick", tick_}};
+    }
+    if (cmd == "step_until") {   // run until a dump condition holds (same ops as scenario expect), or "max" ticks
+        ScenarioExpect x;
+        x.path = req.value("path", "");
+        x.op = req.value("op", "==");
+        x.value = req.contains("value") ? req["value"] : json();
+        if (x.path.empty()) return err("step_until: give \"path\" (a JSON pointer into the dump), \"op\" and \"value\"");
+        const int max = std::clamp(req.value("max", 36000), 1, 1000000), every = std::clamp(req.value("every", 10), 1, 600);
+        int n = 0;
+        bool met = false;
+        while (n < max && !game_.faulted()) {
+            for (int i = 0; i < every && n < max; ++i, ++n) {
+                if (args_.serve) std::copy(injected_.begin(), injected_.end(), raw_actions_.begin());
+                tick();
+            }
+            if (evaluate_expectations({x}, dump()).empty()) { met = true; break; }
+        }
+        json r = {{"ok", met && !game_.faulted()}, {"met", met}, {"ticks", n}, {"tick", tick_}};
+        if (!met) r["error"] = "condition not met after " + std::to_string(n) + " ticks";
         if (game_.faulted()) r["error"] = game_.fault_message();
         return r;
     }
@@ -156,6 +188,12 @@ json App::handle_command(const json& req, int client, bool* deferred) {
         injected_[idx] = req.value("down", true) ? 1 : 0;
         push_action_event(idx, injected_[idx] != 0, static_cast<double>(tick_) * timestep_.step);
         return {{"ok", true}, {"action", action}, {"down", injected_[idx] != 0}};
+    }
+    if (cmd == "game") {   // a game command (game_api.h game_command), delivered on the next tick
+        const std::string text = req.value("text", "");
+        if (text.empty()) return err("game: give \"text\", e.g. {\"cmd\":\"game\",\"text\":\"help\"}");
+        queue_game_command(text);
+        return {{"ok", true}, {"queued", text}};
     }
     if (cmd == "pointer") {
         pointer_pos_ = {req.value("x", pointer_pos_.x), req.value("y", pointer_pos_.y)};

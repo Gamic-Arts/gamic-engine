@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 11u
+#define GAMIC_ENGINE_API_VERSION 12u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -442,6 +442,12 @@ typedef struct GamicEngineAPI {
     bool (*ws_send)(uint32_t ws, const char* text, uint32_t bytes);
     uint32_t (*ws_receive)(uint32_t ws, char* out, uint32_t cap);
     void (*ws_close)(uint32_t ws);
+
+    // Game commands: text lines for the game to interpret (QA and debugging: "day 3", "give yen 500"),
+    // from scenarios ({"frame": N, "command": "..."}), the debug server ({"cmd": "game", "text": "..."})
+    // and the inspector's console. Copies this tick's command `index` (NUL-terminated) and returns its
+    // size; 0 = no command at that index.
+    uint32_t (*game_command)(uint32_t index, char* out, uint32_t cap);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

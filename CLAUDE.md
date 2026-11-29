@@ -43,6 +43,8 @@ binaries in build/xcode/bin/Debug; agents should keep using `dev`).
 6. `ctest --preset dev` before declaring done.
 
 Live inspection (windowed or `--serve`): `tools/gamicctl.py status|get player|set ...|step 60|screenshot`.
+Agents: `observe` (what's on screen), `game` commands (`g.commands()`: a game's QA verbs), `step_until`,
+`save_state`/`load_state` (scenarios: `"from_state"`): jump to a state instead of playing up to it.
 With the MCP server (`.mcp.json`) you get `gamic_run_scenario`, `gamic_serve`, `gamic_command`,
 `gamic_screenshot` tools that return screenshots as images. See docs/DEBUG_SERVER.md.
 

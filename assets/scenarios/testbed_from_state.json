@@ -1,0 +1,22 @@
+{
+ "description": "Save states (engine app_state.cpp): the run starts from tests/states/testbed_120.json (tick 120, plays 3, saved through the debug server) instead of the scene.",
+ "game": "testbed",
+ "from_state": "tests/states/testbed_120.json",
+ "frames": 10,
+ "expect": [
+  {
+   "path": "/tick",
+   "op": "==",
+   "value": 130
+  },
+  {
+   "path": "/state/plays",
+   "op": "==",
+   "value": 3
+  },
+  {
+   "path": "/entities/crate_0",
+   "op": "exists"
+  }
+ ]
+}

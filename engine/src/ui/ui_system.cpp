@@ -13,6 +13,7 @@
 #include <stb_image.h>
 
 #include <algorithm>
+#include <functional>
 #include <cstring>
 #include <fstream>
 
@@ -356,6 +357,23 @@ bool UiSystem::element_center(const std::string& id, Vec2& out, std::string* err
             const Rml::Vector2f o = el->GetAbsoluteOffset(Rml::BoxArea::Border);
             const Rml::Vector2f s = el->GetBox().GetSize(Rml::BoxArea::Border);
             out = {o.x + s.x * 0.5f, o.y + s.y * 0.5f};
+            // what a real pointer would hit there: another document's full-screen body or an overlay on top
+            // swallows the click (pointer-events: none on purely visual layers)
+            if (auto* ctx = static_cast<Rml::Context*>(context_)) {
+                Rml::Element* hit = ctx->GetElementAtPoint({out.x, out.y});
+                bool ok = false;
+                for (Rml::Element* h = hit; h; h = h->GetParentNode()) ok = ok || h == el;
+                if (!ok) {
+                    std::string where;
+                    for (const Doc& o2 : docs_)
+                        if (hit && o2.element == hit->GetOwnerDocument()) where = o2.path;
+                    if (error)
+                        *error = "element #" + id + " in " + d.path + " is covered at its centre by " +
+                                 (hit ? hit->GetAddress() + (where.empty() ? "" : " in " + where) : std::string("nothing")) +
+                                 ": a real click would not reach it (give purely visual layers pointer-events: none)";
+                    return false;
+                }
+            }
             return true;
         }
     }
@@ -381,6 +399,38 @@ bool UiSystem::element_rect(const std::string& id, float xywh[4]) {
         return true;
     }
     return false;
+}
+
+nlohmann::json UiSystem::visible_elements() {
+    nlohmann::json out = nlohmann::json::array();
+    auto* ctx = static_cast<Rml::Context*>(context_);
+    if (!ctx) return out;
+    for (int di = ctx->GetNumDocuments() - 1; di >= 0; --di) {   // topmost first
+        Rml::ElementDocument* doc = ctx->GetDocument(di);
+        if (!doc || !doc->IsVisible()) continue;
+        std::string path;
+        for (const Doc& d : docs_) if (d.element == doc) path = d.path;
+        Rml::ElementList all;
+        doc->QuerySelectorAll(all, "[id], button, input");
+        for (Rml::Element* el : all) {
+            if (!el->IsVisible(true)) continue;
+            const Rml::Vector2f o = el->GetAbsoluteOffset(Rml::BoxArea::Border), s = el->GetBox().GetSize(Rml::BoxArea::Border);
+            if (s.x <= 0 || s.y <= 0) continue;
+            std::string text;
+            std::function<void(Rml::Element*)> gather = [&](Rml::Element* x) {   // the visible text, in order
+                if (!x->IsVisible(true)) return;
+                if (auto* tx = rmlui_dynamic_cast<Rml::ElementText*>(x)) text += (text.empty() ? "" : " ") + tx->GetText();
+                for (int k = 0; k < x->GetNumChildren(); ++k) gather(x->GetChild(k));
+            };
+            gather(el);
+            if (text.size() > 80) text = text.substr(0, 77) + "...";
+            nlohmann::json e = {{"tag", el->GetTagName()}, {"rect", {std::lround(o.x), std::lround(o.y), std::lround(s.x), std::lround(s.y)}}, {"document", path}};
+            if (!el->GetId().empty()) e["id"] = el->GetId();
+            if (!text.empty()) e["text"] = text;
+            out.push_back(std::move(e));
+        }
+    }
+    return out;
 }
 
 nlohmann::json UiSystem::dump() {

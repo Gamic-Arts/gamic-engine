@@ -84,6 +84,10 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - Inputs: `<input type="range|text|checkbox|radio">`, `<select>`; sliders are styled through
   `slidertrack`, `sliderbar`, `sliderarrowdec/inc` children.
 - Colors accept `#rrggbbaa`.
+- Every shown document's `body` and full-screen layers take the pointer even when transparent: a
+  document drawn over another (a HUD, an overlay) swallows clicks meant for the one below. Give purely
+  visual layers `pointer-events: none`. Scenario `click` checks this and fails naming what covers the
+  element.
 - Scroll containers (`overflow-y: auto`) need a styled scrollbar: RmlUi has no default size for
   `scrollbarvertical`, and unstyled it takes the content's width (flex rows collapse to a sliver as
   soon as the list overflows). Give it a width: `scrollbarvertical { width: 10dp; }` plus

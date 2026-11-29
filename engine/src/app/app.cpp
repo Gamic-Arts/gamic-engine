@@ -393,6 +393,8 @@ bool App::tick() {
     pointer_prev_ = pointer_down_;
     pointer_down_ = pointer_raw_ || pointer_latched_;
     pointer_latched_ = false;
+    game_cmds_.swap(game_cmds_pending_);
+    game_cmds_pending_.clear();
     record_tick();
     input_events_.begin_tick(tick_, timestep_.step, [&](double t) { return music_.time_at(t, timestep_.step); });
     GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
@@ -493,6 +495,7 @@ void App::windowed_begin() {
     fit_to_window();
     scene_override_ = args_.scene;
     init_game(args_.seed.value_or(1));
+    if (std::string e; !args_.load_state.empty() && !load_state(args_.load_state, &e)) GAMIC_ERROR("state", "%s", e.c_str());
     loop_last_ = now_seconds();
     screenshot_request_.clear();
 }
@@ -656,6 +659,7 @@ bool App::windowed_frame() {
 int App::run_serve() {
     scene_override_ = args_.scene;
     init_game(args_.seed.value_or(1));
+    if (std::string e; !args_.load_state.empty() && !load_state(args_.load_state, &e)) GAMIC_ERROR("state", "%s", e.c_str());
     paused_ = true;
     double last = now_seconds();
     GAMIC_INFO("serve", "serving \"%s\" on port %d (paused; send {\"cmd\":\"step\"} or \"resume\")",

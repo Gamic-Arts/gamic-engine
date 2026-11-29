@@ -45,6 +45,16 @@ first use. Its tools:
 - `gamic_command {command}`: any command from the table above
 - `gamic_screenshot {path?}`: returns the current frame as an image
 
+## Agents: jump, observe, act
+
+- `{"cmd":"save_state","path":"out/states/s.json"}` / `{"cmd":"load_state",...}`: the whole game (entities,
+  state, blobs, tick) to a file and back; `"blobs": false` leaves out blobs init recreates. Scenarios start
+  from one with `"from_state"`, the command line with `--load-state`.
+- `{"cmd":"step_until","path":"/state/phase","op":"==","value":"shop"}`: run until a dump condition holds.
+- `{"cmd":"observe"}`: what the player sees: entities in view (screen px, distance, components) nearest
+  first, and the visible UI elements (id, text, rect), topmost document first.
+- `{"cmd":"game","text":"..."}`: a game command; games read `g.commands()` (and should answer `help`).
+
 ## Recording
 
 `gamic --record out/rec/my_session.json` writes your play session as a scenario on exit (seed,

@@ -29,6 +29,7 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
         out.seed = doc.value("seed", uint64_t{1});
         out.realtime = doc.value("realtime", false);
         out.dump_state = doc.value("dump_state", "");
+        out.from_state = doc.value("from_state", "");
         if (doc.contains("resolution")) {
             const auto& r = doc["resolution"];
             if (!r.is_array() || r.size() != 2 || r[0].get<int>() < 16 || r[1].get<int>() < 16)
@@ -56,6 +57,12 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 return fail(error, "input \"deliver_frame\" " + std::to_string(in.deliver_frame) +
                                        " is before the event happens (frame " + std::to_string(in.frame) + ")");
             in.move = e.value("move", false);
+            if (e.contains("command")) {
+                in.command = e["command"].get<std::string>();
+                in.has_pointer = true; // not an action
+                out.input.push_back(std::move(in));
+                continue;
+            }
             if (e.contains("pick_file")) {
                 in.pick_file = e["pick_file"].get<std::string>();
                 in.has_pointer = true; // not an action

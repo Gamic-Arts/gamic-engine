@@ -3,6 +3,8 @@
 // sound, blobs and the music clock. Not a real game; see the arena repo for one. Scene: assets/scenes/testbed.json.
 #include <gamic/gamic.h>
 
+#include <cstdlib>
+
 using namespace gamic;
 
 // Walks a CharacterController with the "move" actions and jumps on "jump".
@@ -64,6 +66,8 @@ struct Testbed {
     void update(Game& g) {
         if (hud(g.ui())) clicks++;
         update_effects_demo(g);
+        for (const std::string& c : g.commands())   // game commands (scenarios, debug server): "plays N"
+            if (c.rfind("plays ", 0) == 0) plays = std::atoi(c.c_str() + 6);
         for (const UiAction& a : g.ui_actions()) {
             if (a.is("play")) {
                 if (plays < 4) play_ticks[plays] = int(g.tick);

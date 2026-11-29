@@ -1,0 +1,24 @@
+{
+ "description": "Game commands (game_api.h game_command): a scenario's {\"command\": \"plays 7\"} reaches the game's g.commands() on that tick.",
+ "game": "testbed",
+ "frames": 10,
+ "input": [
+  {
+   "frame": 4,
+   "command": "plays 7"
+  }
+ ],
+ "expect": [
+  {
+   "path": "/state/plays",
+   "op": "==",
+   "value": 0,
+   "frame": 3
+  },
+  {
+   "path": "/state/plays",
+   "op": "==",
+   "value": 7
+  }
+ ]
+}

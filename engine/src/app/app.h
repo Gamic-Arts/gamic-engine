@@ -68,6 +68,8 @@ public:
     Effects& effects() { return effects_; }
     Fonts& fonts() { return fonts_; }
     UiSystem& ui() { return ui_; }
+    void queue_game_command(std::string text) { game_cmds_pending_.push_back(std::move(text)); }
+    const std::vector<std::string>& game_commands() const { return game_cmds_; }
     Platform& platform() { return platform_; }
     WebSockets& websockets() { return websockets_; }
     SDL_Window* window() const { return window_; }
@@ -86,6 +88,7 @@ public:
 private:
     // spring bones (assets/skeleton.h): their state per drawn entity, and the sim time of the last render
     std::unordered_map<uint64_t, SpringState> springs_;
+    std::vector<std::string> game_cmds_pending_, game_cmds_; // game commands: queued, and this tick's
     double springs_time_ = -1;
     // app.cpp
     bool setup(std::string* error);
@@ -105,6 +108,10 @@ private:
     void check_golden(const ScenarioScreenshot& shot, std::vector<std::string>& failures);
     int run_serve();
     nlohmann::json dump();
+    // Save states (app_state.cpp): the whole running game to a JSON file and back.
+    bool save_state(const std::string& path, std::string* error, bool with_blobs = true);
+    bool load_state(const std::string& path, std::string* error);
+    nlohmann::json observe(int max_entities = 60); // app_observe.cpp: what the player sees (agents)
 
     // app_api.cpp
     void build_api();

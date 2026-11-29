@@ -304,6 +304,13 @@ public:
     // ---- UI documents (RmlUi, assets/ui/*.rml): the game state is the data model "game".
     uint32_t ui_document(const char* path) const { return api_->ui_load(path); } // starts hidden
     void ui_show(uint32_t document, bool visible = true) const { api_->ui_show(document, visible); }
+    // This tick's game commands (scenarios, debug server, inspector console), in order: see game_api.h.
+    std::vector<std::string> commands() const {
+        std::vector<std::string> out;
+        char buf[512];
+        for (uint32_t i = 0; api_->game_command(i, buf, sizeof buf) > 0; ++i) out.emplace_back(buf);
+        return out;
+    }
     std::vector<UiAction> ui_actions() const { // this tick's clicks, in order
         std::vector<UiAction> out;
         GamicUiAction buf[32];

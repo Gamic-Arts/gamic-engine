@@ -207,6 +207,12 @@ uint32_t api_ui_actions(GamicUiAction* out, uint32_t cap) {
         for (uint32_t i = 0; i < cap && i < a.size(); ++i) out[i] = a[i];
     return static_cast<uint32_t>(a.size());
 }
+uint32_t api_game_command(uint32_t index, char* out, uint32_t cap) {
+    const auto& c = g_app->game_commands();
+    if (index >= c.size()) return 0;
+    if (out && cap) std::snprintf(out, cap, "%s", c[index].c_str());
+    return static_cast<uint32_t>(c[index].size() + 1);
+}
 bool api_ui_element_rect(const char* id, float* xywh) { return id && xywh && g_app->ui().element_rect(id, xywh); }
 void api_open_file_dialog(const char* name, const char* ext) {
     g_app->platform().open_file_dialog(g_app->window(), name ? name : "Files", ext ? ext : "");
@@ -314,6 +320,7 @@ void App::build_api() {
     api_.ui_load = api_ui_load;
     api_.ui_show = api_ui_show;
     api_.ui_actions = api_ui_actions;
+    api_.game_command = api_game_command;
     api_.ui_element_rect = api_ui_element_rect;
     api_.open_file_dialog = api_open_file_dialog;
     api_.take_picked_file = api_take_picked_file;

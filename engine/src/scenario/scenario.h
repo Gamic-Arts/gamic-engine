@@ -24,6 +24,7 @@ struct ScenarioInput {
     bool move = false;        // pointer move (drag) without changing down state: {"pointer": [x, y], "move": true}
     std::string click;        // {"frame": N, "click": "#play"}: press at N, release at N+1 on a UI element
     std::string pick_file;    // {"frame": N, "pick_file": "path"}: as if chosen in a file dialog / dropped
+    std::string command;      // {"frame": N, "command": "text"}: a game command (game_api.h game_command)
     float pointer_x = 0, pointer_y = 0;
     uint32_t finger = 0;       // pointer events: 0 = mouse, N > 0 = touch finger N (multi-touch)
 };
@@ -66,6 +67,7 @@ struct Scenario {
     std::vector<ScenarioInput> input;
     std::vector<ScenarioScreenshot> screenshots;
     std::string dump_state; // optional output path
+    std::string from_state; // optional: start from this save state (relative to the working directory)
     std::vector<ScenarioExpect> expect;
 };
 

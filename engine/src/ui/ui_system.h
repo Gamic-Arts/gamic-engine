@@ -53,6 +53,9 @@ public:
     bool element_center(const std::string& id, Vec2& out, std::string* error);
     bool element_rect(const std::string& id, float xywh[4]);
     nlohmann::json dump();
+    // The visible elements an agent can read or click: those with an id, buttons, inputs, and text
+    // leaves, with their rect (virtual px) and short text; topmost document first.
+    nlohmann::json visible_elements();
     void poll_reload();                       // windowed: reload documents when ui/ files change
     std::vector<std::string> take_messages(); // RmlUi warnings/errors since the last call (validate)
 

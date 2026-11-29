@@ -87,6 +87,7 @@ int App::run_headless() {
         std::string click; // UI element id: press now, release next tick
         std::string pick_file;
         uint32_t finger = 0; // pointer id (0 = mouse)
+        std::string command; // a game command
     };
     std::vector<Event> events;
     for (const auto& in : sc.input) {
@@ -94,7 +95,7 @@ int App::run_headless() {
         const uint64_t deliver = in.deliver_frame >= 0 ? static_cast<uint64_t>(in.deliver_frame) : in.frame;
         if (in.has_pointer) {
             events.push_back(
-                {deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move, in.click, in.pick_file, in.finger});
+                {deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move, in.click, in.pick_file, in.finger, in.command});
             continue;
         }
         int idx = action_map_.index_of_name(in.action);
@@ -105,7 +106,7 @@ int App::run_headless() {
                        static_cast<unsigned long long>(in.frame), known.c_str());
             return kExitSetup;
         }
-        events.push_back({deliver, idx, in.down, {}, time, false, {}, {}});
+        events.push_back({deliver, idx, in.down, {}, time, false, {}, {}, 0, {}});
     }
     std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.frame < b.frame; });
 
@@ -115,6 +116,13 @@ int App::run_headless() {
               sc.scene.empty() ? "" : ", scene ", sc.scene.c_str());
 
     init_game(sc.seed);
+    if (const std::string from = !args_.load_state.empty() ? args_.load_state : sc.from_state; !from.empty()) {
+        std::string e;
+        if (!load_state(from, &e)) {
+            GAMIC_ERROR("scenario", "from_state: %s", e.c_str());
+            return kExitSetup;
+        }
+    }
     std::vector<std::string> written;
     std::vector<std::string> failures;
     bool screenshot_failed = false;
@@ -141,6 +149,10 @@ int App::run_headless() {
         }
         while (next_event < events.size() && events[next_event].frame == f) {
             const Event ev = events[next_event++];
+            if (!ev.command.empty()) {
+                queue_game_command(ev.command);
+                continue;
+            }
             if (!ev.pick_file.empty()) {
                 platform_.push_picked_file(ev.pick_file);
                 continue;
@@ -155,7 +167,7 @@ int App::run_headless() {
                 pointer_pos_ = c;
                 pointer_raw_ = pointer_latched_ = true;
                 push_pointer_event(GAMIC_POINTER_DOWN, 0, c, ev.time, f);
-                Event up{f + 1, -1, false, c, ev.time + timestep_.step, false, {}, {}};
+                Event up{f + 1, -1, false, c, ev.time + timestep_.step, false, {}, {}, 0, {}};
                 auto at = std::upper_bound(events.begin() + static_cast<long>(next_event), events.end(), up,
                                            [](const Event& a, const Event& b) { return a.frame < b.frame; });
                 events.insert(at, up);

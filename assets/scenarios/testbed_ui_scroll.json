@@ -1,0 +1,157 @@
+{
+ "description": "Drag scrolling (engine ui_scroll.cpp): a press on a button inside a scroll list that drags 120 px scrolls the list instead of clicking (plays stays 0), the list coasts on after release, and a plain tap afterwards still clicks nothing but scrolls nothing either.",
+ "game": "testbed",
+ "scene": "scenes/testbed_scroll.json",
+ "frames": 70,
+ "input": [
+  {
+   "frame": 10,
+   "pointer": [
+    1050,
+    262
+   ],
+   "down": true
+  },
+  {
+   "frame": 11,
+   "pointer": [
+    1050,
+    250
+   ],
+   "move": true
+  },
+  {
+   "frame": 12,
+   "pointer": [
+    1050,
+    238
+   ],
+   "move": true
+  },
+  {
+   "frame": 13,
+   "pointer": [
+    1050,
+    226
+   ],
+   "move": true
+  },
+  {
+   "frame": 14,
+   "pointer": [
+    1050,
+    214
+   ],
+   "move": true
+  },
+  {
+   "frame": 15,
+   "pointer": [
+    1050,
+    202
+   ],
+   "move": true
+  },
+  {
+   "frame": 16,
+   "pointer": [
+    1050,
+    190
+   ],
+   "move": true
+  },
+  {
+   "frame": 17,
+   "pointer": [
+    1050,
+    178
+   ],
+   "move": true
+  },
+  {
+   "frame": 18,
+   "pointer": [
+    1050,
+    166
+   ],
+   "move": true
+  },
+  {
+   "frame": 19,
+   "pointer": [
+    1050,
+    154
+   ],
+   "move": true
+  },
+  {
+   "frame": 20,
+   "pointer": [
+    1050,
+    142
+   ],
+   "move": true
+  },
+  {
+   "frame": 21,
+   "pointer": [
+    1050,
+    142
+   ],
+   "down": false
+  },
+  {
+   "frame": 60,
+   "pointer": [
+    1050,
+    300
+   ],
+   "down": true
+  },
+  {
+   "frame": 62,
+   "pointer": [
+    1050,
+    300
+   ],
+   "down": false
+  }
+ ],
+ "screenshots": [
+  {
+   "frame": 9,
+   "path": "out/testbed_ui_scroll/before.png"
+  },
+  {
+   "frame": 40,
+   "path": "out/testbed_ui_scroll/after.png"
+  }
+ ],
+ "dump_state": "out/testbed_ui_scroll/dump.json",
+ "expect": [
+  {
+   "path": "/ui/elements/list/scroll_top",
+   "op": "==",
+   "value": 0,
+   "frame": 9
+  },
+  {
+   "path": "/ui/elements/list/scroll_top",
+   "op": ">=",
+   "value": 100,
+   "frame": 21
+  },
+  {
+   "path": "/state/plays",
+   "op": "==",
+   "value": 0,
+   "frame": 30
+  },
+  {
+   "path": "/ui/elements/list/scroll_top",
+   "op": ">",
+   "value": 125,
+   "frame": 40
+  }
+ ]
+}

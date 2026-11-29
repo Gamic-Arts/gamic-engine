@@ -323,7 +323,8 @@ void UiSystem::begin_tick(double time, Vec2 pointer, bool down) {
     impl_->system.time = time;
     ctx->ProcessMouseMove(static_cast<int>(pointer.x), static_cast<int>(pointer.y), 0);
     if (down && !pointer_was_down_) ctx->ProcessMouseButtonDown(0, 0);
-    if (!down && pointer_was_down_) ctx->ProcessMouseButtonUp(0, 0);
+    const bool swallow = drag_scroll_.update(ctx, pointer, down, pointer_was_down_);
+    if (!down && pointer_was_down_ && !swallow) ctx->ProcessMouseButtonUp(0, 0);
     pointer_was_down_ = down;
     ctx->Update();
 }
@@ -393,7 +394,8 @@ nlohmann::json UiSystem::dump() {
         for (Rml::Element* el : all) {
             std::string text = el->GetInnerRML();
             if (text.size() > 80) text = text.substr(0, 77) + "...";
-            elements[el->GetId()] = {{"visible", el->IsVisible(true)}, {"text", text}, {"document", d.path}};
+            auto& e = elements[el->GetId()] = {{"visible", el->IsVisible(true)}, {"text", text}, {"document", d.path}};
+            if (el->GetScrollHeight() > el->GetClientHeight() + 1.0f) e["scroll_top"] = el->GetScrollTop(); // scroll containers
         }
     }
     return {{"documents", docs}, {"elements", elements}};

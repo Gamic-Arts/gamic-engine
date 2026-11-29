@@ -1,0 +1,37 @@
+<rml>
+<head>
+    <title>Testbed scroll</title>
+    <link type="text/rcss" href="menu.rcss"/>
+    <style>
+        #list { display: block; height: 200dp; overflow-y: auto; margin-top: 8dp; }
+        #list .item { height: 40dp; margin: 0; border-bottom: 1dp #3ac8ff40; }
+        #list button { height: 40dp; }
+        scrollbarvertical { width: 6dp; }
+        scrollbarvertical sliderbar { background-color: #3ac8ff; min-height: 20dp; }
+        scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+    </style>
+</head>
+<body data-model="game">
+    <div id="panel">
+        <h1>SCROLL</h1>
+        <p id="plays">Played {{ plays }} times</p>
+        <div id="list">
+            <button id="list-play" data-event-click="action('play')">Play (in the list)</button>
+            <p class="item">Row 1</p>
+            <p class="item">Row 2</p>
+            <p class="item">Row 3</p>
+            <p class="item">Row 4</p>
+            <p class="item">Row 5</p>
+            <p class="item">Row 6</p>
+            <p class="item">Row 7</p>
+            <p class="item">Row 8</p>
+            <p class="item">Row 9</p>
+            <p class="item">Row 10</p>
+            <p class="item">Row 11</p>
+            <p class="item">Row 12</p>
+            <p class="item">Row 13</p>
+            <p class="item">Row 14</p>
+        </div>
+    </div>
+</body>
+</rml>

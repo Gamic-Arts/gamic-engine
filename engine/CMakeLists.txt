@@ -37,6 +37,7 @@ add_library(gamic_engine STATIC
     src/scenario/scenario.cpp
     src/ui/ui_model.cpp
     src/ui/ui_system.cpp
+    src/ui/ui_scroll.cpp
     src/world/serialize.cpp
     src/world/types.cpp
     src/world/world.cpp

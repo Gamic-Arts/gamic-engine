@@ -128,7 +128,7 @@ sprites from atlases (`Sprite` already supports sub-rects and nearest filtering)
    - outlined text (damage numbers) in `draw_text_font`;
    - RmlUi gradients, `box-shadow` and blur (render-interface shaders + offscreen layers; the screens
      use 19 gradients, 37 shadows, 7 blurs);
-   - touch drag/momentum scrolling in RmlUi containers (13 scroll views);
+   - ✅ touch drag/momentum scrolling in RmlUi containers (13 scroll views): `ui/ui_scroll.cpp`, `testbed_ui_scroll`;
    - localization: string tables, RML bindings, CJK font fallback (de, es-419, fr, ja, ko, pt-BR);
    - the native-plugin hook (see Decisions).
    A small tween/action system (scale/move/fade sequences) starts game-side and moves into the

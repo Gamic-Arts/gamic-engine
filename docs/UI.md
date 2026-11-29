@@ -88,6 +88,9 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
   `scrollbarvertical`, and unstyled it takes the content's width (flex rows collapse to a sliver as
   soon as the list overflows). Give it a width: `scrollbarvertical { width: 10dp; }` plus
   `slidertrack` / `sliderbar` colors.
+- Scroll containers scroll by dragging (touch-style, mouse too): a press that moves more than 10 px
+  inside one scrolls it instead of clicking, and it coasts after release (engine `ui/ui_scroll.cpp`;
+  `testbed_ui_scroll`). Dumps give each scrolled container's `scroll_top` under `/ui/elements/<id>`.
 - **Not supported by Gamic's renderer yet** (they need render-interface shaders and offscreen layers):
   `box-shadow`, gradient decorators (`linear-gradient`, `radial-gradient`, `conic-gradient`),
   `filter`/`backdrop-filter`. Use background colors, borders, images and `font-effect` instead.

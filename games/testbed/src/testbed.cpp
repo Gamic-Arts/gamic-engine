@@ -56,6 +56,7 @@ struct Testbed {
         g.load_start_scene("scenes/testbed.json");
         spawn_glow_ring(g);
         if (g.find("rml_menu")) g.ui_show(menu = g.ui_document("ui/testbed/menu.rml"));
+        if (g.find("rml_scroll")) g.ui_show(menu = g.ui_document("ui/testbed/scroll.rml"));
         if (auto jump = g.decode_audio("sounds/jump.wav", "jump.pcm")) decoded_frames = int(jump->frames);
         make_click_track(g);
     }

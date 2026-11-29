@@ -13,6 +13,7 @@
 
 #include <gamic/game_api.h>
 #include <gamic/math.h>
+#include "ui/ui_scroll.h"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -74,6 +75,7 @@ private:
     const TypeInfo* state_type_ = nullptr;
     std::vector<uint8_t>* state_ = nullptr;
     bool pointer_was_down_ = false;
+    DragScroll drag_scroll_;   // touch-style drag scrolling of overflow containers (ui_scroll.h)
     std::filesystem::file_time_type ui_mtime_{};
 };
 

@@ -77,6 +77,7 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 in.has_pointer = true;
                 in.pointer_x = p[0].get<float>();
                 in.pointer_y = p[1].get<float>();
+                in.finger = e.value("finger", 0u);
             } else {
                 in.action = e.at("action").get<std::string>();
             }

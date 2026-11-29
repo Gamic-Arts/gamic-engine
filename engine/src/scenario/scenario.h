@@ -25,6 +25,7 @@ struct ScenarioInput {
     std::string click;        // {"frame": N, "click": "#play"}: press at N, release at N+1 on a UI element
     std::string pick_file;    // {"frame": N, "pick_file": "path"}: as if chosen in a file dialog / dropped
     float pointer_x = 0, pointer_y = 0;
+    uint32_t finger = 0;       // pointer events: 0 = mouse, N > 0 = touch finger N (multi-touch)
 };
 
 struct ScenarioScreenshot {

@@ -86,13 +86,15 @@ int App::run_headless() {
         bool move;
         std::string click; // UI element id: press now, release next tick
         std::string pick_file;
+        uint32_t finger = 0; // pointer id (0 = mouse)
     };
     std::vector<Event> events;
     for (const auto& in : sc.input) {
         const double time = in.time >= 0 ? in.time : static_cast<double>(in.frame) * timestep_.step;
         const uint64_t deliver = in.deliver_frame >= 0 ? static_cast<uint64_t>(in.deliver_frame) : in.frame;
         if (in.has_pointer) {
-            events.push_back({deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move, in.click, in.pick_file});
+            events.push_back(
+                {deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move, in.click, in.pick_file, in.finger});
             continue;
         }
         int idx = action_map_.index_of_name(in.action);
@@ -164,12 +166,12 @@ int App::run_headless() {
                 push_action_event(ev.action, ev.down, ev.time, ev.frame);
             } else if (ev.move) {
                 pointer_pos_ = ev.pos;
-                push_pointer_event(GAMIC_POINTER_MOVE, 0, ev.pos, ev.time, ev.frame);
+                push_pointer_event(GAMIC_POINTER_MOVE, ev.finger, ev.pos, ev.time, ev.frame);
             } else {
                 pointer_pos_ = ev.pos;
                 pointer_raw_ = ev.down;
                 if (ev.down) pointer_latched_ = true;
-                push_pointer_event(ev.down ? GAMIC_POINTER_DOWN : GAMIC_POINTER_UP, 0, ev.pos, ev.time, ev.frame);
+                push_pointer_event(ev.down ? GAMIC_POINTER_DOWN : GAMIC_POINTER_UP, ev.finger, ev.pos, ev.time, ev.frame);
             }
         }
         if (f == sc.frames) break;

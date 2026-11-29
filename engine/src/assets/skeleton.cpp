@@ -131,8 +131,51 @@ static std::vector<Joint> sample_pose(const Skeleton& sk, const AnimClip* clip, 
     return pose;
 }
 
+// The globals of a pose (mesh space), parents before children.
+static void pose_globals(const Skeleton& sk, const std::vector<Joint>& pose, std::vector<Mat4>& global) {
+    global.resize(pose.size());
+    for (int i : sk.order) {
+        const Joint& j = pose[i];
+        global[i] = (j.parent >= 0 ? global[j.parent] : j.base) * mat4_trs(j.t, normalize(j.r), j.s);
+    }
+}
+
+// Two-bone IK (MaidWF's CharClip.TwoBone): the end joint to the target, the middle joint bending toward the hint,
+// bone lengths kept, blended by the weight. Rotations are changed in the pose's local frames; globals recomputed.
+static void apply_ik(const Skeleton& sk, std::vector<Joint>& pose, std::vector<Mat4>& global, const PoseIk& ik) {
+    auto pos = [&](int i) { return Vec3{global[i].at(0, 3), global[i].at(1, 3), global[i].at(2, 3)}; };
+    auto turn = [&](int i, Quat delta) {   // rotate joint i by `delta` in mesh space
+        const Mat4& parent = pose[i].parent >= 0 ? global[pose[i].parent] : pose[i].base;
+        const Quat pr = quat_from_mat(parent), world = normalize(delta * quat_from_mat(global[i]));
+        pose[i].r = normalize(conj(pr) * world);
+        pose_globals(sk, pose, global);
+    };
+    for (int c = 0; c < ik.count; ++c) {
+        const IkChain& ch = ik.chains[c];
+        const float k = std::clamp(ch.weight, 0.0f, 1.0f);
+        if (k <= 0.001f || ch.end < 0 || ch.end >= static_cast<int>(pose.size())) continue;
+        const int fore = pose[ch.end].parent, upper = fore >= 0 ? pose[fore].parent : -1;
+        if (upper < 0) continue;
+        const Vec3 sh = pos(upper), el = pos(fore), wr = pos(ch.end);
+        const Vec3 target = wr + (ch.target - wr) * k;
+        const float l1 = length(el - sh), l2 = length(wr - el);
+        const Vec3 v = target - sh;
+        if (dot(v, v) < 1e-8f || l1 < 1e-4f || l2 < 1e-4f) continue;
+        const float d = std::clamp(length(v), std::fabs(l1 - l2) + 1e-4f, l1 + l2 - 1e-4f);
+        const Vec3 ax = normalize_or_zero(v);
+        auto off_axis = [&](Vec3 p) { return p - ax * dot(p, ax); };
+        Vec3 bend = off_axis(ch.hint - sh);
+        if (dot(bend, bend) < 1e-8f) bend = off_axis(el - sh);
+        if (dot(bend, bend) < 1e-8f) continue;
+        const float along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+        const Vec3 want_el = el + (sh + ax * along + normalize_or_zero(bend) * std::sqrt(std::max(0.0f, l1 * l1 - along * along)) - el) * k;
+        turn(upper, from_to(el - sh, want_el - sh));
+        turn(fore, from_to(pos(ch.end) - pos(fore), sh + ax * d - pos(fore)));
+    }
+}
+
 void evaluate_pose_springs(const Skeleton& sk, const AnimClip* clip, float time, const Mat4& model, float dt,
-                           SpringState& st, std::vector<Mat4>& out, std::vector<Mat4>* globals, const PoseFade& fade) {
+                           SpringState& st, std::vector<Mat4>& out, std::vector<Mat4>* globals, const PoseFade& fade, const PoseIk& ik) {
     std::vector<Joint> pose = sample_pose(sk, clip, time, fade);
     const size_t n = pose.size();
     if (st.tail.size() != n) st = SpringState{std::vector<Vec3>(n), std::vector<Vec3>(n), false};
@@ -162,6 +205,7 @@ void evaluate_pose_springs(const Skeleton& sk, const AnimClip* clip, float time,
         global[i] = parent * mat4_trs(j.t, normalize(j.r), j.s);
     }
     st.ready = true;
+    if (ik.count) apply_ik(sk, pose, global, ik);
     out.resize(n);
     for (size_t i = 0; i < n; ++i) out[i] = global[i] * pose[i].inverse_bind;
     if (globals) *globals = global;
@@ -174,14 +218,11 @@ int Skeleton::joint(const char* name) const {
 }
 
 void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::vector<Mat4>& out, std::vector<Mat4>* globals,
-                   const PoseFade& fade) {
+                   const PoseFade& fade, const PoseIk& ik) {
     std::vector<Joint> pose = sample_pose(sk, clip, time, fade);
-    std::vector<Mat4> global(pose.size());
-    for (int i : sk.order) {
-        const Joint& j = pose[i];
-        Mat4 local = mat4_trs(j.t, normalize(j.r), j.s);
-        global[i] = j.parent >= 0 ? global[j.parent] * local : j.base * local;
-    }
+    std::vector<Mat4> global;
+    pose_globals(sk, pose, global);
+    if (ik.count) apply_ik(sk, pose, global, ik);
     out.resize(pose.size());
     for (size_t i = 0; i < pose.size(); ++i) out[i] = global[i] * pose[i].inverse_bind;
     if (globals) *globals = std::move(global);

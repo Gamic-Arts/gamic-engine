@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 21u
+#define GAMIC_ENGINE_API_VERSION 22u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -238,6 +238,17 @@ typedef struct GamicAttachment {
     GamicVec3 offset;
     GamicQuat rotation;
 } GamicAttachment;
+
+// Two-bone IK on this entity's skinned mesh, after the clip (hands on a held box, a foot on a step): each used
+// chain names its end joint (the hand, the foot; its parent bends, the grandparent turns), a target for it and
+// a hint the middle joint bends toward, both in the entity's model space (its Transform undone), and a weight
+// 0..1. An empty joint name ends the list.
+typedef struct GamicLimbIK {
+    char joint[4][32];
+    GamicVec3 target[4];
+    GamicVec3 hint[4];
+    float weight[4];
+} GamicLimbIK;
 
 // ---- Gamepad ------------------------------------------------------------------------------------
 // The analog part of a gamepad (buttons and stick directions bind to actions in input.json as "Pad:A",

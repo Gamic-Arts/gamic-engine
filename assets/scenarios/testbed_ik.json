@@ -1,0 +1,20 @@
+{
+  "description": "LimbIK: the left plant's tip joint (j3) reaches a point 0.7 m to the side, 1.1 m up (two-bone IK on j1-j2-j3 after its sway, bending toward the hint); the pink ball is attached to that joint. The right plant only sways.",
+  "game": "testbed",
+  "scene": "scenes/testbed_ik.json",
+  "frames": 30,
+  "screenshots": [
+    {
+      "frame": 24,
+      "path": "out/testbed_ik/ik.png",
+      "golden": "tests/golden/testbed_ik/ik.png"
+    }
+  ],
+  "expect": [
+    {
+      "path": "/entities/plant_ik/LimbIK/weight/0",
+      "op": "==",
+      "value": 1
+    }
+  ]
+}

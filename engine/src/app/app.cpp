@@ -35,7 +35,7 @@ double now_seconds() { return static_cast<double>(SDL_GetTicksNS()) * 1e-9; }
 const GamicTypeDesc* const kBuiltinTypes[] = {
     &type_desc<GamicTransform>(),    &type_desc<GamicSprite>(),    &type_desc<GamicMeshRenderer>(),
     &type_desc<GamicCamera>(),       &type_desc<GamicDirectionalLight>(), &type_desc<GamicRigidBody>(),
-    &type_desc<GamicCharacterController>(), &type_desc<GamicAnimator>(), &type_desc<GamicAttachment>(), &type_desc<GamicPostProcess>(),
+    &type_desc<GamicCharacterController>(), &type_desc<GamicAnimator>(), &type_desc<GamicAttachment>(), &type_desc<GamicLimbIK>(), &type_desc<GamicPostProcess>(),
     &type_desc<GamicParticleEmitter>(), &type_desc<GamicTrail>(),
 };
 } // namespace

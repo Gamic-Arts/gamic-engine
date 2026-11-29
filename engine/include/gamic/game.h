@@ -290,6 +290,8 @@ GAMIC_REFLECT_EX(GamicCharacterController, "CharacterController",
 GAMIC_REFLECT_EX(GamicAttachment, "Attachment", (GamicAttachment{0, "", {0, 0, 0}, {0, 0, 0, 1}}),
                  GAMIC_F_ENTITY(GamicAttachment, target), GAMIC_F(GamicAttachment, joint), GAMIC_F(GamicAttachment, offset),
                  GAMIC_F(GamicAttachment, rotation))
+GAMIC_REFLECT_EX(GamicLimbIK, "LimbIK", (GamicLimbIK{}), GAMIC_F(GamicLimbIK, joint), GAMIC_F(GamicLimbIK, target),
+                 GAMIC_F(GamicLimbIK, hint), GAMIC_F(GamicLimbIK, weight))
 GAMIC_REFLECT_EX(GamicAnimator, "Animator", (GamicAnimator{"", 0.0f, 1.0f, true, true, 0.0f, {0}, "", 0.0f, 1.0f, ""}), GAMIC_F(GamicAnimator, clip),
                 GAMIC_F(GamicAnimator, time), GAMIC_F(GamicAnimator, speed), GAMIC_F(GamicAnimator, loop),
                 GAMIC_F(GamicAnimator, playing), GAMIC_F(GamicAnimator, fade), GAMIC_F(GamicAnimator, library), GAMIC_F(GamicAnimator, fading),
@@ -309,4 +311,5 @@ using RigidBody = GamicRigidBody;
 using CharacterController = GamicCharacterController;
 using Animator = GamicAnimator;
 using Attachment = GamicAttachment;
+using LimbIK = GamicLimbIK;
 } // namespace gamic

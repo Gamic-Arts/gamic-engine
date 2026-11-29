@@ -79,8 +79,19 @@ struct PoseFade {
     float from_time = 0;
     float weight = 1;
 };
+// Two-bone IK after the clip: `end` (a hand, a foot) reaches `target` with its middle joint bending toward
+// `hint` (both in the mesh's space), bone lengths kept, blended by weight (LimbIK, game_api.h).
+struct IkChain {
+    int end = -1;
+    Vec3 target, hint;
+    float weight = 0;
+};
+struct PoseIk {
+    const IkChain* chains = nullptr;
+    int count = 0;
+};
 void evaluate_pose(const Skeleton& skeleton, const AnimClip* clip, float time, std::vector<Mat4>& out,
-                   std::vector<Mat4>* globals = nullptr, const PoseFade& fade = {});   // globals: each joint's mesh-space pose
+                   std::vector<Mat4>* globals = nullptr, const PoseFade& fade = {}, const PoseIk& ik = {});   // globals: each joint's mesh-space pose
 
 // Spring bones carry state between frames (their tails, in world space), per drawn entity.
 struct SpringState {
@@ -90,7 +101,8 @@ struct SpringState {
 // evaluate_pose plus the skeleton's spring joints, simulated for `dt` seconds in world space (`model` is the
 // entity's matrix, so walking swings them). Render-only: never feeds back into the simulation.
 void evaluate_pose_springs(const Skeleton& skeleton, const AnimClip* clip, float time, const Mat4& model, float dt,
-                           SpringState& state, std::vector<Mat4>& out, std::vector<Mat4>* globals = nullptr, const PoseFade& fade = {});
+                           SpringState& state, std::vector<Mat4>& out, std::vector<Mat4>* globals = nullptr, const PoseFade& fade = {},
+                           const PoseIk& ik = {});
 
 // Loads a glTF whose first skinned primitive defines the mesh. `skinned` is false (and nothing is
 // written) if the file has no skin; callers then use the static loader.

@@ -134,6 +134,7 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
     }
     const GamicComponentId mesh_ids[] = {kT, kMesh};
     const GamicComponentId kAnim = component_id<GamicAnimator>();
+    const GamicComponentId kIk = component_id<GamicLimbIK>();
     std::vector<Mat4> pose;
     const double now = (static_cast<double>(tick_) + alpha) * timestep_.step;
     const float spring_dt = springs_time_ < 0 ? 0.0f : static_cast<float>(std::max(0.0, now - springs_time_));
@@ -163,10 +164,17 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
             const Mat4 model = mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
             PoseFade fade;
             if (an && an->fading[0]) fade = {src->clip(an->fading), an->fading_time, an->blend};
+            IkChain chains[4];
+            PoseIk ik;
+            if (const auto* li = static_cast<GamicLimbIK*>(world_.get(e, kIk)))
+                for (int c = 0; c < 4 && li->joint[c][0]; ++c)
+                    chains[ik.count++] = {sk->joint(li->joint[c]), {li->target[c].x, li->target[c].y, li->target[c].z},
+                                          {li->hint[c].x, li->hint[c].y, li->hint[c].z}, li->weight[c]};
+            ik.chains = chains;
             if (sk->has_springs)
-                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose, globals, fade);
+                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose, globals, fade, ik);
             else
-                evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose, globals, fade);
+                evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose, globals, fade, ik);
             joints = &pose;
             if (it != posed.end()) it->second.model = model, it->second.sk = sk;
         }

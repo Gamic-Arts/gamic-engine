@@ -161,7 +161,8 @@ private:
     bool fit_short_side_ = false; // config/display.json "fit": "short_side"
     int short_side_ = 720;
     void fit_to_window();
-    float resolution_ = 1;   // GamicGraphics.resolution: share of the window's pixels rendered
+    float resolution_ = 1;
+    bool text_active_ = false;   // a UI text field has focus: SDL text input on, keyboard actions off   // GamicGraphics.resolution: share of the window's pixels rendered
     void update_safe_area();
     float safe_[4] = {}; // safe-area insets, virtual px: left, top, right, bottom
     std::string screenshot_request_;

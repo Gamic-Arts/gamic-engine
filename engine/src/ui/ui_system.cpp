@@ -339,7 +339,25 @@ void UiSystem::begin_tick(double time, Vec2 pointer, bool down) {
     const bool swallow = drag_scroll_.update(ctx, pointer, down, pointer_was_down_);
     if (!down && pointer_was_down_ && !swallow) ctx->ProcessMouseButtonUp(0, 0);
     pointer_was_down_ = down;
+    for (int k : keys_in_) {
+        using KI = Rml::Input::KeyIdentifier;
+        static constexpr KI kMap[] = {KI::KI_BACK, KI::KI_DELETE, KI::KI_LEFT, KI::KI_RIGHT, KI::KI_HOME, KI::KI_END, KI::KI_RETURN};
+        ctx->ProcessKeyDown(kMap[k], 0);
+        ctx->ProcessKeyUp(kMap[k], 0);
+    }
+    if (!text_in_.empty()) ctx->ProcessTextInput(Rml::String(text_in_));
+    keys_in_.clear(), text_in_.clear();
     ctx->Update();
+}
+
+bool UiSystem::text_focused() const {
+    auto* ctx = static_cast<Rml::Context*>(context_);
+    Rml::Element* e = ctx ? ctx->GetFocusElement() : nullptr;
+    if (!e) return false;
+    if (e->GetTagName() == "textarea") return true;
+    if (e->GetTagName() != "input") return false;
+    const Rml::String type = e->GetAttribute<Rml::String>("type", "text");
+    return type == "text" || type == "password";
 }
 
 void UiSystem::end_tick() {

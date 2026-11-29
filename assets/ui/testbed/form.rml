@@ -1,0 +1,14 @@
+<rml>
+<head>
+    <title>Testbed form</title>
+    <link type="text/rcss" href="menu.rcss"/>
+</head>
+<body data-model="game">
+    <!-- A text field bound to the state (typed per tick: scenario {"text": ...} / {"key": "Backspace"}, the keyboard windowed) -->
+    <div id="panel">
+        <h1>NAME</h1>
+        <input type="text" id="name" maxlength="12" data-value="typed"/>
+        <p id="echo">Hello {{ typed }}</p>
+    </div>
+</body>
+</rml>

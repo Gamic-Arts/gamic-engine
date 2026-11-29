@@ -1,0 +1,19 @@
+{
+  "description": "Typing into an RmlUi text field: click it to focus it, type text (per tick, like the pointer), Backspace deletes, and the field is bound two-way to a char[] in the game state; while it has focus the keyboard is not game actions.",
+  "game": "testbed",
+  "scene": "scenes/testbed_form.json",
+  "frames": 40,
+  "input": [
+    {"frame": 5, "click": "#name"},
+    {"frame": 10, "text": "Maid42"},
+    {"frame": 14, "key": "Backspace"},
+    {"frame": 16, "text": "7"}
+  ],
+  "screenshots": [{"frame": 30, "path": "out/testbed_typing/form.png", "golden": "tests/golden/testbed_typing/form.png"}],
+  "expect": [
+    {"frame": 12, "path": "/state/typed", "op": "==", "value": "Maid42"},
+    {"frame": 15, "path": "/state/typed", "op": "==", "value": "Maid4"},
+    {"path": "/state/typed", "op": "==", "value": "Maid47"},
+    {"path": "/ui/elements/echo/text", "op": "==", "value": "Hello Maid47"}
+  ]
+}

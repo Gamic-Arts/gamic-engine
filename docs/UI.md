@@ -105,3 +105,12 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - **Not supported by Gamic's renderer yet** (they need render-interface shaders and offscreen layers):
   `box-shadow`, gradient decorators (`linear-gradient`, `radial-gradient`, `conic-gradient`),
   `filter`/`backdrop-filter`. Use background colors, borders, images and `font-effect` instead.
+
+## Text fields
+
+`<input type="text">` (and `password`, `<textarea>`) take typing: bind them two-way to a `char[N]` with
+`data-value`. Typing is per tick like the pointer: a click focuses the field, then typed text and the editing keys
+(Backspace, Delete, Left, Right, Home, End, Enter) reach it at the next tick. While a text field has focus the engine
+turns the OS text input on (the on-screen keyboard on phones) and the keyboard stops driving game actions, so
+typing "wasd" does not walk. Scenarios: `{"frame": N, "click": "#field"}`, then `{"frame": N, "text": "AB12"}` and
+`{"frame": N, "key": "Backspace"}` (testbed_typing.json).

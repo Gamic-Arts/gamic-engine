@@ -64,6 +64,7 @@ struct Testbed {
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
     uint32_t menu = 0;            // UI document id
+    char typed[16] = {};          // the form's text field (scenes/testbed_form.json), bound two-way
 
     void init(Game& g) {
         g.create_mesh("arch", meshes::torus(7.0f, 0.3f, 48, 10, kPi)); // before the scene refers to "gen:arch"
@@ -71,6 +72,7 @@ struct Testbed {
         spawn_glow_ring(g);
         if (g.find("rml_menu")) g.ui_show(menu = g.ui_document("ui/testbed/menu.rml"));
         if (g.find("rml_scroll")) g.ui_show(menu = g.ui_document("ui/testbed/scroll.rml"));
+        if (g.find("rml_form")) g.ui_show(menu = g.ui_document("ui/testbed/form.rml"));
         if (auto jump = g.decode_audio("sounds/jump.wav", "jump.pcm")) decoded_frames = int(jump->frames);
         make_click_track(g);
     }
@@ -263,6 +265,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, volume, play_ticks, menu, mouse_x, wheel)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, volume, play_ticks, menu, typed, mouse_x, wheel)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

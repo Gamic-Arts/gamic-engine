@@ -27,8 +27,17 @@ namespace gamic {
 class Renderer;
 class Assets;
 
+// Editing keys a focused text field takes (queued by the app or a scenario, applied at the next tick).
+enum class UiKey { Backspace, Delete, Left, Right, Home, End, Enter };
+
 class UiSystem {
 public:
+    // Typing (per tick like the pointer, so scenarios can script it): text for the focused text field, and its
+    // editing keys. text_focused: a text <input> or <textarea> has focus (the app turns the OS keyboard on and
+    // stops reading game actions from the keyboard meanwhile).
+    void queue_text(const std::string& utf8) { text_in_ += utf8; }
+    void queue_key(UiKey k) { keys_in_.push_back(static_cast<int>(k)); }
+    bool text_focused() const;
     UiSystem();
     ~UiSystem();
     bool init(Renderer* renderer, Assets* assets, int width, int height, const std::string& assets_dir, std::string* error);
@@ -81,6 +90,8 @@ private:
     const TypeInfo* state_type_ = nullptr;
     std::vector<uint8_t>* state_ = nullptr;
     bool pointer_was_down_ = false;
+    std::string text_in_;          // typed this tick (UTF-8), for the focused text field
+    std::vector<int> keys_in_;     // editing keys this tick (UiKey)
     float scale_ = 1;
     int vw_ = 1280, vh_ = 720;
     DragScroll drag_scroll_;   // touch-style drag scrolling of overflow containers (ui_scroll.h)

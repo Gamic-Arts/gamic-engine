@@ -96,6 +96,8 @@ int App::run_headless() {
         float mic_level = -1;
         int pad_stick = -1;
         float pad_x = 0, pad_y = 0;
+        std::string text;
+        int ui_key = -1;
     };
     std::vector<Event> events;
     for (const auto& in : sc.input) {
@@ -104,7 +106,7 @@ int App::run_headless() {
         if (in.has_pointer) {
             events.push_back(
                 {deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move, in.click, in.pick_file, in.finger, in.command,
-                 in.has_mouse, in.mouse_dx, in.mouse_dy, in.wheel, in.right, in.speech, in.speech_final, in.mic_level, in.pad_stick, in.pad_x, in.pad_y});
+                 in.has_mouse, in.mouse_dx, in.mouse_dy, in.wheel, in.right, in.speech, in.speech_final, in.mic_level, in.pad_stick, in.pad_x, in.pad_y, in.text, in.ui_key});
             continue;
         }
         int idx = action_map_.index_of_name(in.action);
@@ -115,7 +117,7 @@ int App::run_headless() {
                        static_cast<unsigned long long>(in.frame), known.c_str());
             return kExitSetup;
         }
-        events.push_back({deliver, idx, in.down, {}, time, false, {}, {}, 0, {}, false, 0, 0, 0, -1, {}, true, -1, -1, 0, 0});
+        events.push_back({deliver, idx, in.down, {}, time, false, {}, {}, 0, {}, false, 0, 0, 0, -1, {}, true, -1, -1, 0, 0, {}, -1});
     }
     std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.frame < b.frame; });
 
@@ -174,6 +176,14 @@ int App::run_headless() {
                 gamepads_.simulate(ev.pad_stick == 0, {ev.pad_x, ev.pad_y});
                 continue;
             }
+            if (!ev.text.empty()) {
+                ui_.queue_text(ev.text);
+                continue;
+            }
+            if (ev.ui_key >= 0) {
+                ui_.queue_key(static_cast<UiKey>(ev.ui_key));
+                continue;
+            }
             if (ev.mic_level >= 0) {
                 mic_.set_level(ev.mic_level);
                 continue;
@@ -196,7 +206,7 @@ int App::run_headless() {
                 pointer_pos_ = c;
                 pointer_raw_ = pointer_latched_ = true;
                 push_pointer_event(GAMIC_POINTER_DOWN, 0, c, ev.time, f);
-                Event up{f + 1, -1, false, c, ev.time + timestep_.step, false, {}, {}, 0, {}, false, 0, 0, 0, -1, {}, true, -1, -1, 0, 0};
+                Event up{f + 1, -1, false, c, ev.time + timestep_.step, false, {}, {}, 0, {}, false, 0, 0, 0, -1, {}, true, -1, -1, 0, 0, {}, -1};
                 auto at = std::upper_bound(events.begin() + static_cast<long>(next_event), events.end(), up,
                                            [](const Event& a, const Event& b) { return a.frame < b.frame; });
                 events.insert(at, up);

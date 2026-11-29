@@ -78,6 +78,21 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 out.input.push_back(std::move(in));
                 continue;
             }
+            if (e.contains("text") && e["text"].is_string()) {
+                in.text = e["text"].get<std::string>();
+                in.has_pointer = true; // not an action
+                out.input.push_back(std::move(in));
+                continue;
+            }
+            if (e.contains("key") && e["key"].is_string()) {
+                static const char* kKeys[] = {"Backspace", "Delete", "Left", "Right", "Home", "End", "Enter"};
+                const std::string k = e["key"].get<std::string>();
+                for (int i = 0; i < 7; ++i) if (k == kKeys[i]) in.ui_key = i;
+                if (in.ui_key < 0) return fail(error, "\"key\" \"" + k + "\": use Backspace, Delete, Left, Right, Home, End or Enter");
+                in.has_pointer = true; // not an action
+                out.input.push_back(std::move(in));
+                continue;
+            }
             if (e.contains("mic_level")) {
                 in.mic_level = e["mic_level"].get<float>();
                 in.has_pointer = true; // not an action

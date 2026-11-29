@@ -460,7 +460,7 @@ nlohmann::json App::dump() {
 // ---- Windowed ---------------------------------------------------------------------------------
 void App::sample_keyboard() {
     const bool* keys = SDL_GetKeyboardState(nullptr);
-    bool block = fly_cam_ || inspector_.wants_keyboard();
+    bool block = fly_cam_ || inspector_.wants_keyboard() || text_active_;
     for (int a = 0; a < action_map_.count(); ++a) {
         bool down = latched_down_[a] != 0 || injected_[a] != 0;
         if (!block)
@@ -547,9 +547,27 @@ int App::windowed_end() {
 bool App::windowed_frame() {
     std::string& screenshot_request = screenshot_request_;
     fit_to_window();
+    if (const bool typing = ui_.text_focused(); typing != text_active_) {   // a text field took or lost focus: the OS keyboard
+        text_active_ = typing;
+        if (typing) SDL_StartTextInput(window_);
+        else SDL_StopTextInput(window_);
+    }
     {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+            if (text_active_ && e.type == SDL_EVENT_TEXT_INPUT) ui_.queue_text(e.text.text);
+            if (text_active_ && e.type == SDL_EVENT_KEY_DOWN) {   // editing keys (repeats too: hold Backspace)
+                switch (e.key.scancode) {
+                case SDL_SCANCODE_BACKSPACE: ui_.queue_key(UiKey::Backspace); break;
+                case SDL_SCANCODE_DELETE: ui_.queue_key(UiKey::Delete); break;
+                case SDL_SCANCODE_LEFT: ui_.queue_key(UiKey::Left); break;
+                case SDL_SCANCODE_RIGHT: ui_.queue_key(UiKey::Right); break;
+                case SDL_SCANCODE_HOME: ui_.queue_key(UiKey::Home); break;
+                case SDL_SCANCODE_END: ui_.queue_key(UiKey::End); break;
+                case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: ui_.queue_key(UiKey::Enter); break;
+                default: break;
+                }
+            }
             if (inspector_.process_event(e)) continue;
             if (e.type == SDL_EVENT_QUIT) quit_ = true;
             if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) platform_.push_picked_file(e.drop.data);
@@ -583,7 +601,7 @@ bool App::windowed_frame() {
                 if (kind == GAMIC_POINTER_UP) pointer_raw_ = false;
             }
             if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat && !fly_cam_ &&
-                !inspector_.wants_keyboard())
+                !inspector_.wants_keyboard() && !text_active_)   // typing in a text field: the keys are not game actions
                 for (int a = 0; a < action_map_.count(); ++a)
                     for (int sc : action_map_.scancodes(a))
                         if (sc == static_cast<int>(e.key.scancode)) push_action_event(a, e.type == SDL_EVENT_KEY_DOWN, ev_time);
@@ -610,7 +628,7 @@ bool App::windowed_frame() {
                 fly_yaw_ -= e.motion.xrel * 0.004f;
                 fly_pitch_ = clampf(fly_pitch_ - e.motion.yrel * 0.004f, -1.5f, 1.5f);
             }
-            if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat) continue;
+            if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat || text_active_) continue;
 #ifndef GAMIC_SHIPPING // dev hotkeys
             switch (e.key.scancode) {
             case SDL_SCANCODE_ESCAPE: quit_ = true; break;

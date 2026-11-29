@@ -1,0 +1,102 @@
+{
+  "game": "testbed",
+  "description": "Skinned vertex colors and materials: the same swaying stalk (COLOR_0 bands) drawn by the built-in lit shader (left) and by a game material (right, materials/vertex_tint.json).",
+  "entities": [
+    {
+      "name": "fixed_camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.6,
+            4.5
+          ],
+          "rotation": {
+            "euler": [
+              -8,
+              0,
+              0
+            ]
+          }
+        },
+        "Camera": {}
+      }
+    },
+    {
+      "name": "sun",
+      "components": {
+        "DirectionalLight": {
+          "shadow_extent": 8
+        }
+      }
+    },
+    {
+      "name": "floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            20,
+            1,
+            20
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "color": "#5b7a55"
+        },
+        "RigidBody": {
+          "half_extents": [
+            10,
+            0.5,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "name": "plant_builtin",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.8,
+            0,
+            0
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "models/plant_colors.gltf"
+        },
+        "Animator": {
+          "clip": "sway",
+          "loop": true
+        }
+      }
+    },
+    {
+      "name": "plant_material",
+      "components": {
+        "Transform": {
+          "position": [
+            0.8,
+            0,
+            0
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "models/plant_colors.gltf",
+          "material": "materials/vertex_tint.json",
+          "color": "#ffffff"
+        },
+        "Animator": {
+          "clip": "sway",
+          "loop": true
+        }
+      }
+    }
+  ]
+}

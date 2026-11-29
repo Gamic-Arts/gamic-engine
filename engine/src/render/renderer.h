@@ -224,8 +224,10 @@ private:
     struct GpuMaterial {
         MaterialDesc desc;
         wgpu::RenderPipeline pipeline;
+        wgpu::RenderPipeline pipeline_skinned; // the same shader over material_skinned.wgsl (skinned meshes)
         std::filesystem::file_time_type mtime{};
         bool ok = false;
+        bool skinned_ok = false;
     };
     struct Pipelines {
         wgpu::RenderPipeline mesh, mesh_skinned, shadow, shadow_skinned, sprite_world, line, fx_alpha, fx_add;
@@ -266,6 +268,7 @@ private:
     // renderer_pipelines.cpp: shader loading, built-in pipelines, materials
     bool build_pipelines(std::string* error);
     bool build_material(GpuMaterial& m, std::string* error);
+    void build_material_skinned(GpuMaterial& m, const std::string& body, const wgpu::PipelineLayout& pl);
     std::string load_shader_source(const std::string& name, std::string* error) const;
     wgpu::ShaderModule compile(const std::string& source, const std::string& label, int prelude_lines, std::string* error);
 

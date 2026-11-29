@@ -14,7 +14,7 @@ struct VSOut {
     @location(2) uv: vec2f,
     @location(3) light_pos: vec4f,
     @location(4) @interpolate(flat) instance: u32,
-    @location(5) color: vec4f, // vertex color (white for skinned meshes and meshes without one)
+    @location(5) color: vec4f, // vertex color (glTF COLOR_0; white for meshes without one)
 };
 
 fn finish(p: vec4f, n: vec4f, uv: vec2f, ii: u32, color: vec4f) -> VSOut {
@@ -39,10 +39,10 @@ fn vs_main(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv:
 
 @vertex
 fn vs_skinned(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
-              @location(3) joint_ids: vec4u, @location(4) weights: vec4f,
+              @location(3) joint_ids: vec4u, @location(4) weights: vec4f, @location(5) color: vec4f,
               @builtin(instance_index) ii: u32) -> VSOut {
     let skin = skin_matrix(joint_ids, weights);
-    return finish(skin * vec4f(pos, 1.0), skin * vec4f(normal, 0.0), uv, ii, vec4f(1.0));
+    return finish(skin * vec4f(pos, 1.0), skin * vec4f(normal, 0.0), uv, ii, color);
 }
 
 // Depth-compare of the 4 texels around uv, blended bilinearly: what a LessEqual comparison sampler

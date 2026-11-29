@@ -184,7 +184,7 @@ bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton&
     for (cgltf_size pi = 0; pi < mesh_node->mesh->primitives_count; ++pi) {
         const cgltf_primitive& prim = mesh_node->mesh->primitives[pi];
         if (prim.type != cgltf_primitive_type_triangles) continue;
-        const cgltf_accessor *pos = nullptr, *nrm = nullptr, *uv = nullptr, *jnt = nullptr, *wgt = nullptr;
+        const cgltf_accessor *pos = nullptr, *nrm = nullptr, *uv = nullptr, *jnt = nullptr, *wgt = nullptr, *col = nullptr;
         for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
             const cgltf_attribute& at = prim.attributes[a];
             if (at.type == cgltf_attribute_type_position) pos = at.data;
@@ -192,6 +192,7 @@ bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton&
             else if (at.type == cgltf_attribute_type_texcoord && at.index == 0) uv = at.data;
             else if (at.type == cgltf_attribute_type_joints && at.index == 0) jnt = at.data;
             else if (at.type == cgltf_attribute_type_weights && at.index == 0) wgt = at.data;
+            else if (at.type == cgltf_attribute_type_color && at.index == 0) col = at.data;
         }
         if (!pos || !jnt || !wgt) continue;
         auto base = static_cast<uint32_t>(mesh.vertices.size());
@@ -204,6 +205,9 @@ bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton&
             if (uv) cgltf_accessor_read_float(uv, v, t, 2);
             cgltf_accessor_read_uint(jnt, v, ji, 4);
             cgltf_accessor_read_float(wgt, v, w, 4);
+            float c[4] = {1, 1, 1, 1};
+            if (col) cgltf_accessor_read_float(col, v, c, col->type == cgltf_type_vec3 ? 3 : 4);
+            for (int k = 0; k < 4; ++k) sv.color[k] = static_cast<uint8_t>(std::lround(std::clamp(c[k], 0.0f, 1.0f) * 255.0f));
             float sum = w[0] + w[1] + w[2] + w[3];
             for (int k = 0; k < 4; ++k) {
                 sv.joints[k] = static_cast<uint8_t>(std::min<cgltf_uint>(ji[k], kMaxJoints - 1));

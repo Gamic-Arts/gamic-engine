@@ -3,6 +3,7 @@
   textures/player.png, orb.png, checker.png, crate.png, glow.png
   models/gem.gltf            (octahedron, embedded buffer; exercises the glTF loader)
   models/plant.gltf          (4-joint skinned stalk with "sway" + "bounce" clips; exercises skinning)
+  models/plant_colors.gltf   (the same with COLOR_0 bands; skinned vertex colors and materials)
   sounds/jump.wav
 """
 import base64, math, os, struct, sys, wave, zlib
@@ -110,11 +111,12 @@ def write_gem(rel):
         json.dump(gltf, f, indent=1)
 
 
-def write_skinned_plant(rel):
-    """4-joint chain (y = 0, 0.5, 1.0, 1.5), 8-sided tapered stalk, clips "sway" (1.6s) and "bounce" (0.8s)."""
+def write_skinned_plant(rel, colors=False):
+    """colors: COLOR_0 bands up the stalk (red, yellow, green, blue). 4-joint chain (y = 0, 0.5, 1.0, 1.5), 8-sided tapered stalk, clips "sway" (1.6s) and "bounce" (0.8s)."""
     import json
     sides, rings, height = 8, 9, 2.0
-    pos, nrm, uv, jnt, wgt, idx = [], [], [], [], [], []
+    pos, nrm, uv, jnt, wgt, idx, col = [], [], [], [], [], [], []
+    bands = [(1, .2, .2, 1), (1, .85, .2, 1), (.2, .9, .3, 1), (.25, .45, 1, 1)]
     for r in range(rings):
         y = height * r / (rings - 1)
         w = 0.2 * (1.0 - y / 2.6)
@@ -125,6 +127,7 @@ def write_skinned_plant(rel):
             nx, nz = math.cos(a), math.sin(a)
             pos += [nx * w, y, nz * w]
             nrm += [nx, 0.0, nz]
+            col += bands[min(int(y / height * 4), 3)]
             uv += [k / sides, 1.0 - y / height]
             nxt = min(seg + 1, 3)
             jnt += [seg, nxt, 0, 0]
@@ -137,6 +140,7 @@ def write_skinned_plant(rel):
             b0, b1 = a0 + sides, a1 + sides
             idx += [a0, b0, a1, a1, b0, b1]
     tip = len(pos) // 3
+    col += bands[3]
     pos += [0.0, height + 0.15, 0.0]; nrm += [0.0, 1.0, 0.0]; uv += [0.5, 0.0]; jnt += [3, 0, 0, 0]; wgt += [1, 0, 0, 0]
     top = (rings - 1) * sides
     for k in range(sides):
@@ -163,6 +167,7 @@ def write_skinned_plant(rel):
     a_jnt = add(jnt, "B", 5121, "VEC4", count)
     a_wgt = add(wgt, "f", 5126, "VEC4", count)
     a_idx = add(idx, "H", 5123, "SCALAR", len(idx))
+    a_col = add(col, "f", 5126, "VEC4", count) if colors else None
     ibm = []
     for j in range(4):
         ibm += [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.5 * j, 0, 1]
@@ -214,7 +219,8 @@ def write_skinned_plant(rel):
         ],
         "skins": [{"joints": [1, 2, 3, 4], "inverseBindMatrices": a_ibm, "skeleton": 1}],
         "meshes": [{"name": "plant", "primitives": [{"attributes": {
-            "POSITION": a_pos, "NORMAL": a_nrm, "TEXCOORD_0": a_uv, "JOINTS_0": a_jnt, "WEIGHTS_0": a_wgt},
+            "POSITION": a_pos, "NORMAL": a_nrm, "TEXCOORD_0": a_uv, "JOINTS_0": a_jnt, "WEIGHTS_0": a_wgt,
+            **({"COLOR_0": a_col} if colors else {})},
             "indices": a_idx}]}],
         "animations": animations,
         "buffers": [{"byteLength": len(blob),
@@ -262,5 +268,6 @@ write_png("textures/crate.png", 32, 32, crate)
 write_png("textures/glow.png", 64, 64, glow)
 write_gem("models/gem.gltf")
 write_skinned_plant("models/plant.gltf")
+write_skinned_plant("models/plant_colors.gltf", colors=True)
 write_wav("sounds/jump.wav", 0.22, sweep(220, 520, 0.22, square=True))
 print("wrote assets under", os.path.normpath(ROOT), file=sys.stderr)

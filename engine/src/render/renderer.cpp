@@ -278,9 +278,12 @@ void Renderer::draw_mesh_batches(const wgpu::RenderPassEncoder& pass, bool shado
         const wgpu::RenderPipeline* pipe;
         if (shadow_pass) {
             pipe = b.skinned ? &pipes_.shadow_skinned : &pipes_.shadow;
-        } else if (b.material && !b.skinned) {
-            const bool ok = b.material < materials_.size() && materials_[b.material].ok && !materials_[b.material].desc.post;
-            pipe = ok ? &materials_[b.material].pipeline : &pipes_.mesh; // broken material: built-in look (error is logged)
+        } else if (b.material) {
+            const bool ok = b.material < materials_.size() && materials_[b.material].ok && !materials_[b.material].desc.post &&
+                            (!b.skinned || materials_[b.material].skinned_ok);
+            // broken material: the built-in look (the error is logged)
+            pipe = ok ? (b.skinned ? &materials_[b.material].pipeline_skinned : &materials_[b.material].pipeline)
+                      : (b.skinned ? &pipes_.mesh_skinned : &pipes_.mesh);
         } else {
             pipe = b.skinned ? &pipes_.mesh_skinned : &pipes_.mesh;
         }

@@ -18,6 +18,7 @@ struct SkinnedVertex {
     float u, v;
     uint8_t joints[4];
     float weights[4];
+    uint8_t color[4]; // glTF COLOR_0 as RGBA8 (white when the mesh has none)
 };
 
 struct SkinnedMeshData {

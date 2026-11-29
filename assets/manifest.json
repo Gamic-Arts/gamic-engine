@@ -32,6 +32,14 @@
       "shader": "shaders/sky.wgsl",
       "type": "material"
     },
+    "materials/vertex_tint.json": {
+      "blend": "opaque",
+      "bytes": 41,
+      "post": false,
+      "sha1": "0de67b7f29538d8700b19bff952ec8c6db77e42b",
+      "shader": "shaders/vertex_tint.wgsl",
+      "type": "material"
+    },
     "models/gem.gltf": {
       "bytes": 1639,
       "sha1": "b885c68d2fc8676ca239585ca88ab4eea111a07c",
@@ -47,6 +55,18 @@
       },
       "joints": 4,
       "sha1": "00c6af98dc1876243a3c381e7c1e1398916129b8",
+      "triangles": 136,
+      "type": "mesh",
+      "vertices": 73
+    },
+    "models/plant_colors.gltf": {
+      "bytes": 14696,
+      "clips": {
+        "bounce": 0.8,
+        "sway": 1.6
+      },
+      "joints": 4,
+      "sha1": "46108c25f5f0d2105dee6d032890addf4f7af3f1",
       "triangles": 136,
       "type": "mesh",
       "vertices": 73
@@ -85,6 +105,16 @@
       ],
       "lines": 23,
       "sha1": "2d70e2abf48b219b20ea6b53275997c43e4556b6",
+      "type": "shader"
+    },
+    "shaders/vertex_tint.wgsl": {
+      "bytes": 709,
+      "functions": [
+        "fs_main",
+        "vs_main"
+      ],
+      "lines": 16,
+      "sha1": "fc97df6470c58f0ac32712ed8f27666e5ef15b8d",
       "type": "shader"
     },
     "sounds/jump.wav": {

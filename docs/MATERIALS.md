@@ -38,6 +38,11 @@ The engine puts `engine/shaders/material.wgsl` in front of your file, so you can
 | helpers | `world_position(v)`, `world_normal(v)`, `clip_position(world)`, `camera_position()`, `time()`, `apply_fog(color, world)` |
 | `albedo`, `albedo_smp` | MeshRenderer.texture (white if none) |
 
+Materials run on skinned meshes too (Animator): the engine compiles the same file over a second
+prelude (`engine/shaders/material_skinned.wgsl`) whose `VertexIn` also has `joints`/`weights` and whose
+`world_position` / `world_normal` apply the skin, so a shader written against the helpers works on both.
+Skinned meshes carry glTF `COLOR_0` like static ones (`testbed_skinned_material`).
+
 Define `@vertex fn vs_main(v: VertexIn) -> YourOut` (YourOut has `@builtin(position)`) and
 `@fragment fn fs_main(i: YourOut) -> @location(0) vec4f`. The scene is HDR: values above 1 glow
 when bloom is on. Example (`assets/shaders/glow.wgsl`):

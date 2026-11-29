@@ -14,7 +14,8 @@ namespace gamic {
 namespace {
 
 const char* const kEngineShaders[] = {"common.wgsl", "mesh.wgsl",     "shadow.wgsl",   "sprite.wgsl",        "line.wgsl", "fx.wgsl",
-                                      "blit.wgsl",   "post.wgsl",     "material.wgsl", "post_material.wgsl", "ui.wgsl"};
+                                      "blit.wgsl",   "post.wgsl",     "material.wgsl", "post_material.wgsl", "ui.wgsl",
+                                      "material_skinned.wgsl"};
 
 int count_lines(const std::string& s) {
     int n = 0;
@@ -220,7 +221,8 @@ bool Renderer::build_pipelines(std::string* error) {
                                                 attr(VF::Float32x3, offsetof(SkinnedVertex, nx), 1),
                                                 attr(VF::Float32x2, offsetof(SkinnedVertex, u), 2),
                                                 attr(VF::Uint8x4, offsetof(SkinnedVertex, joints), 3),
-                                                attr(VF::Float32x4, offsetof(SkinnedVertex, weights), 4)};
+                                                attr(VF::Float32x4, offsetof(SkinnedVertex, weights), 4),
+                                                attr(VF::Unorm8x4, offsetof(SkinnedVertex, color), 5)};
     const wgpu::VertexAttribute skin_shadow_attrs[] = {attr(VF::Float32x3, offsetof(SkinnedVertex, px), 0),
                                                        attr(VF::Uint8x4, offsetof(SkinnedVertex, joints), 3),
                                                        attr(VF::Float32x4, offsetof(SkinnedVertex, weights), 4)};
@@ -234,7 +236,7 @@ bool Renderer::build_pipelines(std::string* error) {
                                               attr(VF::Float32x4, offsetof(FxVertex, r), 2)};
     const wgpu::VertexBufferLayout vb_mesh = vbl(kMeshAttrs, 4, sizeof(MeshVertex));
     const wgpu::VertexBufferLayout vb_mesh_pos = vbl(kMeshAttrs, 1, sizeof(MeshVertex));
-    const wgpu::VertexBufferLayout vb_skin = vbl(skin_attrs, 5, sizeof(SkinnedVertex));
+    const wgpu::VertexBufferLayout vb_skin = vbl(skin_attrs, 6, sizeof(SkinnedVertex));
     const wgpu::VertexBufferLayout vb_skin_shadow = vbl(skin_shadow_attrs, 3, sizeof(SkinnedVertex));
     const wgpu::VertexBufferLayout vb_sprite = vbl(sprite_attrs, 3, sizeof(SpriteVertex));
     const wgpu::VertexBufferLayout vb_line = vbl(line_attrs, 2, sizeof(LineVertex));
@@ -345,6 +347,7 @@ struct GamicPostVSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
         pipe = make_pipeline(device_, {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl, wgpu::PrimitiveTopology::TriangleList,
                                        d.blend, true, d.depth_test ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::Always,
                                        d.depth_write, kSceneFormat, d.cull});
+        build_material_skinned(m, body, pl);
     }
     bool ok = true;
     wait(device_.PopErrorScope(wgpu::CallbackMode::WaitAnyOnly,
@@ -364,6 +367,46 @@ struct GamicPostVSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
     m.pipeline = std::move(pipe);
     m.ok = true;
     return true;
+}
+
+// The skinned variant of a mesh material: the same body over material_skinned.wgsl. A failure only
+// costs that variant (skinned draws fall back to the built-in look) and is logged.
+void Renderer::build_material_skinned(GpuMaterial& m, const std::string& body, const wgpu::PipelineLayout& pl) {
+    const MaterialDesc& d = m.desc;
+    m.skinned_ok = false;
+    std::string err;
+    const std::string prelude = load_shader_source("material_skinned.wgsl", &err);
+    if (prelude.empty()) return;
+    const wgpu::ShaderModule mod = compile(prelude + body, d.shader_path + " (skinned)", count_lines(prelude), &err);
+    if (!mod) {
+        GAMIC_WARN("render", "material %s on skinned meshes: %s", d.name.c_str(), err.c_str());
+        return;
+    }
+    const wgpu::VertexAttribute attrs[] = {attr(wgpu::VertexFormat::Float32x3, offsetof(SkinnedVertex, px), 0),
+                                           attr(wgpu::VertexFormat::Float32x3, offsetof(SkinnedVertex, nx), 1),
+                                           attr(wgpu::VertexFormat::Float32x2, offsetof(SkinnedVertex, u), 2),
+                                           attr(wgpu::VertexFormat::Uint8x4, offsetof(SkinnedVertex, joints), 3),
+                                           attr(wgpu::VertexFormat::Float32x4, offsetof(SkinnedVertex, weights), 4),
+                                           attr(wgpu::VertexFormat::Unorm8x4, offsetof(SkinnedVertex, color), 5)};
+    const wgpu::VertexBufferLayout vb = vbl(attrs, 6, sizeof(SkinnedVertex));
+    device_.PushErrorScope(wgpu::ErrorFilter::Validation);
+    wgpu::RenderPipeline pipe = make_pipeline(
+        device_, {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl, wgpu::PrimitiveTopology::TriangleList, d.blend, true,
+                  d.depth_test ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::Always, d.depth_write, kSceneFormat, d.cull});
+    bool ok = true;
+    wait(device_.PopErrorScope(wgpu::CallbackMode::WaitAnyOnly,
+                               [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg) {
+                                   if (status != wgpu::PopErrorScopeStatus::Success || type != wgpu::ErrorType::NoError) {
+                                       ok = false;
+                                       err = to_string(msg);
+                                   }
+                               }));
+    if (!ok) {
+        GAMIC_WARN("render", "material %s on skinned meshes: %s", d.name.c_str(), err.c_str());
+        return;
+    }
+    m.pipeline_skinned = std::move(pipe);
+    m.skinned_ok = true;
 }
 
 bool Renderer::set_material(uint32_t id, const MaterialDesc& desc, std::string* error) {

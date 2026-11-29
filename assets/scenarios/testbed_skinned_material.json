@@ -1,0 +1,13 @@
+{
+ "description": "Skinned meshes carry vertex colors (glTF COLOR_0) into the built-in shader and run game materials (material_skinned.wgsl prelude): both stalks show red/yellow/green/blue bands and bend with the sway clip.",
+ "game": "testbed",
+ "scene": "scenes/testbed_skinned_material.json",
+ "frames": 30,
+ "screenshots": [
+  {
+   "frame": 30,
+   "path": "out/testbed_skinned_material/stalks.png",
+   "golden": "tests/golden/testbed_skinned_material.png"
+  }
+ ]
+}

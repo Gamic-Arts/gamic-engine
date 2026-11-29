@@ -173,3 +173,53 @@ TEST_CASE("ui: anchors, buttons click only in input mode on press") {
     Ui(&api, 1280, 720, Ui::Mode::Input).panel(r);
     CHECK(g_rects == 0); // input mode draws nothing
 }
+
+// Gamepads through SDL's virtual gamepad: the same SDL path as a real controller (the device-added event, the
+// standard button/axis mapping, polling), with the engine's bindings ("Pad:A", stick directions) and sticks.
+#include "input/gamepad.h"
+#include <SDL3/SDL.h>
+
+TEST_CASE("gamepad: an SDL virtual gamepad drives Pad: bindings and the sticks") {
+    REQUIRE(SDL_Init(SDL_INIT_GAMEPAD));
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    desc.name = "gamic test pad";
+    const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    REQUIRE(id != 0);
+    gamic::Gamepads pads;
+    SDL_Event e;
+    bool added = false;
+    SDL_PumpEvents();
+    while (SDL_PollEvent(&e))   // the engine opens pads on this event, as for a plugged-in controller
+        if (e.type == SDL_EVENT_GAMEPAD_ADDED) pads.added(e.gdevice.which), added = true;
+    REQUIRE(added);
+    REQUIRE(pads.count() == 1);
+    SDL_Joystick* js = SDL_GetJoystickFromID(id);
+    REQUIRE(js != nullptr);
+    CHECK_FALSE(pads.down(gamic::pad_code("Pad:A")));
+    SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_LEFTX, 32767);     // full right
+    SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_LEFTY, -16384);    // half up (SDL: -y is up)
+    SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 32767);
+    SDL_UpdateJoysticks();
+    CHECK(pads.down(gamic::pad_code("Pad:A")));
+    CHECK_FALSE(pads.down(gamic::pad_code("Pad:B")));
+    CHECK(pads.down(gamic::pad_code("Pad:LeftStickRight")));
+    CHECK(pads.down(gamic::pad_code("Pad:RT")));
+    CHECK_FALSE(pads.down(gamic::pad_code("Pad:LeftStickLeft")));
+    const GamicGamepad s = pads.state();
+    CHECK(s.connected);
+    CHECK(s.left.x > 0.8f);
+    CHECK(s.left.y > 0.2f);   // +y up
+    CHECK(s.right_trigger > 0.9f);
+    CHECK(pads.code_of_button(SDL_GAMEPAD_BUTTON_SOUTH) == gamic::pad_code("Pad:A"));
+    SDL_DetachVirtualJoystick(id);
+    SDL_PumpEvents();
+    while (SDL_PollEvent(&e))
+        if (e.type == SDL_EVENT_GAMEPAD_REMOVED) pads.removed(e.gdevice.which);
+    CHECK(pads.count() == 0);
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+}

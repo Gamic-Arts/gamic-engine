@@ -7,6 +7,23 @@
 #include <fstream>
 
 namespace gamic {
+
+// Keeps the valid UTF-8 sequences of s; a sequence cut off at the end is dropped, any other bad byte becomes '?'.
+std::string utf8_clean(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        const size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+        bool ok = n > 0 && i + n <= s.size();
+        for (size_t k = 1; ok && k < n; ++k) ok = (static_cast<unsigned char>(s[i + k]) & 0xC0) == 0x80;
+        if (ok) out.append(s, i, n), i += n;
+        else if (n > 0 && i + n > s.size()) break;   // cut off at the end
+        else out += '?', ++i;
+    }
+    return out;
+}
+
 using nlohmann::json;
 
 namespace {
@@ -81,9 +98,9 @@ json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const {
             if (id == 0) return nullptr;
             return assets_.path_of(f.type, id);
         }
-        case GAMIC_FIELD_STRING: {
+        case GAMIC_FIELD_STRING: {   // valid UTF-8 always: a char[N] cut mid-character (snprintf) or holding junk would make JSON throw
             const char* s = reinterpret_cast<const char*>(p);
-            return std::string(s, strnlen(s, f.element_size()));
+            return utf8_clean(std::string(s, strnlen(s, f.element_size())));
         }
         case GAMIC_FIELD_BYTES: {
             static const char* hex = "0123456789abcdef";

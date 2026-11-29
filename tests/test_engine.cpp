@@ -1,4 +1,5 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include "world/serialize.h"
 #include <doctest/doctest.h>
 
 #include "core/args.h"
@@ -222,4 +223,11 @@ TEST_CASE("gamepad: an SDL virtual gamepad drives Pad: bindings and the sticks")
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED) pads.removed(e.gdevice.which);
     CHECK(pads.count() == 0);
     SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+}
+
+TEST_CASE("char fields dump as valid UTF-8 (a cut-off sequence dropped, bad bytes replaced)") {
+    CHECK(gamic::utf8_clean("Caf\xC3\xA9") == "Caf\xC3\xA9");    // whole: kept
+    CHECK(gamic::utf8_clean("ab\xC3") == "ab");                     // snprintf cut it: dropped
+    CHECK(gamic::utf8_clean("a\xE2\x80") == "a");                   // a 3-byte sequence cut short
+    CHECK(gamic::utf8_clean("a\xFF.b") == "a?.b");                   // not UTF-8 at all: replaced
 }

@@ -17,6 +17,10 @@
 
 namespace gamic {
 
+// The valid UTF-8 of s (char[N] state fields become JSON strings): a sequence cut off at the end is dropped, a bad
+// byte becomes '?'.
+std::string utf8_clean(const std::string& s);
+
 class AssetResolver {
 public:
     virtual ~AssetResolver() = default;

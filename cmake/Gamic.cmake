@@ -60,9 +60,11 @@ function(gamic_add_shipping_app name)
                 set(GAMIC_WEB_PACK_MIB 20)
             endif()
             find_package(Python3 COMPONENTS Interpreter REQUIRED)
-            add_custom_command(TARGET ${app} POST_BUILD
+            # its own step that runs on every build (an asset change alone does not relink the game); packing
+            # 100+ MB takes about a second.
+            add_custom_target(${app}_assets ALL
                 COMMAND ${Python3_EXECUTABLE} ${GAMIC_ROOT}/tools/web_pack.py ${EMSCRIPTEN_ROOT_PATH} ${GAMIC_ASSET_DIR} ${CMAKE_BINARY_DIR}/bin ${GAMIC_WEB_PACK_MIB}
-                COMMENT "Packing ${name}'s assets for the web")
+                COMMENT "Packing ${name}'s assets for the web" VERBATIM)
             target_link_options(${app} PRIVATE "-sFORCE_FILESYSTEM=1")
         else()
             target_link_options(${app} PRIVATE "--preload-file=${GAMIC_ASSET_DIR}@/assets")

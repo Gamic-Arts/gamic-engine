@@ -1,0 +1,54 @@
+{
+  "description": "Gamepad menu navigation (ui_navigate): the first move focuses the menu's first focusable element (the volume slider); Down moves to Play (ringed) and Accept clicks it; Right moves to Hide and Accept clicks that, hiding the menu.",
+  "game": "testbed",
+  "scene": "scenes/testbed_menu.json",
+  "frames": 40,
+  "input": [
+    {
+      "frame": 5,
+      "command": "nav_down"
+    },
+    {
+      "frame": 7,
+      "command": "nav_down"
+    },
+    {
+      "frame": 9,
+      "command": "nav_accept"
+    },
+    {
+      "frame": 14,
+      "command": "nav_right"
+    },
+    {
+      "frame": 22,
+      "command": "nav_accept"
+    }
+  ],
+  "screenshots": [
+    {
+      "frame": 18,
+      "path": "out/testbed_ui_navigate/focus.png",
+      "golden": "tests/golden/testbed_ui_navigate/focus.png"
+    }
+  ],
+  "expect": [
+    {
+      "frame": 12,
+      "path": "/state/plays",
+      "op": "==",
+      "value": 1
+    },
+    {
+      "frame": 18,
+      "path": "/ui/elements/hide/visible",
+      "op": "==",
+      "value": true
+    },
+    {
+      "path": "/ui/elements/play/visible",
+      "op": "==",
+      "value": false
+    }
+  ]
+}

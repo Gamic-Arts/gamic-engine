@@ -114,3 +114,10 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 turns the OS text input on (the on-screen keyboard on phones) and the keyboard stops driving game actions, so
 typing "wasd" does not walk. Scenarios: `{"frame": N, "click": "#field"}`, then `{"frame": N, "text": "AB12"}` and
 `{"frame": N, "key": "Backspace"}` (testbed_typing.json).
+
+## Gamepad navigation
+
+`g.ui_navigate(Game::Nav::Up/Down/Left/Right/Accept)` moves a focus between focusable elements and clicks the
+focused one (wire it to the d-pad / stick and A while a menu is open). Mark buttons and cards focusable with RCSS
+`tab-index: auto; nav: auto;` and style `:focus` (a ring). The first move focuses the first focusable element of
+the topmost shown document; a direction with no `nav` rule (or nothing that way) steps through document order.

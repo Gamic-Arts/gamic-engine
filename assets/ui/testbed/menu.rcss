@@ -42,3 +42,7 @@ input.range { display: block; width: 100%; height: 14dp; margin-top: 10dp; }
 input.range slidertrack { height: 4dp; margin-top: 5dp; background-color: #3ac8ff40; }
 input.range sliderbar { width: 14dp; height: 14dp; border-radius: 7dp; background-color: #3ac8ff; }
 input.range sliderarrowdec, input.range sliderarrowinc { width: 0; height: 0; }
+
+/* gamepad navigation (ui_navigate): the buttons are focusable and move by position; the focused one is ringed */
+button { tab-index: auto; nav: auto; }
+button:focus { border: 2dp #ffd36a; }

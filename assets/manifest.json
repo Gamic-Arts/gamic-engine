@@ -224,8 +224,8 @@
       "type": "ui"
     },
     "ui/testbed/menu.rcss": {
-      "bytes": 1249,
-      "sha1": "00d2aa6dfa15185f7ba067401d7adee423a01354",
+      "bytes": 1441,
+      "sha1": "a610c00615b99fef71a7dace4295ecbe789e5a5e",
       "type": "ui-style"
     },
     "ui/testbed/menu.rml": {

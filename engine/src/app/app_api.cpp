@@ -150,6 +150,9 @@ void api_graphics_get(GamicGraphics* out) {
     if (out) *out = g_app->graphics();
 }
 void api_ui_set_text_scale(float k) { g_app->ui().set_text_scale(k); }
+void api_ui_navigate(int32_t d) {
+    if (d >= 0 && d <= 4) g_app->ui().navigate(static_cast<UiNav>(d));
+}
 bool api_mic_open() { return g_app->mic().open(); }
 void api_mic_close() { g_app->mic().close(); }
 float api_mic_level() { return g_app->mic().level(); }
@@ -405,6 +408,7 @@ void App::build_api() {
     api_.graphics_set = api_graphics_set;
     api_.graphics_get = api_graphics_get;
     api_.ui_set_text_scale = api_ui_set_text_scale;
+    api_.ui_navigate = api_ui_navigate;
     api_.ui_element_rect = api_ui_element_rect;
     api_.open_file_dialog = api_open_file_dialog;
     api_.take_picked_file = api_take_picked_file;

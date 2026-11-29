@@ -349,13 +349,46 @@ void UiSystem::begin_tick(double time, Vec2 pointer, bool down) {
     pointer_was_down_ = down;
     for (int k : keys_in_) {
         using KI = Rml::Input::KeyIdentifier;
-        static constexpr KI kMap[] = {KI::KI_BACK, KI::KI_DELETE, KI::KI_LEFT, KI::KI_RIGHT, KI::KI_HOME, KI::KI_END, KI::KI_RETURN};
+        static constexpr KI kMap[] = {KI::KI_BACK, KI::KI_DELETE, KI::KI_LEFT, KI::KI_RIGHT, KI::KI_HOME, KI::KI_END, KI::KI_RETURN, KI::KI_UP, KI::KI_DOWN};
         ctx->ProcessKeyDown(kMap[k], 0);
         ctx->ProcessKeyUp(kMap[k], 0);
     }
     if (!text_in_.empty()) ctx->ProcessTextInput(Rml::String(text_in_));
-    keys_in_.clear(), text_in_.clear();
+    for (int n : nav_in_) apply_nav(n);
+    keys_in_.clear(), text_in_.clear(), nav_in_.clear();
     ctx->Update();
+}
+
+void UiSystem::apply_nav(int n) {
+    auto* ctx = static_cast<Rml::Context*>(context_);
+    if (!ctx) return;
+    Rml::Element* focus = ctx->GetFocusElement();
+    // a focused element inside a shown document: navigate from it; else focus the first focusable element of the
+    // topmost shown document that has one (later documents draw on top)
+    const bool usable = focus && focus->GetOwnerDocument() && focus->GetOwnerDocument()->IsVisible() && focus != focus->GetOwnerDocument() &&
+                        focus->GetComputedValues().tab_index() == Rml::Style::TabIndex::Auto && focus->IsVisible(true);
+    if (!usable) {
+        for (auto it = docs_.rbegin(); it != docs_.rend(); ++it) {
+            auto* doc = static_cast<Rml::ElementDocument*>(it->element);
+            if (!doc || !it->visible || !doc->IsVisible()) continue;
+            Rml::Element* first = doc->FindNextTabElement(doc, true, false);
+            while (first && !first->IsVisible(true)) first = doc->FindNextTabElement(first, true, false);
+            if (first && first != doc) { first->Focus(true); first->ScrollIntoView(Rml::ScrollAlignment::Adaptive); return; }
+        }
+        return;
+    }
+    if (n == static_cast<int>(UiNav::Accept)) { focus->Click(); return; }
+    using KI = Rml::Input::KeyIdentifier;
+    static constexpr KI kMap[] = {KI::KI_UP, KI::KI_DOWN, KI::KI_LEFT, KI::KI_RIGHT};
+    ctx->ProcessKeyDown(kMap[n], 0);
+    ctx->ProcessKeyUp(kMap[n], 0);
+    if (ctx->GetFocusElement() != focus) return;
+    // no nav rule (or nothing that way): the next / previous focusable element in document order
+    auto* doc = focus->GetOwnerDocument();
+    const bool forward = n == static_cast<int>(UiNav::Down) || n == static_cast<int>(UiNav::Right);
+    Rml::Element* next = doc->FindNextTabElement(focus, forward, true);
+    while (next && next != focus && !next->IsVisible(true)) next = doc->FindNextTabElement(next, forward, true);
+    if (next && next != focus && next != doc) { next->Focus(true); next->ScrollIntoView(Rml::ScrollAlignment::Adaptive); }
 }
 
 bool UiSystem::text_focused() const {

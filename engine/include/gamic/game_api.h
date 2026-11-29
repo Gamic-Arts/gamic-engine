@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 25u
+#define GAMIC_ENGINE_API_VERSION 26u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -542,6 +542,10 @@ typedef struct GamicEngineAPI {
     void (*graphics_get)(GamicGraphics* out);
     // UI text size (an accessibility setting): scales the dp unit of every UI document, 0.75..1.5 (1 = as designed).
     void (*ui_set_text_scale)(float scale);
+    // Menu navigation (gamepad): 0 up, 1 down, 2 left, 3 right, 4 accept (click the focused element). The first
+    // move focuses the first focusable element (RCSS `tab-index: auto`) of the topmost shown document; moves
+    // follow RCSS `nav: auto` (or explicit nav-up/down/left/right). The focused element matches :focus.
+    void (*ui_navigate)(int32_t direction);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

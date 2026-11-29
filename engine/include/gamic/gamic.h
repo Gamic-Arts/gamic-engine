@@ -361,6 +361,9 @@ public:
     void set_graphics(const GamicGraphics& s) const { api_->graphics_set(&s); }
     // UI text size (accessibility): scales the dp unit of every UI document, 0.75..1.5.
     void ui_text_scale(float k) const { api_->ui_set_text_scale(k); }
+    // Menu navigation for a gamepad (see game_api.h ui_navigate): move the focus, or click the focused element.
+    enum class Nav { Up = 0, Down, Left, Right, Accept };
+    void ui_navigate(Nav n) const { api_->ui_navigate(static_cast<int32_t>(n)); }
     // A joint's animated position (before LimbIK) in the entity's model space, as last drawn (LimbIK entities).
     std::optional<Vec3> joint_position(Entity e, const char* joint) const {
         GamicVec3 p;

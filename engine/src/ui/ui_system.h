@@ -28,7 +28,10 @@ class Renderer;
 class Assets;
 
 // Editing keys a focused text field takes (queued by the app or a scenario, applied at the next tick).
-enum class UiKey { Backspace, Delete, Left, Right, Home, End, Enter };
+enum class UiKey { Backspace, Delete, Left, Right, Home, End, Enter, Up, Down };
+// Menu navigation (a gamepad's d-pad / stick and A): moves the focus between focusable elements (RCSS
+// `tab-index: auto; nav: auto`) and clicks the focused one.
+enum class UiNav { Up, Down, Left, Right, Accept };
 
 class UiSystem {
 public:
@@ -38,6 +41,9 @@ public:
     void queue_text(const std::string& utf8) { text_in_ += utf8; }
     void queue_key(UiKey k) { keys_in_.push_back(static_cast<int>(k)); }
     bool text_focused() const;
+    // Menu navigation: the first move focuses the first focusable element of the topmost shown document that
+    // has one; then the direction moves the focus (RmlUi's nav), Accept clicks it.
+    void navigate(UiNav n) { nav_in_.push_back(static_cast<int>(n)); }
     // Accessibility "text size": multiplies the dp unit (0.75..1.5), so every dp-sized element grows with its text.
     void set_text_scale(float k);
     float text_scale() const { return text_scale_; }
@@ -96,6 +102,8 @@ private:
     float text_scale_ = 1;
     std::string text_in_;          // typed this tick (UTF-8), for the focused text field
     std::vector<int> keys_in_;     // editing keys this tick (UiKey)
+    std::vector<int> nav_in_;      // menu navigation this tick (UiNav)
+    void apply_nav(int n);
     float scale_ = 1;
     int vw_ = 1280, vh_ = 720;
     DragScroll drag_scroll_;   // touch-style drag scrolling of overflow containers (ui_scroll.h)

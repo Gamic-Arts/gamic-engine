@@ -89,7 +89,13 @@ bool App::load_state(const std::string& path, std::string* error) {
     physics_->reset();
     effects_.reset();
     if (!serializer_->load_scene({{"entities", j["entities"]}}, error)) return false;
-    if (!serializer_->instance_from_json(state_type_, j["state"], state_.data(), error)) return false;
+    // field by field, like a hot reload's layout migration: a field the game renamed, dropped or resized
+    // since the save keeps its default (logged) instead of rejecting the whole state
+    for (const auto& [key, value] : j["state"].items()) {
+        std::string e;
+        if (!serializer_->instance_from_json(state_type_, json{{key, value}}, state_.data(), &e))
+            GAMIC_WARN("state", "%s: state field %s not restored (%s); it keeps its default", path.c_str(), key.c_str(), e.c_str());
+    }
     // blobs in the file replace init's; a blob the file lacks (saved without blobs, or one init makes
     // anyway such as decoded audio) keeps init's version
     for (const auto& [name, hex] : j["blobs"].items()) {

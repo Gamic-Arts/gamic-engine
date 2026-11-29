@@ -469,18 +469,29 @@ void App::update_safe_area() {
 
 void App::fit_to_window() {
     if (!window_) return;
-    if (!fit_short_side_) return update_safe_area();
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
-    if (pw <= 0 || ph <= 0) return;
-    const double aspect = static_cast<double>(pw) / ph;
-    const int w = aspect >= 1 ? static_cast<int>(std::lround(short_side_ * aspect)) : short_side_;
-    const int h = aspect >= 1 ? short_side_ : static_cast<int>(std::lround(short_side_ / aspect));
+    if (pw <= 0 || ph <= 0) return update_safe_area();
+    if (fit_short_side_) {
+        const double aspect = static_cast<double>(pw) / ph;
+        const int w = aspect >= 1 ? static_cast<int>(std::lround(short_side_ * aspect)) : short_side_;
+        const int h = aspect >= 1 ? short_side_ : static_cast<int>(std::lround(short_side_ / aspect));
+        if (w != renderer_.width() || h != renderer_.height()) {
+            renderer_.set_resolution(w, h);
+            ui_.resize(renderer_.width(), renderer_.height());
+            GAMIC_INFO("render", "virtual resolution %dx%d (window %dx%d px)", renderer_.width(), renderer_.height(), pw, ph);
+        }
+    }
+    // render at the window's pixel density (a Retina window: 2x), the virtual resolution unchanged
+    const float scale = std::min(static_cast<float>(pw) / static_cast<float>(renderer_.width()),
+                                 static_cast<float>(ph) / static_cast<float>(renderer_.height()));
+    if (std::fabs(scale - renderer_.render_scale()) > 1e-3f) {
+        renderer_.set_render_scale(scale);
+        ui_.set_scale(renderer_.render_scale());
+        GAMIC_INFO("render", "render scale %.2f (%dx%d px for %dx%d virtual)", renderer_.render_scale(), renderer_.pixel_width(),
+                   renderer_.pixel_height(), renderer_.width(), renderer_.height());
+    }
     update_safe_area();
-    if (w == renderer_.width() && h == renderer_.height()) return;
-    renderer_.set_resolution(w, h);
-    ui_.resize(renderer_.width(), renderer_.height());
-    GAMIC_INFO("render", "virtual resolution %dx%d (window %dx%d px)", renderer_.width(), renderer_.height(), pw, ph);
 }
 
 // Mobile: iOS/Android forbid GPU work in the background (iOS loses the device). The flag is set from an

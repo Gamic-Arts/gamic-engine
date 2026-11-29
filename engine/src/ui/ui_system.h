@@ -34,6 +34,9 @@ public:
     bool init(Renderer* renderer, Assets* assets, int width, int height, const std::string& assets_dir, std::string* error);
     void shutdown();
     void resize(int width, int height); // virtual resolution changed
+    // Render pixels per virtual pixel (Renderer::set_render_scale): RmlUi lays out and rasterizes text at
+    // this dp ratio, so documents are sharp on a Retina window; the API stays in virtual px.
+    void set_scale(float s);
     void set_safe_area(const float insets[4]); // data model: safe_left/top/right/bottom (virtual px)
     bool ready() const { return context_ != nullptr; }
 
@@ -78,6 +81,8 @@ private:
     const TypeInfo* state_type_ = nullptr;
     std::vector<uint8_t>* state_ = nullptr;
     bool pointer_was_down_ = false;
+    float scale_ = 1;
+    int vw_ = 1280, vh_ = 720;
     DragScroll drag_scroll_;   // touch-style drag scrolling of overflow containers (ui_scroll.h)
     std::filesystem::file_time_type ui_mtime_{};
 };

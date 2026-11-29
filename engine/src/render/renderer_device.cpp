@@ -203,9 +203,18 @@ wgpu::Texture Renderer::make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage 
     return device_.CreateTexture(&td);
 }
 
-// Render targets sized by the virtual resolution (recreated by set_resolution).
+void Renderer::set_render_scale(float s) {
+    s = std::clamp(s, 0.5f, 3.0f);
+    if (std::fabs(s - scale_) < 1e-3f) return;
+    scale_ = s;
+    const int w = width_, h = height_;
+    width_ = -1;   // force the targets to be recreated at the new pixel size
+    set_resolution(w, h);
+}
+
+// Render targets sized by the virtual resolution times the render scale (recreated by set_resolution).
 void Renderer::create_size_targets() {
-    const auto W = static_cast<uint32_t>(width_), H = static_cast<uint32_t>(height_);
+    const auto W = static_cast<uint32_t>(pw_), H = static_cast<uint32_t>(ph_);
     using U = wgpu::TextureUsage;
     scene_target_ = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, W, H, "scene (HDR)");
     depth_target_ = make_target(kDepthFormat, U::RenderAttachment, W, H, "scene depth");
@@ -227,6 +236,7 @@ void Renderer::set_resolution(int w, int h) {
     w = std::clamp(w, 16, 8192), h = std::clamp(h, 16, 8192);
     if (w == width_ && h == height_) return;
     width_ = w, height_ = h;
+    pw_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(w) * scale_))), ph_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(h) * scale_)));
     if (!device_) return;
     create_size_targets();
     output_blit_group_ = make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_linear_)});
@@ -401,6 +411,7 @@ bool Renderer::read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, st
 bool Renderer::init(const RendererDesc& desc, std::string* error) {
     width_ = desc.width;
     height_ = desc.height;
+    pw_ = width_, ph_ = height_;
     window_ = desc.window;
     shader_dir_ = desc.shader_dir;
     if (!desc.use_gpu) {

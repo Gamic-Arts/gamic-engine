@@ -183,7 +183,17 @@ void UiSystem::set_safe_area(const float insets[4]) {
 }
 
 void UiSystem::resize(int width, int height) {
-    if (context_) static_cast<Rml::Context*>(context_)->SetDimensions(Rml::Vector2i(width, height));
+    vw_ = width, vh_ = height;
+    if (context_)
+        static_cast<Rml::Context*>(context_)->SetDimensions(
+            Rml::Vector2i(static_cast<int>(std::lround(static_cast<float>(width) * scale_)), static_cast<int>(std::lround(static_cast<float>(height) * scale_))));
+}
+
+void UiSystem::set_scale(float s) {
+    if (std::fabs(s - scale_) < 1e-3f) return;
+    scale_ = s;
+    if (auto* ctx = static_cast<Rml::Context*>(context_)) ctx->SetDensityIndependentPixelRatio(s);
+    resize(vw_, vh_);
 }
 
 bool UiSystem::init(Renderer* renderer, Assets* assets, int width, int height, const std::string& assets_dir, std::string* error) {
@@ -214,6 +224,7 @@ bool UiSystem::init(Renderer* renderer, Assets* assets, int width, int height, c
             GAMIC_INFO("ui", "font %s: family \"%s\", weight %d%s", it->path().filename().string().c_str(), fi.family.c_str(),
                        fi.weight, fi.italic ? ", italic" : "");
     }
+    vw_ = width, vh_ = height;
     context_ = Rml::CreateContext("main", Rml::Vector2i(width, height));
     if (!context_) {
         if (error) *error = "RmlUi context creation failed";
@@ -322,6 +333,7 @@ void UiSystem::begin_tick(double time, Vec2 pointer, bool down) {
     auto* ctx = static_cast<Rml::Context*>(context_);
     if (!ctx) return;
     impl_->system.time = time;
+    pointer = pointer * scale_;   // virtual px -> the context's render pixels
     ctx->ProcessMouseMove(static_cast<int>(pointer.x), static_cast<int>(pointer.y), 0);
     if (down && !pointer_was_down_) ctx->ProcessMouseButtonDown(0, 0);
     const bool swallow = drag_scroll_.update(ctx, pointer, down, pointer_was_down_);
@@ -356,11 +368,12 @@ bool UiSystem::element_center(const std::string& id, Vec2& out, std::string* err
             }
             const Rml::Vector2f o = el->GetAbsoluteOffset(Rml::BoxArea::Border);
             const Rml::Vector2f s = el->GetBox().GetSize(Rml::BoxArea::Border);
-            out = {o.x + s.x * 0.5f, o.y + s.y * 0.5f};
+            const Vec2 px{o.x + s.x * 0.5f, o.y + s.y * 0.5f};   // render pixels; out is virtual px
+            out = {px.x / scale_, px.y / scale_};
             // what a real pointer would hit there: another document's full-screen body or an overlay on top
             // swallows the click (pointer-events: none on purely visual layers)
             if (auto* ctx = static_cast<Rml::Context*>(context_)) {
-                Rml::Element* hit = ctx->GetElementAtPoint({out.x, out.y});
+                Rml::Element* hit = ctx->GetElementAtPoint({px.x, px.y});
                 bool ok = false;
                 for (Rml::Element* h = hit; h; h = h->GetParentNode()) ok = ok || h == el;
                 if (!ok) {
@@ -395,7 +408,7 @@ bool UiSystem::element_rect(const std::string& id, float xywh[4]) {
         if (!el || !el->IsVisible(true)) continue;
         const Rml::Vector2f o = el->GetAbsoluteOffset(Rml::BoxArea::Border);
         const Rml::Vector2f s = el->GetBox().GetSize(Rml::BoxArea::Border);
-        xywh[0] = o.x, xywh[1] = o.y, xywh[2] = s.x, xywh[3] = s.y;
+        xywh[0] = o.x / scale_, xywh[1] = o.y / scale_, xywh[2] = s.x / scale_, xywh[3] = s.y / scale_;   // virtual px
         return true;
     }
     return false;
@@ -424,7 +437,9 @@ nlohmann::json UiSystem::visible_elements() {
             };
             gather(el);
             if (text.size() > 80) text = text.substr(0, 77) + "...";
-            nlohmann::json e = {{"tag", el->GetTagName()}, {"rect", {std::lround(o.x), std::lround(o.y), std::lround(s.x), std::lround(s.y)}}, {"document", path}};
+            nlohmann::json e = {{"tag", el->GetTagName()},
+                                {"rect", {std::lround(o.x / scale_), std::lround(o.y / scale_), std::lround(s.x / scale_), std::lround(s.y / scale_)}},
+                                {"document", path}};
             if (!el->GetId().empty()) e["id"] = el->GetId();
             if (!text.empty()) e["text"] = text;
             out.push_back(std::move(e));

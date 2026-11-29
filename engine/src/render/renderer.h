@@ -126,6 +126,12 @@ public:
     int width() const { return width_; }
     // Change the virtual resolution (render targets are recreated; no-op when unchanged).
     void set_resolution(int w, int h);
+    // Pixels per virtual pixel of the render targets (the window's pixels over the virtual resolution, so a
+    // Retina window is sharp); screen-space drawing stays in virtual pixels. 1 headless.
+    void set_render_scale(float s);
+    float render_scale() const { return scale_; }
+    int pixel_width() const { return pw_; }
+    int pixel_height() const { return ph_; }
     int height() const { return height_; }
     const wgpu::Device& device() const { return device_; }
     SDL_Window* window() const { return window_; }
@@ -283,6 +289,8 @@ private:
     void present(const wgpu::CommandEncoder& enc, const wgpu::TextureView& target, uint32_t w, uint32_t h);
 
     int width_ = 1280, height_ = 720;
+    float scale_ = 1;
+    int pw_ = 1280, ph_ = 720;   // render target size: the virtual size times scale_
     std::string shader_dir_;
     SDL_Window* window_ = nullptr;
 

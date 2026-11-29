@@ -40,8 +40,8 @@ wgpu::RenderPassEncoder begin_color_pass(const wgpu::CommandEncoder& enc, const 
 // Letterboxed display image (+ overlay) into a window-sized target.
 void Renderer::present(const wgpu::CommandEncoder& enc, const wgpu::TextureView& target, uint32_t w, uint32_t h) {
     wgpu::RenderPassEncoder pass = begin_color_pass(enc, target, true);
-    const float scale = std::min(static_cast<float>(w) / static_cast<float>(width_), static_cast<float>(h) / static_cast<float>(height_));
-    const float dw = std::floor(static_cast<float>(width_) * scale), dh = std::floor(static_cast<float>(height_) * scale);
+    const float scale = std::min(static_cast<float>(w) / static_cast<float>(pw_), static_cast<float>(h) / static_cast<float>(ph_));
+    const float dw = std::floor(static_cast<float>(pw_) * scale), dh = std::floor(static_cast<float>(ph_) * scale);
     pass.SetViewport(std::floor((static_cast<float>(w) - dw) * 0.5f), std::floor((static_cast<float>(h) - dh) * 0.5f), dw, dh, 0, 1);
     pass.SetPipeline(pipes_.blit);
     pass.SetBindGroup(0, output_blit_group_);
@@ -79,7 +79,7 @@ void Renderer::run_post(const wgpu::CommandEncoder& enc) {
     std::vector<Pass> passes;
     const wgpu::TextureView& unused = scene_view_; // second input of passes that only read one (never a target here)
     if (bloom) {
-        passes.push_back({&pipes_.prefilter, bloom_view_[0], scene_view_, unused, slot(1.0f / width_, 1.0f / height_), true});
+        passes.push_back({&pipes_.prefilter, bloom_view_[0], scene_view_, unused, slot(1.0f / pw_, 1.0f / ph_), true});
         for (int i = 0; i + 1 < kBloomLevels; ++i)
             passes.push_back({&pipes_.downsample, bloom_view_[i + 1], bloom_view_[i], unused,
                               slot(1.0f / bloom_w_[i], 1.0f / bloom_h_[i]), true});
@@ -88,7 +88,7 @@ void Renderer::run_post(const wgpu::CommandEncoder& enc) {
                               slot(1.0f / bloom_w_[i + 1], 1.0f / bloom_h_[i + 1]), false});
     }
     passes.push_back({&pipes_.composite, post_mat ? post_temp_view_ : output_view_, scene_view_, bloom ? bloom_view_[0] : scene_view_,
-                      slot(1.0f / width_, 1.0f / height_), true});
+                      slot(1.0f / pw_, 1.0f / ph_), true});
     queue_.WriteBuffer(post_uniforms_, 0, slots.data(), used * kUniformStride);
 
     for (const Pass& p : passes) {
@@ -106,7 +106,7 @@ void Renderer::run_post(const wgpu::CommandEncoder& enc) {
     }
 
     if (post_mat) {
-        PostMaterialUniforms u{{1.0f / width_, 1.0f / height_}, {0, 0}, {}};
+        PostMaterialUniforms u{{1.0f / pw_, 1.0f / ph_}, {0, 0}, {}};
         std::copy(std::begin(post_.params), std::end(post_.params), u.params);
         queue_.WriteBuffer(post_mat_uniforms_, 0, &u, sizeof(u));
         wgpu::BindGroupEntry e[3];
@@ -307,7 +307,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
             ui_group_ = make_group(bgl_ui_, {e});
         }
         std::vector<uint8_t> slots(bytes, 0);
-        const Mat4 screen = mat4_ortho(0, static_cast<float>(width_), static_cast<float>(height_), 0, -1, 1);
+        const Mat4 screen = mat4_ortho(0, static_cast<float>(pw_), static_cast<float>(ph_), 0, -1, 1);   // UI geometry is in render pixels
         for (size_t i = 0; i < ui_draws_.size(); ++i) {
             const Mat4 m = screen * ui_draws_[i].transform;
             const float t[4] = {ui_draws_[i].translation.x, ui_draws_[i].translation.y, 0, 0};
@@ -328,10 +328,10 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
             const auto offset = static_cast<uint32_t>(i * kUniformStride);
             pass.SetBindGroup(0, ui_group_, 1, &offset);
             pass.SetBindGroup(1, texture_or_white(d.texture).ui_group);
-            int x0 = 0, y0 = 0, x1 = width_, y1 = height_;
+            int x0 = 0, y0 = 0, x1 = pw_, y1 = ph_;   // RmlUi works in render pixels (its dp ratio is the render scale)
             if (d.scissor) {
-                x0 = std::clamp(d.sx, 0, width_), y0 = std::clamp(d.sy, 0, height_);
-                x1 = std::clamp(d.sx + d.sw, 0, width_), y1 = std::clamp(d.sy + d.sh, 0, height_);
+                x0 = std::clamp(d.sx, 0, pw_), y0 = std::clamp(d.sy, 0, ph_);
+                x1 = std::clamp(d.sx + d.sw, 0, pw_), y1 = std::clamp(d.sy + d.sh, 0, ph_);
             }
             if (x1 <= x0 || y1 <= y0) continue;
             pass.SetScissorRect(static_cast<uint32_t>(x0), static_cast<uint32_t>(y0), static_cast<uint32_t>(x1 - x0),
@@ -379,8 +379,8 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
     bool ok = true;
     if (!screenshot_path.empty()) {
         std::vector<uint8_t> rgba;
-        if (read_texture(output_, static_cast<uint32_t>(width_), static_cast<uint32_t>(height_), rgba) &&
-            write_png(screenshot_path, width_, height_, rgba)) {
+        if (read_texture(output_, static_cast<uint32_t>(pw_), static_cast<uint32_t>(ph_), rgba) &&
+            write_png(screenshot_path, pw_, ph_, rgba)) {
             GAMIC_INFO("render", "screenshot written: %s", screenshot_path.c_str());
         } else {
             GAMIC_ERROR("render", "failed to write screenshot %s", screenshot_path.c_str());

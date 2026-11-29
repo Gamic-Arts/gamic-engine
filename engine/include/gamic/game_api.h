@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 12u
+#define GAMIC_ENGINE_API_VERSION 13u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -254,6 +254,15 @@ typedef struct GamicPointer {
     bool released; // went up this tick
 } GamicPointer;
 
+// The mouse beyond the pointer: movement this tick (window px, even at the screen edge), wheel steps
+// this tick (+ = away from the user), and held buttons (bit 0 left, 1 right, 2 middle). For camera
+// orbit/zoom: right-drag, wheel. Scenarios: {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}.
+typedef struct GamicMouse {
+    GamicVec2 delta;
+    float wheel;
+    uint32_t buttons;
+} GamicMouse;
+
 // Timestamped input (see input_events). Pointer = mouse or touch; action = an input.json action.
 typedef enum GamicInputEventKind {
     GAMIC_POINTER_DOWN = 0,
@@ -448,6 +457,7 @@ typedef struct GamicEngineAPI {
     // and the inspector's console. Copies this tick's command `index` (NUL-terminated) and returns its
     // size; 0 = no command at that index.
     uint32_t (*game_command)(uint32_t index, char* out, uint32_t cap);
+    void (*mouse)(GamicMouse* out); // this tick's mouse motion, wheel and buttons (see GamicMouse)
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

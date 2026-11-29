@@ -88,6 +88,9 @@ int App::run_headless() {
         std::string pick_file;
         uint32_t finger = 0; // pointer id (0 = mouse)
         std::string command; // a game command
+        bool has_mouse = false;
+        float mdx = 0, mdy = 0, wheel = 0;
+        int right = -1;
     };
     std::vector<Event> events;
     for (const auto& in : sc.input) {
@@ -95,7 +98,8 @@ int App::run_headless() {
         const uint64_t deliver = in.deliver_frame >= 0 ? static_cast<uint64_t>(in.deliver_frame) : in.frame;
         if (in.has_pointer) {
             events.push_back(
-                {deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move, in.click, in.pick_file, in.finger, in.command});
+                {deliver, -1, in.down, {in.pointer_x, in.pointer_y}, time, in.move, in.click, in.pick_file, in.finger, in.command,
+                 in.has_mouse, in.mouse_dx, in.mouse_dy, in.wheel, in.right});
             continue;
         }
         int idx = action_map_.index_of_name(in.action);
@@ -152,6 +156,11 @@ int App::run_headless() {
         }
         while (next_event < events.size() && events[next_event].frame == f) {
             const Event ev = events[next_event++];
+            if (ev.has_mouse) {
+                mouse_acc_.delta.x += ev.mdx, mouse_acc_.delta.y += ev.mdy, mouse_acc_.wheel += ev.wheel;
+                if (ev.right >= 0) mouse_acc_.buttons = ev.right ? (mouse_acc_.buttons | 2u) : (mouse_acc_.buttons & ~2u);
+                continue;
+            }
             if (!ev.command.empty()) {
                 queue_game_command(ev.command);
                 continue;

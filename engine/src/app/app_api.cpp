@@ -207,6 +207,9 @@ uint32_t api_ui_actions(GamicUiAction* out, uint32_t cap) {
         for (uint32_t i = 0; i < cap && i < a.size(); ++i) out[i] = a[i];
     return static_cast<uint32_t>(a.size());
 }
+void api_mouse(GamicMouse* out) {
+    if (out) *out = g_app->mouse_this_tick();
+}
 uint32_t api_game_command(uint32_t index, char* out, uint32_t cap) {
     const auto& c = g_app->game_commands();
     if (index >= c.size()) return 0;
@@ -321,6 +324,7 @@ void App::build_api() {
     api_.ui_show = api_ui_show;
     api_.ui_actions = api_ui_actions;
     api_.game_command = api_game_command;
+    api_.mouse = api_mouse;
     api_.ui_element_rect = api_ui_element_rect;
     api_.open_file_dialog = api_open_file_dialog;
     api_.take_picked_file = api_take_picked_file;

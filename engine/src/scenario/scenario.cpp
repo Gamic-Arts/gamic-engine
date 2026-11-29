@@ -57,6 +57,18 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 return fail(error, "input \"deliver_frame\" " + std::to_string(in.deliver_frame) +
                                        " is before the event happens (frame " + std::to_string(in.frame) + ")");
             in.move = e.value("move", false);
+            if (e.contains("mouse") || e.contains("wheel") || e.contains("right")) {
+                in.has_mouse = in.has_pointer = true;   // not an action
+                if (e.contains("mouse")) {
+                    const auto& m = e["mouse"];
+                    if (!m.is_array() || m.size() != 2) return fail(error, "\"mouse\" must be [dx, dy] in window px");
+                    in.mouse_dx = m[0].get<float>(), in.mouse_dy = m[1].get<float>();
+                }
+                in.wheel = e.value("wheel", 0.0f);
+                if (e.contains("right")) in.right = e["right"].get<bool>() ? 1 : 0;
+                out.input.push_back(std::move(in));
+                continue;
+            }
             if (e.contains("command")) {
                 in.command = e["command"].get<std::string>();
                 in.has_pointer = true; // not an action

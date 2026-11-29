@@ -1,0 +1,57 @@
+{
+ "description": "Mouse motion, wheel and buttons (g.input.mouse()): motion counts only while the right button is held; wheel steps add up.",
+ "game": "testbed",
+ "frames": 12,
+ "input": [
+  {
+   "frame": 2,
+   "mouse": [
+    30,
+    0
+   ]
+  },
+  {
+   "frame": 3,
+   "right": true
+  },
+  {
+   "frame": 4,
+   "mouse": [
+    25,
+    5
+   ]
+  },
+  {
+   "frame": 5,
+   "mouse": [
+    15,
+    0
+   ],
+   "wheel": 2
+  },
+  {
+   "frame": 6,
+   "right": false
+  },
+  {
+   "frame": 7,
+   "mouse": [
+    100,
+    0
+   ],
+   "wheel": -1
+  }
+ ],
+ "expect": [
+  {
+   "path": "/state/mouse_x",
+   "op": "==",
+   "value": 40
+  },
+  {
+   "path": "/state/wheel",
+   "op": "==",
+   "value": 1
+  }
+ ]
+}

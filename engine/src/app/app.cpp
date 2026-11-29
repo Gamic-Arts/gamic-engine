@@ -393,6 +393,8 @@ bool App::tick() {
     pointer_prev_ = pointer_down_;
     pointer_down_ = pointer_raw_ || pointer_latched_;
     pointer_latched_ = false;
+    mouse_tick_ = mouse_acc_;
+    mouse_acc_.delta = {0, 0}, mouse_acc_.wheel = 0;   // buttons stay as held
     game_cmds_.swap(game_cmds_pending_);
     game_cmds_pending_.clear();
     record_tick();
@@ -549,6 +551,14 @@ bool App::windowed_frame() {
                 for (int a = 0; a < action_map_.count(); ++a)
                     for (int sc : action_map_.scancodes(a))
                         if (sc == static_cast<int>(e.key.scancode)) push_action_event(a, e.type == SDL_EVENT_KEY_DOWN, ev_time);
+            if (e.type == SDL_EVENT_MOUSE_MOTION && !fly_cam_ && e.motion.which != kTouchMouse)
+                mouse_acc_.delta.x += e.motion.xrel, mouse_acc_.delta.y += e.motion.yrel;
+            if (e.type == SDL_EVENT_MOUSE_WHEEL && !fly_cam_) mouse_acc_.wheel += e.wheel.y;
+            if ((e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) && e.button.which != kTouchMouse) {
+                const uint32_t bit = e.button.button == SDL_BUTTON_LEFT ? 1u : e.button.button == SDL_BUTTON_RIGHT ? 2u : e.button.button == SDL_BUTTON_MIDDLE ? 4u : 0u;
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !inspector_.wants_mouse()) mouse_acc_.buttons |= bit;
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) mouse_acc_.buttons &= ~bit;
+            }
             if (e.type == SDL_EVENT_MOUSE_MOTION && fly_cam_ && (e.motion.state & SDL_BUTTON_RMASK)) {
                 fly_yaw_ -= e.motion.xrel * 0.004f;
                 fly_pitch_ = clampf(fly_pitch_ - e.motion.yrel * 0.004f, -1.5f, 1.5f);

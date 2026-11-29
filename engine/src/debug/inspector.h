@@ -38,6 +38,7 @@ public:
     void shutdown();
     bool process_event(const SDL_Event& e); // true if ImGui wants the input
     bool wants_keyboard() const;
+    bool wants_mouse() const;   // the pointer is over an inspector window
     void toggle() { visible_ = !visible_; }
     void set_visible(bool v) { visible_ = v; }
     bool visible() const { return visible_; }

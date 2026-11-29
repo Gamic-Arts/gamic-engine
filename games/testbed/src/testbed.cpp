@@ -48,6 +48,7 @@ struct Testbed {
     float jump_time = -1;         // exact time of the latest "jump" key press
     Vec2 drag_start;
     float drag_time = 0;
+    float mouse_x = 0, wheel = 0; // g.input.mouse(): horizontal motion while the right button is held, wheel steps
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
@@ -66,6 +67,8 @@ struct Testbed {
     void update(Game& g) {
         if (hud(g.ui())) clicks++;
         update_effects_demo(g);
+        if (GamicMouse m = g.input.mouse(); m.buttons & 2u) mouse_x += m.delta.x;
+        wheel += g.input.mouse().wheel;
         for (const std::string& c : g.commands())   // game commands (scenarios, debug server): "plays N"
             if (c.rfind("plays ", 0) == 0) plays = std::atoi(c.c_str() + 6);
         for (const UiAction& a : g.ui_actions()) {
@@ -210,6 +213,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, plays, volume, play_ticks, menu)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, plays, volume, play_ticks, menu, mouse_x, wheel)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

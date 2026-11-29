@@ -70,6 +70,7 @@ public:
     UiSystem& ui() { return ui_; }
     void queue_game_command(std::string text) { game_cmds_pending_.push_back(std::move(text)); }
     const std::vector<std::string>& game_commands() const { return game_cmds_; }
+    const GamicMouse& mouse_this_tick() const { return mouse_tick_; }
     Platform& platform() { return platform_; }
     WebSockets& websockets() { return websockets_; }
     SDL_Window* window() const { return window_; }
@@ -88,7 +89,8 @@ public:
 private:
     // spring bones (assets/skeleton.h): their state per drawn entity, and the sim time of the last render
     std::unordered_map<uint64_t, SpringState> springs_;
-    std::vector<std::string> game_cmds_pending_, game_cmds_; // game commands: queued, and this tick's
+    std::vector<std::string> game_cmds_pending_, game_cmds_;
+    GamicMouse mouse_acc_{}, mouse_tick_{};   // mouse motion/wheel accumulated since the last tick, and this tick's // game commands: queued, and this tick's
     double springs_time_ = -1;
     // app.cpp
     bool setup(std::string* error);

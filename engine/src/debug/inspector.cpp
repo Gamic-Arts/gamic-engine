@@ -44,6 +44,8 @@ bool Inspector::process_event(const SDL_Event& e) {
     return visible_ && ((keyboard && io.WantCaptureKeyboard) || (mouse && io.WantCaptureMouse));
 }
 
+bool Inspector::wants_mouse() const { return ready_ && visible_ && ImGui::GetIO().WantCaptureMouse; }
+
 bool Inspector::wants_keyboard() const { return ready_ && visible_ && ImGui::GetIO().WantCaptureKeyboard; }
 
 bool Inspector::edit_field(const FieldInfo& f, uint8_t* base, Serializer& s) {

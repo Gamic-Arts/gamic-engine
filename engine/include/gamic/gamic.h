@@ -72,6 +72,12 @@ public:
         api_->pointer(&p);
         return p;
     }
+    // Mouse motion/wheel/buttons this tick (camera orbit and zoom): bit 1 of buttons = right held.
+    GamicMouse mouse() const {
+        GamicMouse m{};
+        api_->mouse(&m);
+        return m;
+    }
 
     // Events delivered this tick, oldest first, with sub-tick timestamps (`time`, `music_time`).
     // Use them when the exact moment matters (rhythm judging, swipes); `pressed`/`down` otherwise.

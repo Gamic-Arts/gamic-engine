@@ -352,6 +352,12 @@ public:
         if (!api_->world_to_screen({p.x, p.y, p.z}, &s)) return std::nullopt;
         return Vec2{s.x, s.y};
     }
+    // A joint's animated position (before LimbIK) in the entity's model space, as last drawn (LimbIK entities).
+    std::optional<Vec3> joint_position(Entity e, const char* joint) const {
+        GamicVec3 p;
+        if (!api_->joint_position(e, joint, &p)) return std::nullopt;
+        return Vec3{p.x, p.y, p.z};
+    }
     std::vector<std::string> commands() const {
         std::vector<std::string> out;
         char buf[512];

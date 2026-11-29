@@ -171,6 +171,7 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
                     chains[ik.count++] = {sk->joint(li->joint[c]), {li->target[c].x, li->target[c].y, li->target[c].z},
                                           {li->hint[c].x, li->hint[c].y, li->hint[c].z}, li->weight[c]};
             ik.chains = chains;
+            if (world_.get(e, kIk)) ik.animated = &animated_[e];   // joint_position (game_api.h) reads it
             if (sk->has_springs)
                 evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose, globals, fade, ik);
             else
@@ -204,6 +205,7 @@ bool App::render_frame(float alpha, const std::string& screenshot_path) {
         draw(a, &place);
     }
     if (springs_.size() > 64) std::erase_if(springs_, [&](const auto& kv) { return !world_.alive(kv.first); });   // destroyed entities
+    if (animated_.size() > 64) std::erase_if(animated_, [&](const auto& kv) { return !world_.alive(kv.first); });
     const GamicComponentId sprite_ids[] = {kT, kSprite};
     for (GamicEntity e : world_.query(sprite_ids, 2)) {
         auto& s = *static_cast<GamicSprite*>(world_.get(e, kSprite));
@@ -276,4 +278,18 @@ void App::draw_engine_overlay() {
         renderer_.draw_text({12, y}, 1.5f, it->second, it->first.c_str());
 }
 
+} // namespace gamic
+
+namespace gamic {
+bool App::joint_position(GamicEntity e, const char* joint, Vec3& out) {
+    auto it = animated_.find(e);
+    const auto* mr = static_cast<GamicMeshRenderer*>(world_.get(e, component_id<GamicMeshRenderer>()));
+    if (it == animated_.end() || !mr) return false;
+    const Skeleton* sk = assets_->skeleton(mr->mesh.id);
+    const int j = sk ? sk->joint(joint) : -1;
+    if (j < 0 || j >= static_cast<int>(it->second.size())) return false;
+    const Mat4& m = it->second[static_cast<size_t>(j)];
+    out = {m.at(0, 3), m.at(1, 3), m.at(2, 3)};
+    return true;
+}
 } // namespace gamic

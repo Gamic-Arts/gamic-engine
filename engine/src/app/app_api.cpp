@@ -137,6 +137,12 @@ bool api_world_to_screen(GamicVec3 p, GamicVec2* out) {
 void api_gamepad(GamicGamepad* out) {
     if (out) *out = g_app->gamepads().state();
 }
+bool api_joint_position(GamicEntity e, const char* joint, GamicVec3* out) {
+    Vec3 p;
+    if (!out || !joint || !g_app->joint_position(e, joint, p)) return false;
+    *out = {p.x, p.y, p.z};
+    return true;
+}
 bool api_mic_open() { return g_app->mic().open(); }
 void api_mic_close() { g_app->mic().close(); }
 float api_mic_level() { return g_app->mic().level(); }
@@ -388,6 +394,7 @@ void App::build_api() {
     api_.play_samples = api_play_samples;
     api_.world_to_screen = api_world_to_screen;
     api_.gamepad = api_gamepad;
+    api_.joint_position = api_joint_position;
     api_.ui_element_rect = api_ui_element_rect;
     api_.open_file_dialog = api_open_file_dialog;
     api_.take_picked_file = api_take_picked_file;

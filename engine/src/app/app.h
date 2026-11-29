@@ -91,6 +91,7 @@ public:
     GamicPointer api_pointer() const;
     const std::vector<GamicInputEvent>& api_input_events() const { return input_events_.current(); }
     bool in_render() const { return in_render_; }
+    bool joint_position(GamicEntity e, const char* joint, Vec3& out);   // LimbIK entities: the animated pose, last frame
     // A world point on screen (virtual px) with the camera of the frame being drawn (or the last one drawn);
     // false behind the camera or before any frame was drawn.
     bool world_to_screen(Vec3 p, Vec2& out) const {
@@ -210,6 +211,8 @@ private:
     FixedTimestep timestep_;
     bool in_render_ = false;
     Mat4 view_proj_;
+    std::unordered_map<GamicEntity, std::vector<Mat4>> animated_;   // LimbIK entities: the pose before IK, last frame
+
     bool view_proj_set_ = false;
 
     std::vector<GamicTransform> prev_transforms_; // by entity index

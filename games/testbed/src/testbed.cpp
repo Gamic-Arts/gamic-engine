@@ -57,7 +57,8 @@ struct Testbed {
     int listening = 0;            // speech_status this tick (0 idle, 1 listening, 2 unavailable)
     float loudness = -1;          // mic_level ("mic" opens the microphone)
     int beeps = 0;                // generated sounds played ("beep": play_samples)
-    bool labels = false;          // "labels": name tags over the crates (world_to_screen)
+    bool labels = false;
+    float tip_y = -1;             // "jointpos": plant_ik's j3 height before its IK          // "labels": name tags over the crates (world_to_screen)
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
@@ -91,7 +92,10 @@ struct Testbed {
             }
             else if (c == "listen") g.speech_start("en-US");
             else if (c == "mic") g.mic_open();
-            else if (c == "labels") labels = true;   // render tags world objects (world_to_screen)
+            else if (c == "labels") labels = true;
+            else if (c == "jointpos") {   // joint_position: the IK plant's tip as its sway posed it (scenes/testbed_ik.json)
+                if (auto p = g.joint_position(g.find("plant_ik"), "j3")) tip_y = p->y;
+            }   // render tags world objects (world_to_screen)
             else if (c == "beep") {   // play_samples: a generated 440 Hz blip (procedural audio)
                 float pcm[2205];
                 for (int i = 0; i < 2205; ++i) pcm[i] = std::sin(6.2831853f * 440.0f * float(i) / 22050.0f) * (1.0f - float(i) / 2205.0f) * .3f;
@@ -253,6 +257,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, plays, volume, play_ticks, menu, mouse_x, wheel)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, plays, volume, play_ticks, menu, mouse_x, wheel)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

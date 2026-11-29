@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 22u
+#define GAMIC_ENGINE_API_VERSION 23u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -523,6 +523,9 @@ typedef struct GamicEngineAPI {
     // (in render), else the last one drawn. False when it is behind the camera (or nothing was drawn yet).
     bool (*world_to_screen)(GamicVec3 world, GamicVec2* out);
     void (*gamepad)(GamicGamepad* out); // the sticks and triggers this tick (see GamicGamepad)
+    // Where a joint of an entity with LimbIK was in the last drawn frame, as the clip posed it (before the IK),
+    // in the entity's model space; false if unknown (not drawn yet, no such joint). Foot placement reads it.
+    bool (*joint_position)(GamicEntity entity, const char* joint, GamicVec3* out);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

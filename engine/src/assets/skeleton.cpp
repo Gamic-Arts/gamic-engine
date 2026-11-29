@@ -205,6 +205,7 @@ void evaluate_pose_springs(const Skeleton& sk, const AnimClip* clip, float time,
         global[i] = parent * mat4_trs(j.t, normalize(j.r), j.s);
     }
     st.ready = true;
+    if (ik.animated) *ik.animated = global;
     if (ik.count) apply_ik(sk, pose, global, ik);
     out.resize(n);
     for (size_t i = 0; i < n; ++i) out[i] = global[i] * pose[i].inverse_bind;
@@ -222,6 +223,7 @@ void evaluate_pose(const Skeleton& sk, const AnimClip* clip, float time, std::ve
     std::vector<Joint> pose = sample_pose(sk, clip, time, fade);
     std::vector<Mat4> global;
     pose_globals(sk, pose, global);
+    if (ik.animated) *ik.animated = global;
     if (ik.count) apply_ik(sk, pose, global, ik);
     out.resize(pose.size());
     for (size_t i = 0; i < pose.size(); ++i) out[i] = global[i] * pose[i].inverse_bind;

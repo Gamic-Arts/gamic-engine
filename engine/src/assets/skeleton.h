@@ -89,6 +89,7 @@ struct IkChain {
 struct PoseIk {
     const IkChain* chains = nullptr;
     int count = 0;
+    std::vector<Mat4>* animated = nullptr;   // if set: the globals before the IK (what the clip posed)
 };
 void evaluate_pose(const Skeleton& skeleton, const AnimClip* clip, float time, std::vector<Mat4>& out,
                    std::vector<Mat4>* globals = nullptr, const PoseFade& fade = {}, const PoseIk& ik = {});   // globals: each joint's mesh-space pose

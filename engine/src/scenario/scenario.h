@@ -28,6 +28,8 @@ struct ScenarioInput {
     std::vector<std::string> speech;   // {"frame": N, "speech": ["best", "alt"], "final": true}: as if heard
     bool speech_final = true;
     float mic_level = -1;              // {"frame": N, "mic_level": 0.8}: the simulated microphone's loudness from N
+    int pad_stick = -1;                // {"frame": N, "pad_left": [x, y]} (0) / "pad_right" (1): a stick held from N
+    float pad_x = 0, pad_y = 0;
     bool has_mouse = false;   // {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}: mouse motion/wheel/buttons
     float mouse_dx = 0, mouse_dy = 0, wheel = 0;
     int right = -1;           // -1 unchanged, 0 released, 1 held

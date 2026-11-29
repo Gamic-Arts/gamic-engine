@@ -69,6 +69,15 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 out.input.push_back(std::move(in));
                 continue;
             }
+            if (e.contains("pad_left") || e.contains("pad_right")) {
+                const bool left = e.contains("pad_left");
+                const auto& v = e[left ? "pad_left" : "pad_right"];
+                if (!v.is_array() || v.size() != 2) return fail(error, "\"pad_left\" / \"pad_right\" take [x, y] (-1..1, +y up)");
+                in.pad_stick = left ? 0 : 1, in.pad_x = v[0].get<float>(), in.pad_y = v[1].get<float>();
+                in.has_pointer = true; // not an action
+                out.input.push_back(std::move(in));
+                continue;
+            }
             if (e.contains("mic_level")) {
                 in.mic_level = e["mic_level"].get<float>();
                 in.has_pointer = true; // not an action

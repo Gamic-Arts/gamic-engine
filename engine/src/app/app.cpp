@@ -171,7 +171,7 @@ bool App::setup(std::string* error) {
     GAMIC_INFO("engine", "assets: %s", assets_dir_.c_str());
 
     // The GPU API needs the video subsystem even when no window is created (headless).
-    if (!SDL_Init(args_.no_gpu ? 0 : SDL_INIT_VIDEO)) {
+    if (!SDL_Init((args_.no_gpu ? 0 : SDL_INIT_VIDEO) | (args_.headless ? 0 : SDL_INIT_GAMEPAD))) {
         *error = std::string("SDL_Init failed: ") + SDL_GetError();
         return false;
     }
@@ -464,7 +464,7 @@ void App::sample_keyboard() {
     for (int a = 0; a < action_map_.count(); ++a) {
         bool down = latched_down_[a] != 0 || injected_[a] != 0;
         if (!block)
-            for (int sc : action_map_.scancodes(a)) down = down || keys[sc];
+            for (int sc : action_map_.scancodes(a)) down = down || (sc >= kPadCodeBase ? gamepads_.down(sc) : keys[sc]);
         raw_actions_[a] = down ? 1 : 0;
     }
     std::fill(latched_down_.begin(), latched_down_.end(), 0);
@@ -587,6 +587,17 @@ bool App::windowed_frame() {
                 for (int a = 0; a < action_map_.count(); ++a)
                     for (int sc : action_map_.scancodes(a))
                         if (sc == static_cast<int>(e.key.scancode)) push_action_event(a, e.type == SDL_EVENT_KEY_DOWN, ev_time);
+            if (e.type == SDL_EVENT_GAMEPAD_ADDED) gamepads_.added(e.gdevice.which);
+            if (e.type == SDL_EVENT_GAMEPAD_REMOVED) gamepads_.removed(e.gdevice.which);
+            if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {   // like keys: timestamped, and a tap between ticks still counts
+                const int code = gamepads_.code_of_button(e.gbutton.button);
+                for (int a = 0; a < action_map_.count() && code >= 0; ++a)
+                    for (int sc : action_map_.scancodes(a))
+                        if (sc == code) {
+                            push_action_event(a, e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN, ev_time);
+                            if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) latched_down_[a] = 1;
+                        }
+            }
             if (e.type == SDL_EVENT_MOUSE_MOTION && !fly_cam_ && e.motion.which != kTouchMouse)
                 mouse_acc_.delta.x += e.motion.xrel, mouse_acc_.delta.y += e.motion.yrel;
             if (e.type == SDL_EVENT_MOUSE_WHEEL && !fly_cam_) mouse_acc_.wheel += e.wheel.y;

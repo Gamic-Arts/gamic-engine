@@ -1,12 +1,12 @@
 {
   "actions": {
-    "move_left":  ["A", "Left"],
-    "move_right": ["D", "Right"],
-    "move_up":    ["W", "Up"],
-    "move_down":  ["S", "Down"],
-    "turn_left":  ["Q"],
-    "turn_right": ["E"],
-    "jump":       ["Space"],
+    "move_left":  ["A", "Left", "Pad:Left"],
+    "move_right": ["D", "Right", "Pad:Right"],
+    "move_up":    ["W", "Up", "Pad:Up"],
+    "move_down":  ["S", "Down", "Pad:Down"],
+    "turn_left":  ["Q", "Pad:LB"],
+    "turn_right": ["E", "Pad:RB"],
+    "jump":       ["Space", "Pad:A"],
     "music":      ["M"],
     "music_seek": ["N"]
   }

@@ -162,7 +162,8 @@ The engine owns game state and the world and keeps them across reloads.
 - C++20, `.clang-format`, engine code in `namespace gamic`, files < ~500 lines, one module per folder.
 - Errors must be actionable: say what failed, where, and list valid alternatives.
 - Engine logging: `GAMIC_INFO/WARN/ERROR("category", fmt, ...)`. Game: `gamic::logf(api, level, ...)`.
-- Input is action-based (`assets/config/input.json`); never read raw keys in game code.
+- Input is action-based (`assets/config/input.json`); never read raw keys in game code. Gamepads bind there too
+  (`"Pad:A"`, `"Pad:LeftStickUp"`, `"Pad:RT"`...); analog sticks/triggers: `g.input.gamepad()`.
 - Screen size: read `g.width`/`g.height` (virtual px), never assume 1280x720 — with
   `assets/config/display.json` `{"fit": "short_side"}` it follows the window (portrait phones).
 - Third-party deps are pinned in `cmake/Dependencies.cmake` only.

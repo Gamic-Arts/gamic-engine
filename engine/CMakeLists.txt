@@ -27,6 +27,7 @@ add_library(gamic_engine STATIC
     src/host/game_module.cpp
     src/input/input.cpp
     src/input/input_events.cpp
+    src/input/gamepad.cpp
     src/net/websocket.cpp
     src/physics/physics.cpp
     src/platform/platform.cpp

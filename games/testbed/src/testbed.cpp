@@ -119,7 +119,8 @@ struct Testbed {
 
         g.each<Walker, CharacterController, Transform>(
             [&](Entity walker, Walker& w, CharacterController& cc, Transform& t) {
-                Vec2 move = g.input.axis("move") * w.move_speed;
+                const GamicGamepad pad = g.input.gamepad();   // the analog stick, else the move actions (keys, d-pad)
+                Vec2 move = (pad.left.x != 0 || pad.left.y != 0 ? Vec2{pad.left.x, pad.left.y} : g.input.axis("move")) * w.move_speed;
                 cc.velocity.x = move.x;
                 cc.velocity.z = -move.y; // "up" walks forward, which is -Z
 

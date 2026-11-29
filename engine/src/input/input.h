@@ -13,7 +13,8 @@ namespace gamic {
 
 class ActionMap {
 public:
-    // Format: { "actions": { "move_left": ["A", "Left"], ... } } — key names as SDL_GetScancodeFromName.
+    // Format: { "actions": { "move_left": ["A", "Left", "Pad:LeftStickLeft"], ... } } — key names as
+    // SDL_GetScancodeFromName, gamepad controls as "Pad:<control>" (input/gamepad.h; codes >= kPadCodeBase).
     bool load_json(const nlohmann::json& doc, std::string* error);
     bool load_file(const std::string& path, std::string* error);
 

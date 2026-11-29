@@ -23,6 +23,7 @@
 #include "input/input.h"
 #include "input/input_events.h"
 #include "net/websocket.h"
+#include "input/gamepad.h"
 #include "voice/mic.h"
 #include "voice/speech.h"
 #include "physics/physics.h"
@@ -77,6 +78,7 @@ public:
     WebSockets& websockets() { return websockets_; }
     Speech& speech() { return speech_; }
     MicMeter& mic() { return mic_; }
+    Gamepads& gamepads() { return gamepads_; }
     SDL_Window* window() const { return window_; }
     uint64_t current_tick() const { return tick_; }
     double step_seconds() const { return timestep_.step; }
@@ -177,6 +179,7 @@ private:
     WebSockets websockets_; // game connections: survive hot reload, closed by init_game (reset)
     Speech speech_;         // speech recognition (simulated when headless)
     MicMeter mic_;          // microphone loudness (simulated when headless)
+    Gamepads gamepads_;     // connected pads (bindings "Pad:..." in input.json; sticks via the API)
     std::map<std::string, std::vector<uint8_t>> blobs_;
     DebugServer server_;
     Inspector inspector_;

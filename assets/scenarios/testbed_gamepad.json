@@ -1,0 +1,53 @@
+{
+  "description": "Gamepad: the left stick walks the character (g.input.gamepad(), analog): right at full tilt, then a gentle up-left (about a third of the speed); released, it stops.",
+  "game": "testbed",
+  "frames": 120,
+  "input": [
+    {
+      "frame": 0,
+      "pad_left": [
+        1,
+        0
+      ]
+    },
+    {
+      "frame": 40,
+      "pad_left": [
+        -0.35,
+        0.35
+      ]
+    },
+    {
+      "frame": 80,
+      "pad_left": [
+        0,
+        0
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "path": "/entities/walker/Transform/position/0",
+      "op": ">",
+      "value": 2.0,
+      "frame": 40
+    },
+    {
+      "path": "/entities/walker/Transform/position/2",
+      "op": "<",
+      "value": 3.5,
+      "frame": 80
+    },
+    {
+      "path": "/entities/walker/Transform/position/2",
+      "op": ">",
+      "value": 2.5,
+      "frame": 80
+    },
+    {
+      "path": "/entities/walker/CharacterController/velocity/0",
+      "op": "==",
+      "value": 0
+    }
+  ]
+}

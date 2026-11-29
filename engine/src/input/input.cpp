@@ -1,4 +1,5 @@
 #include "input/input.h"
+#include "input/gamepad.h"
 
 #include <gamic/game.h>
 
@@ -28,11 +29,21 @@ bool ActionMap::load_json(const nlohmann::json& doc, std::string* error) {
                 if (error) *error = "action \"" + name + "\" has a non-string key";
                 return false;
             }
-            SDL_Scancode sc = SDL_GetScancodeFromName(key.get<std::string>().c_str());
+            const std::string k = key.get<std::string>();
+            if (k.rfind("Pad:", 0) == 0) {   // a gamepad control (input/gamepad.h)
+                const int code = pad_code(k);
+                if (code < 0) {
+                    if (error) *error = "action \"" + name + "\": unknown gamepad control \"" + k + "\" (valid: " + pad_names() + ")";
+                    return false;
+                }
+                codes.push_back(code);
+                continue;
+            }
+            SDL_Scancode sc = SDL_GetScancodeFromName(k.c_str());
             if (sc == SDL_SCANCODE_UNKNOWN) {
                 if (error)
-                    *error = "action \"" + name + "\": unknown key name \"" + key.get<std::string>() +
-                             "\" (use SDL scancode names, e.g. \"A\", \"Left\", \"Space\")";
+                    *error = "action \"" + name + "\": unknown key name \"" + k +
+                             "\" (use SDL scancode names, e.g. \"A\", \"Left\", \"Space\", or Pad:A, Pad:LeftStickUp...)";
                 return false;
             }
             codes.push_back(static_cast<int>(sc));

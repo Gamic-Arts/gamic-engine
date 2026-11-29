@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 20u
+#define GAMIC_ENGINE_API_VERSION 21u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -238,6 +238,15 @@ typedef struct GamicAttachment {
     GamicVec3 offset;
     GamicQuat rotation;
 } GamicAttachment;
+
+// ---- Gamepad ------------------------------------------------------------------------------------
+// The analog part of a gamepad (buttons and stick directions bind to actions in input.json as "Pad:A",
+// "Pad:LeftStickUp"...): sticks with a dead zone, +y up, and triggers 0..1. connected: any pad is plugged in.
+typedef struct GamicGamepad {
+    bool connected;
+    GamicVec2 left, right;
+    float left_trigger, right_trigger;
+} GamicGamepad;
 
 // ---- Speech -------------------------------------------------------------------------------------
 // One recognition result: interim (final = false) while the player speaks, then the final one. Alternatives
@@ -502,6 +511,7 @@ typedef struct GamicEngineAPI {
     // Where a world point appears on screen (virtual px, top-left origin): the camera of the frame being drawn
     // (in render), else the last one drawn. False when it is behind the camera (or nothing was drawn yet).
     bool (*world_to_screen)(GamicVec3 world, GamicVec2* out);
+    void (*gamepad)(GamicGamepad* out); // the sticks and triggers this tick (see GamicGamepad)
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

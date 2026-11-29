@@ -73,6 +73,12 @@ public:
         api_->pointer(&p);
         return p;
     }
+    // Gamepad sticks (+y up, dead zone applied) and triggers this tick; buttons are actions ("Pad:A" in input.json).
+    GamicGamepad gamepad() const {
+        GamicGamepad p{};
+        api_->gamepad(&p);
+        return p;
+    }
     // Mouse motion/wheel/buttons this tick (camera orbit and zoom): bit 1 of buttons = right held.
     GamicMouse mouse() const {
         GamicMouse m{};

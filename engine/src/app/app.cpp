@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <ctime>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -380,6 +381,19 @@ bool App::register_game_types(bool reloading, std::string* error) {
     return true;
 }
 
+void App::local_time(GamicLocalTime* out) const {
+    const double local = clock_start_ + static_cast<double>(clock_offset_) + static_cast<double>(tick_) * timestep_.step;
+    const time_t t = static_cast<time_t>(std::floor(local));
+    std::tm tm{};
+    gmtime_r(&t, &tm);
+    out->year = tm.tm_year + 1900, out->month = tm.tm_mon + 1, out->day = tm.tm_mday;
+    out->hour = tm.tm_hour, out->minute = tm.tm_min, out->second = tm.tm_sec, out->weekday = tm.tm_wday;
+    out->day_number = static_cast<int32_t>(std::floor(local / 86400.0));
+    out->seconds_to_midnight = (out->day_number + 1) * 86400.0 - local;
+    out->unix_time = local - static_cast<double>(clock_offset_);
+    out->utc_offset = static_cast<int32_t>(clock_offset_);
+}
+
 void App::init_game(uint64_t seed) {
     seed_ = seed;
     tick_ = 0;
@@ -594,6 +608,12 @@ static bool on_lifecycle_event(void* flag, SDL_Event* e) {
 
 void App::windowed_begin() {
     SDL_AddEventWatch(on_lifecycle_event, &background_);
+    {   // the player's calendar clock: now, in the local time zone
+        const time_t now = std::time(nullptr);
+        std::tm tm{};
+        localtime_r(&now, &tm);
+        set_clock(static_cast<double>(now), tm.tm_gmtoff);
+    }
     fit_to_window();
     scene_override_ = args_.scene;
     init_game(args_.seed.value_or(1));

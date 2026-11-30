@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 
@@ -28,6 +29,14 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
         out.frames = doc.value("frames", uint64_t{60});
         out.seed = doc.value("seed", uint64_t{1});
         out.realtime = doc.value("realtime", false);
+        out.clock = doc.value("clock", "");
+        if (!out.clock.empty()) {
+            int y, mo, d, h = 0, mi = 0, s = 0;
+            if (std::sscanf(out.clock.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) < 3 || mo < 1 || mo > 12 || d < 1 || d > 31) {
+                if (error) *error = "\"clock\" must be a date and time like \"2026-11-30T18:00:00\" (or just \"2026-11-30\"), got \"" + out.clock + "\"";
+                return false;
+            }
+        }
         out.dump_state = doc.value("dump_state", "");
         out.from_state = doc.value("from_state", "");
         if (doc.contains("resolution")) {

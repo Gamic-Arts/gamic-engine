@@ -1,0 +1,21 @@
+{
+  "description": "The calendar clock (g.local_time, daily challenges): starts at the scenario's \"clock\" and advances with simulated time, so a run that starts a minute before midnight sees the next day (date, weekday, day_number + 1) 61 s later.",
+  "game": "testbed",
+  "scene": "scenes/testbed_menu.json",
+  "clock": "2026-11-30T23:59:00",
+  "frames": 3700,
+  "input": [
+    { "frame": 1, "command": "clock" },
+    { "frame": 3670, "command": "clock" }
+  ],
+  "expect": [
+    { "path": "/state/date", "op": "==", "value": 20261130, "frame": 10 },
+    { "path": "/state/clock_hm", "op": "==", "value": 2359, "frame": 10 },
+    { "path": "/state/weekday", "op": "==", "value": 1, "frame": 10 },
+    { "path": "/state/day_number", "op": "==", "value": 20787, "frame": 10 },
+    { "path": "/state/date", "op": "==", "value": 20261201, "frame": 3690 },
+    { "path": "/state/clock_hm", "op": "==", "value": 0, "frame": 3690 },
+    { "path": "/state/weekday", "op": "==", "value": 2, "frame": 3690 },
+    { "path": "/state/day_number", "op": "==", "value": 20788, "frame": 3690 }
+  ]
+}

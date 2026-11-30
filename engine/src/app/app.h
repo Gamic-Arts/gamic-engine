@@ -51,6 +51,7 @@ enum ExitCode : int { kExitOk = 0, kExitExpectFailed = 1, kExitSetup = 2, kExitG
 
 class App {
 public:
+    void local_time(GamicLocalTime* out) const;  // the game's calendar clock (api local_time)
     App();
     ~App();
     int run(const Args& args);
@@ -119,6 +120,7 @@ private:
     std::string resolve_game_path() const;
     bool register_game_types(bool reloading, std::string* error);
     void init_game(uint64_t seed);
+    void set_clock(double epoch, long utc_offset) { clock_start_ = epoch, clock_offset_ = utc_offset; }
     bool reload_game(std::string* error);
     bool tick();
     void sample_keyboard();
@@ -214,6 +216,10 @@ private:
     TypeInfo state_type_;
     std::vector<uint8_t> state_;
     uint64_t seed_ = 1;
+    // The calendar clock: a start (UTC epoch seconds) + the local UTC offset; advances with simulated time.
+    // Windowed: now, at game start. Headless / scenarios: 2026-01-01 12:00 (or the scenario's "clock"), offset 0.
+    double clock_start_ = 1767268800.0;
+    long clock_offset_ = 0;
     std::string scene_override_;
     uint64_t tick_ = 0;
     FixedTimestep timestep_;

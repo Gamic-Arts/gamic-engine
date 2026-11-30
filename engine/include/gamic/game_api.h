@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 28u
+#define GAMIC_ENGINE_API_VERSION 29u
 #define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
 #define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
@@ -367,6 +367,19 @@ typedef struct GamicFrameInfo {
     float safe_left, safe_top, safe_right, safe_bottom;
 } GamicFrameInfo;
 
+// The player's calendar date and clock (daily challenges, streaks, "next in 5h"): local time when the game
+// started plus simulated time since, so it is deterministic within a run. Scenarios set the start with "clock"
+// (default 2026-01-01T12:00:00); the clock reads as local time there too.
+typedef struct GamicLocalTime {
+    int32_t year, month, day;       // 2026, 1..12, 1..31
+    int32_t hour, minute, second;   // 0..23, 0..59, 0..59
+    int32_t weekday;                // 0 Sunday .. 6 Saturday
+    int32_t day_number;             // days since 1970-01-01 in local time (consecutive days differ by 1)
+    double seconds_to_midnight;     // until the next local day starts
+    double unix_time;               // the same moment as UTC seconds since 1970 (a UTC day: gmtime / floor(/86400))
+    int32_t utc_offset;             // local time minus UTC, seconds (0 in scenarios)
+} GamicLocalTime;
+
 typedef struct GamicRenderInfo {
     uint64_t tick;
     float alpha; // interpolation factor between previous and current tick
@@ -570,6 +583,7 @@ typedef struct GamicEngineAPI {
     void (*ui_navigate)(int32_t direction);
     // Size of a loaded texture in pixels ({0, 0} for an unknown/failed one): sprite sheets and atlases.
     GamicVec2 (*texture_size)(GamicTexture texture);
+    void (*local_time)(GamicLocalTime* out); // the calendar date and time now (see GamicLocalTime)
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

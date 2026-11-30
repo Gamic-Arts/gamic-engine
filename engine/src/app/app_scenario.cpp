@@ -1,4 +1,6 @@
 // Headless scenario runs: scripted input, screenshots (+ golden comparison), state dump, expectations.
+#include <cstdio>
+#include <ctime>
 #include "app/app.h"
 
 #include "core/log.h"
@@ -126,6 +128,13 @@ int App::run_headless() {
               static_cast<unsigned long long>(sc.frames), static_cast<unsigned long long>(sc.seed),
               sc.scene.empty() ? "" : ", scene ", sc.scene.c_str());
 
+    if (!sc.clock.empty()) {
+        int y, mo, d, h = 0, mi = 0, s = 0;
+        std::sscanf(sc.clock.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s);
+        std::tm tm{};
+        tm.tm_year = y - 1900, tm.tm_mon = mo - 1, tm.tm_mday = d, tm.tm_hour = h, tm.tm_min = mi, tm.tm_sec = s;
+        set_clock(static_cast<double>(timegm(&tm)), 0);
+    }
     init_game(sc.seed);
     if (std::string from = !args_.load_state.empty() ? args_.load_state : sc.from_state; !from.empty()) {
         std::error_code ec;   // a scenario's from_state is relative to the project root (as goldens), else the working directory

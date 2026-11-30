@@ -58,6 +58,7 @@ struct Testbed {
     float loudness = -1;          // mic_level ("mic" opens the microphone)
     int beeps = 0;                // generated sounds played ("beep": play_samples)
     bool labels = false;
+    int date = 0, clock_hm = 0, day_number = 0, weekday = -1;   // "clock": g.local_time() (date 20261130, clock_hm 2359)
     float tip_y = -1;             // "jointpos": plant_ik's j3 height before its IK          // "labels": name tags over the crates (world_to_screen)
     int msaa = 0, shadows = -1;    // "graphics_high" / "graphics_low": the settings read back
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
@@ -97,6 +98,11 @@ struct Testbed {
             else if (c == "listen") g.speech_start("en-US");
             else if (c == "mic") g.mic_open();
             else if (c == "labels") labels = true;
+            else if (c == "clock") {   // the calendar clock (daily challenges): deterministic, the scenario's "clock"
+                const GamicLocalTime t = g.local_time();
+                date = t.year * 10000 + t.month * 100 + t.day, clock_hm = t.hour * 100 + t.minute;
+                day_number = t.day_number, weekday = t.weekday;
+            }
             else if (c == "bigtext") g.ui_text_scale(1.5f);
             else if (c == "nav_down") g.ui_navigate(Game::Nav::Down);   // gamepad menu navigation (ui_navigate)
             else if (c == "nav_right") g.ui_navigate(Game::Nav::Right);
@@ -285,6 +291,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, volume, play_ticks, menu, typed, mouse_x, wheel)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

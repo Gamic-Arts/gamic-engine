@@ -205,6 +205,12 @@ public:
     // ---- assets (by path; repeated loads return the same handle)
     GamicTexture texture(const char* path) const { return api_->load_texture(path); }
     Vec2 texture_size(GamicTexture t) const { return api_->texture_size(t); }   // pixels; {0, 0} if unknown
+    // The player's calendar date and clock (daily challenges): deterministic within a run (see GamicLocalTime)
+    GamicLocalTime local_time() const {
+        GamicLocalTime t{};
+        api_->local_time(&t);
+        return t;
+    }
     // The text of a file under assets/ (game data such as JSON tables); "" if missing (the engine logs it).
     std::string read_text(const char* path) const {
         std::string s(api_->read_asset(path, nullptr, 0), '\0');

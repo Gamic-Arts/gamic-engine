@@ -132,7 +132,8 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   hard-edged; the default is linear, for glows). Read docs/MATERIALS.md before writing shaders.
 - **Platform**: `g.open_file_dialog("Audio", "mp3;wav;flac")` + `g.take_picked_file()` (also files dropped
   on the window; scenarios: `{"frame": N, "pick_file": "path"}`), `g.save/load(name, pod)` (headless:
-  in-memory, starts empty), `g.haptic(...)`. WebSockets: `g.ws_open(url)`, `ws_status`, `ws_send`, `ws_receive`
+  in-memory, starts empty), `g.haptic(...)`, `g.local_time()` (calendar date/clock for daily challenges: real local time windowed,
+  scenario `"clock"` headless; advances with sim time, so deterministic). WebSockets: `g.ws_open(url)`, `ws_status`, `ws_send`, `ws_receive`
   (text; Apple + browser backends; scenarios that use them set `"realtime": true`). Voice input: `g.speech_start(lang)`,
   `g.speech_results()` each tick (interim + final, up to 5 alternatives), `speech_status`, `speech_stop`
   (SFSpeechRecognizer / browser SpeechRecognition; headless simulates it: scenario `{"speech": [...]}`);

@@ -23,6 +23,9 @@ bool api_action_released(GamicActionId id) { return g_app->api_action(id, 2); }
 
 GamicTexture api_load_texture(const char* path) { return {path ? g_app->assets().texture(path) : 0u}; }
 GamicVec2 api_texture_size(GamicTexture t) { return g_app->assets().texture_size(t.id); }
+void api_local_time(GamicLocalTime* out) {
+    if (out) g_app->local_time(out);
+}
 GamicMesh api_load_mesh(const char* path) { return {path ? g_app->assets().mesh(path) : 0u}; }
 GamicSound api_load_sound(const char* path) { return {path ? g_app->assets().sound(path) : 0u}; }
 
@@ -344,6 +347,7 @@ void App::build_api() {
     api_.load_texture = api_load_texture;
     api_.load_mesh = api_load_mesh;
     api_.texture_size = api_texture_size;
+    api_.local_time = api_local_time;
     api_.load_sound = api_load_sound;
     api_.create_entity = api_create_entity;
     api_.destroy_entity = api_destroy_entity;

@@ -207,6 +207,13 @@ bool api_bgm_play(const char* blob, uint32_t channels, uint32_t rate, float volu
     return true;
 }
 void api_bgm_set_volume(float v) { g_app->audio().bgm_set_volume(v); }
+uint32_t api_language(char* out, uint32_t cap) {
+    const std::string l = g_app->language();
+    if (out && cap) std::snprintf(out, cap, "%s", l.c_str());
+    return static_cast<uint32_t>(l.size());
+}
+bool api_set_language(const char* lang) { return g_app->set_language(lang ? lang : ""); }
+const char* api_tr(const char* text) { return g_app->i18n().tr(text); }
 bool api_music_set(const char* blob, uint32_t channels, uint32_t sample_rate) {
     uint64_t bytes = 0;
     auto* pcm = static_cast<const float*>(blob ? g_app->blob_get(blob, &bytes) : nullptr);
@@ -366,6 +373,9 @@ void App::build_api() {
     api_.local_time = api_local_time;
     api_.bgm_play = api_bgm_play;
     api_.bgm_set_volume = api_bgm_set_volume;
+    api_.language = api_language;
+    api_.set_language = api_set_language;
+    api_.tr = api_tr;
     api_.load_sound = api_load_sound;
     api_.create_entity = api_create_entity;
     api_.destroy_entity = api_destroy_entity;

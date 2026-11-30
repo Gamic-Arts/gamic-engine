@@ -56,6 +56,9 @@ public:
     // this dp ratio, so documents are sharp on a Retina window; the API stays in virtual px.
     void set_scale(float s);
     void set_safe_area(const float insets[4]); // data model: safe_left/top/right/bottom (virtual px)
+    void set_fallback_fonts(const std::vector<std::string>& paths) { fallback_fonts_ = paths; }   // before init
+    void set_i18n(const class I18n* i18n);     // documents' static text is translated through it
+    void retranslate() { reload_documents(); }
     bool ready() const { return context_ != nullptr; }
 
     // (Re)creates the "game" data model over the state; reloads open documents so they bind to it.
@@ -93,6 +96,7 @@ private:
     std::unique_ptr<Impl> impl_;
     void* context_ = nullptr; // Rml::Context*
     float safe_[4] = {};
+    std::vector<std::string> fallback_fonts_;
     std::string assets_dir_;
     std::vector<Doc> docs_;
     std::vector<GamicUiAction> actions_;

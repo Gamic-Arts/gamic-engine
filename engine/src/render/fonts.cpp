@@ -77,6 +77,13 @@ uint32_t Fonts::load(const std::string& full_path, std::string* error) {
     return id;
 }
 
+void Fonts::add_fallback(const std::string& full_path) {
+    std::string error;
+    const uint32_t f = load(full_path, &error);
+    if (f) fallbacks_.push_back(f);
+    else GAMIC_WARN("fonts", "fallback font: %s", error.c_str());
+}
+
 const Fonts::Glyph* Fonts::glyph(uint32_t font, uint32_t px, uint32_t codepoint) {
     const auto key = std::make_tuple(font, px, codepoint);
     if (auto it = glyphs_.find(key); it != glyphs_.end()) return &it->second;
@@ -124,13 +131,20 @@ template <class Fn> Vec2 Fonts::layout(uint32_t font, float px, const char* text
             width = std::max(width, x), x = 0, y += line_h, prev = 0;
             continue;
         }
-        const FT_UInt index = FT_Get_Char_Index(face, cp);
-        if (prev && FT_HAS_KERNING(face)) {
+        FT_UInt index = FT_Get_Char_Index(face, cp);
+        uint32_t from = font;
+        if (index == 0 && cp > 0x7F)   // not in this font: the first fallback that has it (no kerning across fonts)
+            for (uint32_t f : fallbacks_)
+                if (valid(f) && FT_Get_Char_Index(faces_[f - 1]->face, cp) != 0) {
+                    from = f;
+                    break;
+                }
+        if (from == font && prev && FT_HAS_KERNING(face)) {
             FT_Vector k;
             if (FT_Get_Kerning(face, prev, index, FT_KERNING_DEFAULT, &k) == 0) x += static_cast<float>(k.x) / 64.0f;
         }
-        prev = index;
-        const Glyph* g = glyph(font, ipx, cp);
+        prev = from == font ? index : 0;
+        const Glyph* g = glyph(from, ipx, cp);
         if (!g) continue;
         emit(*g, x, y);
         x += g->advance;

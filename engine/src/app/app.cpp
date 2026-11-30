@@ -257,6 +257,9 @@ bool App::setup(std::string* error) {
     music_.attach(&audio_);
     fonts_.attach(&renderer_, assets_->reserve_texture("internal:font-atlas"));
     fonts_.set_crisp(pixel_text_);
+    for (const std::string& f : fallback_fonts_) fonts_.add_fallback((fs::path(assets_dir_) / f).string());
+    ui_.set_fallback_fonts(fallback_fonts_);
+    ui_.set_i18n(&i18n_);
     renderer_.set_ui_nearest(pixel_ui_);
     renderer_.set_pixel_perfect(fit_ == Fit::Integer);
     {
@@ -385,6 +388,20 @@ bool App::register_game_types(bool reloading, std::string* error) {
     }
     if (ui_.ready()) ui_.bind_state(&state_type_, &state_);
     return true;
+}
+
+std::string App::language() const {
+    if (!scenario_.locale.empty()) return scenario_.locale;
+    if (args_.headless || args_.serve) return "en";   // deterministic runs: English unless the scenario says
+    return preferred_language();
+}
+
+bool App::set_language(const std::string& lang) {
+    std::string error;
+    const bool ok = i18n_.set_language(assets_dir_, lang, &error);
+    if (!ok) GAMIC_WARN("i18n", "%s", error.c_str());
+    if (ui_.ready()) ui_.retranslate();
+    return ok;
 }
 
 void App::local_time(GamicLocalTime* out) const {
@@ -529,7 +546,8 @@ void App::update_safe_area() {
 //     the virtual resolution and shown at the largest whole-number zoom, nearest-filtered, letterboxed);
 //   "resolution": [w, h] the virtual resolution (default 1280x720; --size and scenarios override it);
 //   "pixel_text": true  TrueType text is rasterized with hard edges (pixel fonts stay crisp);
-//   "pixel_ui": true    UI documents sample their images nearest, so scaled pixel-art icons stay hard-edged.
+//   "pixel_ui": true    UI documents sample their images nearest, so scaled pixel-art icons stay hard-edged;
+//   "fallback_fonts": ["fonts/x.ttf", ...]  fonts for glyphs the text's own font lacks (Japanese, Korean), in order.
 bool App::load_display_config(std::string* error) {
     const fs::path display = fs::path(assets_dir_) / "config" / "display.json";
     std::error_code ec;
@@ -541,10 +559,10 @@ bool App::load_display_config(std::string* error) {
                 j = nlohmann::json::parse(in);
             }
             for (const auto& [k, v] : scenario_.display.items()) j[k] = v; // a scenario's "display" wins
-            static const char* kKeys[] = {"fit", "resolution", "pixel_text", "pixel_ui"};
+            static const char* kKeys[] = {"fit", "resolution", "pixel_text", "pixel_ui", "fallback_fonts"};
             for (const auto& [k, _] : j.items())
                 if (std::find_if(std::begin(kKeys), std::end(kKeys), [&](const char* n) { return k == n; }) == std::end(kKeys)) {
-                    *error = display.string() + ": unknown key \"" + k + "\" (valid: fit, resolution, pixel_text, pixel_ui)";
+                    *error = display.string() + ": unknown key \"" + k + "\" (valid: fit, resolution, pixel_text, pixel_ui, fallback_fonts)";
                     return false;
                 }
             const std::string fit = j.value("fit", "letterbox");
@@ -566,6 +584,14 @@ bool App::load_display_config(std::string* error) {
             }
             pixel_text_ = j.value("pixel_text", false);
             pixel_ui_ = j.value("pixel_ui", false);
+            fallback_fonts_.clear();
+            if (j.contains("fallback_fonts")) {
+                if (!j["fallback_fonts"].is_array()) {
+                    *error = display.string() + ": \"fallback_fonts\" must be a list of font paths under assets/, e.g. [\"fonts/ArkPixel12-ja.otf\"]";
+                    return false;
+                }
+                for (const auto& f : j["fallback_fonts"]) fallback_fonts_.push_back(f.get<std::string>());
+            }
         } catch (const std::exception& ex) {
             *error = display.string() + ": " + ex.what();
             return false;

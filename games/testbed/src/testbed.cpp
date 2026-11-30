@@ -58,7 +58,8 @@ struct Testbed {
     float loudness = -1;          // mic_level ("mic" opens the microphone)
     int beeps = 0;                // generated sounds played ("beep": play_samples)
     bool labels = false;
-    int date = 0, clock_hm = 0, day_number = 0, weekday = -1;   // "clock": g.local_time() (date 20261130, clock_hm 2359)
+    int date = 0, clock_hm = 0, day_number = 0, weekday = -1;
+    char device_lang[16] = {}, hello[16] = {};   // "lang": the device language, its table, tr("Hello")   // "clock": g.local_time() (date 20261130, clock_hm 2359)
     float tip_y = -1;             // "jointpos": plant_ik's j3 height before its IK          // "labels": name tags over the crates (world_to_screen)
     int msaa = 0, shadows = -1;    // "graphics_high" / "graphics_low": the settings read back
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
@@ -105,7 +106,11 @@ struct Testbed {
                 g.bgm_play(a ? "bgm/a" : "bgm/b", 1, 22050, 0.5f);
             } else if (c == "bgm_quiet") g.bgm_set_volume(0.1f);
             else if (c == "bgm_stop") g.bgm_play("", 1, 22050);
-            else if (c == "clock") {   // the calendar clock (daily challenges): deterministic, the scenario's "clock"
+            else if (c == "lang") {   // languages: the scenario's "locale" as the device's, its string table, tr()
+                std::snprintf(device_lang, sizeof device_lang, "%s", g.language().c_str());
+                g.set_language(device_lang);
+                std::snprintf(hello, sizeof hello, "%s", g.tr("Hello"));
+            } else if (c == "clock") {   // the calendar clock (daily challenges): deterministic, the scenario's "clock"
                 const GamicLocalTime t = g.local_time();
                 date = t.year * 10000 + t.month * 100 + t.day, clock_hm = t.hour * 100 + t.minute;
                 day_number = t.day_number, weekday = t.weekday;
@@ -298,6 +303,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday, device_lang, hello)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

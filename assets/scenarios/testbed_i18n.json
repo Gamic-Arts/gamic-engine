@@ -1,0 +1,15 @@
+{
+  "description": "Languages: the scenario's \"locale\" is the device language (Game::language); set_language loads assets/i18n/<lang>.json, which translates tr(\"Hello\") and re-translates the open UI document's static text (the menu's Hide button); text without an entry stays English.",
+  "game": "testbed",
+  "scene": "scenes/testbed_menu.json",
+  "locale": "es",
+  "frames": 20,
+  "input": [ { "frame": 5, "command": "lang" } ],
+  "expect": [
+    { "path": "/ui/elements/hide/text", "op": "==", "value": "Hide", "frame": 3 },
+    { "path": "/state/device_lang", "op": "==", "value": "es", "frame": 10 },
+    { "path": "/state/hello", "op": "==", "value": "Hola", "frame": 10 },
+    { "path": "/ui/elements/hide/text", "op": "==", "value": "Ocultar", "frame": 10 },
+    { "path": "/ui/elements/plays/text", "op": "contains", "value": "Played", "frame": 10 }
+  ]
+}

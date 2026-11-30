@@ -33,6 +33,8 @@ public:
     void flush(); // upload new glyphs (call before the frame is submitted)
     // Hard-edged glyphs (FreeType monochrome rendering): pixel fonts stay crisp ("pixel_text" in display.json).
     void set_crisp(bool on) { crisp_ = on; }
+    // A font for glyphs a text's own font lacks (Japanese, Korean): tried in the order added
+    void add_fallback(const std::string& full_path);
 
 private:
     struct Glyph {
@@ -57,6 +59,7 @@ private:
     int dirty_x0_ = kAtlas, dirty_y0_ = kAtlas, dirty_x1_ = 0, dirty_y1_ = 0;
     bool warned_full_ = false;
     bool crisp_ = false;
+    std::vector<uint32_t> fallbacks_;
 };
 
 } // namespace gamic

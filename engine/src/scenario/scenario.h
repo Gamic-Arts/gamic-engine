@@ -71,6 +71,7 @@ struct Scenario {
     std::string scene; // optional: scene override passed to the game's init
     uint64_t frames = 60;
     uint64_t seed = 1;
+    std::string locale;        // optional: the device language games see (Game::language), e.g. "de"
     std::string clock;         // optional: the calendar clock at the start, "YYYY-MM-DDTHH:MM:SS" (api local_time)
     bool realtime = false;     // optional: pace ticks to the wall clock (network tests: replies take real time)
     int width = 0, height = 0; // optional "resolution": [w, h] (virtual; default 1280x720)

@@ -205,6 +205,14 @@ public:
     // ---- assets (by path; repeated loads return the same handle)
     GamicTexture texture(const char* path) const { return api_->load_texture(path); }
     Vec2 texture_size(GamicTexture t) const { return api_->texture_size(t); }   // pixels; {0, 0} if unknown
+    // Languages: the device's ("es-MX"), load a string table (assets/i18n/<lang>.json), translate English text
+    std::string language() const {
+        char buf[32] = {};
+        api_->language(buf, sizeof buf);
+        return buf;
+    }
+    bool set_language(const char* lang) const { return api_->set_language(lang); }
+    const char* tr(const char* text) const { return api_->tr(text); }
     // Background music: loop a PCM blob, crossfading from the current track ("" fades out); see bgm_play
     bool bgm_play(const char* blob, uint32_t channels, uint32_t rate, float volume = 1, float fade_seconds = 0.9f) const {
         return api_->bgm_play(blob, channels, rate, volume, fade_seconds);

@@ -126,3 +126,11 @@ typing "wasd" does not walk. Scenarios: `{"frame": N, "click": "#field"}`, then 
 focused one (wire it to the d-pad / stick and A while a menu is open). Mark buttons and cards focusable with RCSS
 `tab-index: auto; nav: auto;` and style `:focus` (a ring). The first move focuses the first focusable element of
 the topmost shown document; a direction with no `nav` rule (or nothing that way) steps through document order.
+
+## Languages
+
+UI documents translate their static text through the game's string table (`g.set_language(lang)` loads
+`assets/i18n/<lang>.json`, an object from the English text to its translation). Text nodes are matched whole
+(surrounding whitespace kept), so keep a translatable phrase in one element; text with `{{ bindings }}` isn't
+translated (fill those fields with `g.tr(...)` in code). Glyphs a document's font lacks (Japanese, Korean) come
+from display.json `"fallback_fonts"`.

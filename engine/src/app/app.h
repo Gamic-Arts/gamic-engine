@@ -6,6 +6,7 @@
 // app_render.cpp (camera/light/mesh/sprite systems), app_debug.cpp (debug commands, validate, record).
 #pragma once
 
+#include "core/i18n.h"
 #include "assets/assets.h"
 #include "assets/skeleton.h"
 
@@ -51,6 +52,9 @@ enum ExitCode : int { kExitOk = 0, kExitExpectFailed = 1, kExitSetup = 2, kExitG
 
 class App {
 public:
+    std::string language() const;                     // the device's (or the scenario's "locale")
+    bool set_language(const std::string& lang);         // loads i18n/<lang>.json, re-translates UI documents
+    const I18n& i18n() const { return i18n_; }
     void local_time(GamicLocalTime* out) const;  // the game's calendar clock (api local_time)
     App();
     ~App();
@@ -185,6 +189,8 @@ private:
     Music music_;
     Effects effects_;
     Fonts fonts_;
+    I18n i18n_;
+    std::vector<std::string> fallback_fonts_;   // display.json "fallback_fonts" (CJK glyphs)
     UiSystem ui_;
     Platform platform_;
     WebSockets websockets_; // game connections: survive hot reload, closed by init_game (reset)

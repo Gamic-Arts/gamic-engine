@@ -21,6 +21,7 @@ add_library(gamic_engine STATIC
     src/audio/miniaudio_impl.c
     src/core/args.cpp
     src/core/log.cpp
+    src/core/i18n.cpp
     src/debug/debug_server.cpp
     src/debug/inspector.cpp
     src/fx/effects.cpp

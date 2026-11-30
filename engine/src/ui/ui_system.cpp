@@ -1,3 +1,4 @@
+#include "core/i18n.h"
 #include "ui/ui_system.h"
 #include "world/serialize.h"
 
@@ -148,6 +149,12 @@ private:
 class SystemBridge final : public Rml::SystemInterface {
 public:
     double time = 0;
+    const I18n* i18n = nullptr;
+    int TranslateString(Rml::String& translated, const Rml::String& input) override {
+        if (i18n && i18n->translate(input, translated)) return 1;
+        translated = input;
+        return 0;
+    }
     std::vector<std::string> messages;
     double GetElapsedTime() override { return time; }
     bool LogMessage(Rml::Log::Type type, const Rml::String& msg) override {
@@ -227,11 +234,13 @@ bool UiSystem::init(Renderer* renderer, Assets* assets, int width, int height, c
         std::ifstream f(it->path(), std::ios::binary);
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         const FontInfo fi = font_info(bytes);
+        const std::string rel = fs::relative(it->path(), assets_dir, ec).generic_string();
+        const bool fallback = std::find(fallback_fonts_.begin(), fallback_fonts_.end(), rel) != fallback_fonts_.end();
         impl_->font_data.push_back(std::move(bytes));
         const auto& data = impl_->font_data.back();
         if (Rml::LoadFontFace(Rml::Span<const Rml::byte>(data.data(), data.size()), fi.family,
                               fi.italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal,
-                              static_cast<Rml::Style::FontWeight>(fi.weight)))
+                              static_cast<Rml::Style::FontWeight>(fi.weight), fallback))
             GAMIC_INFO("ui", "font %s: family \"%s\", weight %d%s", it->path().filename().string().c_str(), fi.family.c_str(),
                        fi.weight, fi.italic ? ", italic" : "");
     }
@@ -287,6 +296,8 @@ void UiSystem::bind_state(const TypeInfo* type, std::vector<uint8_t>* state) {
     impl_->model = ctor.GetModelHandle();
     reload_documents();
 }
+
+void UiSystem::set_i18n(const I18n* i18n) { impl_->system.i18n = i18n; }
 
 void UiSystem::reload_documents() {
     auto* ctx = static_cast<Rml::Context*>(context_);

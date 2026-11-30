@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 30u
+#define GAMIC_ENGINE_API_VERSION 31u
 #define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
 #define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
@@ -589,6 +589,13 @@ typedef struct GamicEngineAPI {
     // "" blob fades out and stops. Dumps show /bgm/{blob, volume} ("" = none); headless runs keep the state, silently.
     bool (*bgm_play)(const char* blob, uint32_t channels, uint32_t sample_rate, float volume, float fade_seconds);
     void (*bgm_set_volume)(float volume);
+    // Languages: language() copies the device's preferred language ("de", "es-MX", "pt-BR", "ja"; scenarios:
+    // "locale", default "en") and returns its length. set_language(lang) loads assets/i18n/<lang>.json (English
+    // text -> translation; "" or "en" = none) and re-translates open UI documents (their static text goes through
+    // the table); false if there's no table. tr(text) is the translation, or text itself.
+    uint32_t (*language)(char* out, uint32_t cap);
+    bool (*set_language)(const char* lang);
+    const char* (*tr)(const char* text);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

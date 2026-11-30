@@ -3,6 +3,9 @@
 #include <cstdarg>
 #include <cstdio>
 #include <string>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 namespace gamic {
 namespace {
@@ -50,6 +53,13 @@ void log_set_tick(uint64_t tick) { g_tick = tick; }
 
 void log_message(LogLevel level, const char* category, const char* message) {
     if (level < g_min_level) return;
+#ifdef __ANDROID__
+    // Android drops stdout/stderr: logcat, tag "gamic" (adb logcat -s gamic)
+    const int prio = level == LogLevel::Error ? ANDROID_LOG_ERROR : level == LogLevel::Warn ? ANDROID_LOG_WARN
+                     : level == LogLevel::Info ? ANDROID_LOG_INFO : ANDROID_LOG_DEBUG;
+    __android_log_print(prio, "gamic", "[%s] [t=%llu] %s", category, static_cast<unsigned long long>(g_tick), message);
+    return;
+#endif
     if (g_json) {
         std::fprintf(stderr, "{\"level\":\"%s\",\"cat\":\"%s\",\"tick\":%llu,\"msg\":\"%s\"}\n",
                      level_name(level), category, static_cast<unsigned long long>(g_tick),

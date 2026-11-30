@@ -2,6 +2,7 @@
 # as a submodule).
 
 set(GAMIC_ROOT ${CMAKE_CURRENT_LIST_DIR}/.. CACHE INTERNAL "Gamic engine source root")
+include(${CMAKE_CURRENT_LIST_DIR}/GamicAndroid.cmake)
 
 # gamic_add_game(<name> <sources...>)
 # Builds a hot-reloadable game dylib: <build>/bin/libgame_<name>.dylib, next to the gamic executable.
@@ -27,12 +28,14 @@ endfunction()
 
 # Shipping build of a game (GAMIC_SHIPPING=ON; called by gamic_add_game): target game_<name>, an app <name> with
 # the game and engine linked in, and the project's assets/ + the engine's shaders (as gamic_shaders/)
-# bundled: <name>.app on macOS/iOS, <name>.html + .wasm + .data in the browser.
+# bundled: <name>.app on macOS/iOS, <name>.html + .wasm + .data in the browser, <name>.apk on Android.
 # Optional cache variables: GAMIC_APP_NAME (display name), GAMIC_BUNDLE_ID, GAMIC_ORIENTATIONS (iOS,
 # e.g. "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight").
 function(gamic_add_shipping_app name)
     if(IOS OR (APPLE AND NOT EMSCRIPTEN))
         add_executable(game_${name} MACOSX_BUNDLE ${ARGN} ${GAMIC_ROOT}/engine/src/ship_main.cpp)
+    elseif(ANDROID)
+        add_library(game_${name} SHARED ${ARGN} ${GAMIC_ROOT}/engine/src/ship_main.cpp)   # libmain.so (GamicAndroid.cmake)
     else()
         add_executable(game_${name} ${ARGN} ${GAMIC_ROOT}/engine/src/ship_main.cpp)
     endif()
@@ -49,6 +52,11 @@ function(gamic_add_shipping_app name)
     endif()
     if(NOT GAMIC_ORIENTATIONS)
         set(GAMIC_ORIENTATIONS "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight")
+    endif()
+
+    if(ANDROID)
+        gamic_android_app(${name} ${app})
+        return()
     endif()
 
     if(EMSCRIPTEN)

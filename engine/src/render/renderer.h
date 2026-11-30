@@ -291,6 +291,14 @@ private:
     bool wait(const wgpu::Future& f);
     bool read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba);
     void configure_surface();
+    bool create_surface();   // from the window (init, and recreate_surface)
+public:
+    // Android destroys the window's surface while the app is in the background: release ours before, make a new
+    // one from the new native window after (other platforms keep theirs, so these do nothing there)
+    void drop_surface();
+    void recreate_surface();
+private:
+    bool surface_lost_ = false;   // present saw a lost surface: recreate before the next frame (Android)
 
     // renderer_pipelines.cpp: shader loading, built-in pipelines, materials
     bool build_pipelines(std::string* error);

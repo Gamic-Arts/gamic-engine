@@ -1,4 +1,5 @@
 #include "platform/platform.h"
+#include "platform/haptics.h"
 
 #include "core/log.h"
 
@@ -88,7 +89,8 @@ uint32_t Platform::load(const std::string& name, void* out, uint32_t cap) {
 
 void Platform::haptic(uint32_t kind) {
     ++haptics_;
-    GAMIC_DEBUG("platform", "haptic %u", kind); // device haptics: iOS shipping builds
+    GAMIC_DEBUG("platform", "haptic %u", kind);
+    device_haptic(kind);   // iOS / Android devices (platform/haptics_*.cpp)
 }
 
 } // namespace gamic

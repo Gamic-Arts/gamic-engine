@@ -21,6 +21,7 @@ ctest --preset dev                      # unit + every scenario + validation + d
 cmake --build --preset dev --target game_testbed                   # rebuild only the game (hot reload)
 python3 tools/asset_pipeline.py manifest                           # after adding/changing assets
 cmake --preset ios-sim && cmake --build --preset ios-sim           # shipping app (also ship-mac, ios, web)
+cmake --preset android && cmake --build --preset android         # Android APK (ANDROID_NDK_HOME; adb install build/android/bin/<game>.apk)
 ```
 
 Presets: `dev`, `release`, `asan` (ASan+UBSan; crash guard disabled), `xcode` (build/xcode/gamic.xcodeproj,

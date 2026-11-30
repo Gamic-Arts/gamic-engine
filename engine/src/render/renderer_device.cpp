@@ -36,21 +36,7 @@ bool Renderer::create_device(const RendererDesc& desc, std::string* error) {
     }
 
     if (window_) {
-#if defined(__APPLE__)
-        metal_view_ = SDL_Metal_CreateView(window_);
-        wgpu::SurfaceSourceMetalLayer source;
-        source.layer = metal_view_ ? SDL_Metal_GetLayer(static_cast<SDL_MetalView>(metal_view_)) : nullptr;
-        wgpu::SurfaceDescriptor sdesc;
-        sdesc.nextInChain = &source;
-        if (source.layer) surface_ = instance_.CreateSurface(&sdesc);
-#elif defined(__EMSCRIPTEN__)
-        // SDL renders into the page's <canvas id="canvas"> (cmake/web_shell.html).
-        wgpu::EmscriptenSurfaceSourceCanvasHTMLSelector source;
-        source.selector = "#canvas";
-        wgpu::SurfaceDescriptor sdesc;
-        sdesc.nextInChain = &source;
-        surface_ = instance_.CreateSurface(&sdesc);
-#endif
+        create_surface();
         if (!surface_) {
             if (error) *error = std::string("cannot create a WebGPU surface for the window: ") + SDL_GetError();
             return false;
@@ -443,6 +429,50 @@ bool Renderer::read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, st
 }
 
 // ---- Init / shutdown --------------------------------------------------------------------------
+// The WebGPU surface for the window: Metal layer, browser canvas, or Android native window
+bool Renderer::create_surface() {
+    surface_ = nullptr;
+#if defined(__APPLE__)
+    metal_view_ = SDL_Metal_CreateView(window_);
+    wgpu::SurfaceSourceMetalLayer source;
+    source.layer = metal_view_ ? SDL_Metal_GetLayer(static_cast<SDL_MetalView>(metal_view_)) : nullptr;
+    wgpu::SurfaceDescriptor sdesc;
+    sdesc.nextInChain = &source;
+    if (source.layer) surface_ = instance_.CreateSurface(&sdesc);
+#elif defined(__EMSCRIPTEN__)
+    // SDL renders into the page's <canvas id="canvas"> (cmake/web_shell.html).
+    wgpu::EmscriptenSurfaceSourceCanvasHTMLSelector source;
+    source.selector = "#canvas";
+    wgpu::SurfaceDescriptor sdesc;
+    sdesc.nextInChain = &source;
+    surface_ = instance_.CreateSurface(&sdesc);
+#elif defined(__ANDROID__)
+    // Vulkan on the activity's ANativeWindow (SDL's SurfaceView)
+    wgpu::SurfaceSourceAndroidNativeWindow source;
+    source.window = SDL_GetPointerProperty(SDL_GetWindowProperties(window_), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
+    wgpu::SurfaceDescriptor sdesc;
+    sdesc.nextInChain = &source;
+    if (source.window) surface_ = instance_.CreateSurface(&sdesc);
+#endif
+    return static_cast<bool>(surface_);
+}
+
+void Renderer::drop_surface() {
+#ifdef __ANDROID__
+    if (surface_) surface_.Unconfigure();
+    surface_ = nullptr;
+    surface_w_ = surface_h_ = 0;
+#endif
+}
+
+void Renderer::recreate_surface() {
+#ifdef __ANDROID__
+    drop_surface();
+    surface_lost_ = false;
+    if (window_ && instance_ && create_surface()) configure_surface();
+#endif
+}
+
 bool Renderer::init(const RendererDesc& desc, std::string* error) {
     width_ = desc.width;
     height_ = desc.height;

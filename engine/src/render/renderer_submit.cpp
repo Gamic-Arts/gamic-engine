@@ -362,6 +362,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
     bool presented = false;
     wgpu::Texture capture;
     uint32_t cap_w = 0, cap_h = 0;
+    if (surface_lost_) recreate_surface();
     if (surface_) {
         configure_surface();
         wgpu::SurfaceTexture st;
@@ -382,6 +383,9 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
         } else if (st.status == wgpu::SurfaceGetCurrentTextureStatus::Outdated ||
                    st.status == wgpu::SurfaceGetCurrentTextureStatus::Lost) {
             surface_w_ = surface_h_ = 0; // reconfigure next frame
+#ifdef __ANDROID__
+            if (st.status == wgpu::SurfaceGetCurrentTextureStatus::Lost) surface_lost_ = true;   // a new native window
+#endif
         }
     }
     wgpu::CommandBuffer cb = enc.Finish();

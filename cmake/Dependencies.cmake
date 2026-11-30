@@ -109,6 +109,30 @@ elseif(APPLE)
     else()
         find_package(Dawn CONFIG REQUIRED PATHS ${dawn_SOURCE_DIR}/lib/cmake/Dawn NO_DEFAULT_PATH)
     endif()
+elseif(ANDROID)
+    # Android: static libraries per ABI (Vulkan backend) + the headers package
+    CPMAddPackage(
+        NAME dawn_headers
+        URL https://github.com/google/dawn/releases/download/${GAMIC_DAWN_TAG}/dawn-headers-${GAMIC_DAWN_COMMIT}.tar.gz
+        URL_HASH SHA256=569558ff0550b65d834611b454164eebb6dbd1b85135ae9505180d723b46118b
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME dawn_android
+        URL https://github.com/google/dawn/releases/download/${GAMIC_DAWN_TAG}/dawn-android-${GAMIC_DAWN_COMMIT}.tar.gz
+        URL_HASH SHA256=8eac290ed6c422608dfabb28031987522fc0d91cdc25c2609c80d0f6524d9a7b
+        DOWNLOAD_ONLY YES
+    )
+    set(_gamic_dawn_lib "${dawn_android_SOURCE_DIR}/${CMAKE_ANDROID_ARCH_ABI}/libwebgpu_dawn.a")
+    if(NOT EXISTS "${_gamic_dawn_lib}")
+        message(FATAL_ERROR "gamic: no Dawn library for ABI ${CMAKE_ANDROID_ARCH_ABI} in ${dawn_android_SOURCE_DIR} "
+                            "(arm64-v8a, armeabi-v7a, x86_64, x86)")
+    endif()
+    add_library(dawn::webgpu_dawn STATIC IMPORTED GLOBAL)
+    set_target_properties(dawn::webgpu_dawn PROPERTIES
+        IMPORTED_LOCATION "${_gamic_dawn_lib}"
+        INTERFACE_INCLUDE_DIRECTORIES "${dawn_headers_SOURCE_DIR}/include"
+        INTERFACE_LINK_LIBRARIES "android;log;Threads::Threads")
 else()
     message(FATAL_ERROR "gamic: no pinned Dawn build for ${CMAKE_SYSTEM_NAME} yet; see cmake/Dependencies.cmake")
 endif()
@@ -185,4 +209,7 @@ CPMAddPackage(
         "DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF"
         "PROFILER_IN_DEBUG_AND_RELEASE OFF"
         "ENABLE_INSTALL OFF"
+        "JPH_USE_DX12 OFF"   # Jolt's GPU compute (hair) isn't used: no shader compilers needed
+        "JPH_USE_VK OFF"
+        "JPH_USE_MTL OFF"
 )

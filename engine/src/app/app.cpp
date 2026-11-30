@@ -174,10 +174,16 @@ std::string App::resolve_game_path() const {
 
 #ifdef GAMIC_SHIPPING
 // Shipping builds bundle assets/ and the engine's shaders (as gamic_shaders/) next to the executable
-// (app bundle resources on Apple platforms, the preloaded file system on the web).
+// (app bundle resources on Apple platforms, the preloaded file system on the web, unpacked files on Android).
 static std::string bundled(const char* name) {
+#ifdef __ANDROID__
+    // Android: GamicActivity unpacks the APK's bundle/ into internal storage (the engine reads plain files)
+    const char* base = SDL_GetAndroidInternalStoragePath();
+    return (fs::path(base ? base : "") / "bundle" / name).string();
+#else
     const char* base = SDL_GetBasePath();
     return (fs::path(base ? base : "") / name).string();
+#endif
 }
 #endif
 
@@ -768,11 +774,15 @@ bool App::windowed_frame() {
         if (background_) {
             // Hold everything: no ticks, no GPU work; the song waits at its position.
             if (music_.playing()) music_.sync(music_.time(tick_, timestep_.step), true);
+            if (!was_background_) renderer_.drop_surface();   // Android: the window's surface goes away
             was_background_ = true;
             SDL_Delay(50);
             return !quit_;
         }
-        if (was_background_) loop_last_ = now_seconds(), was_background_ = false; // no time jump on return
+        if (was_background_) {
+            loop_last_ = now_seconds(), was_background_ = false;   // no time jump on return
+            renderer_.recreate_surface();
+        }
 
         double now = now_seconds();
         double dt = std::min(now - loop_last_, 0.25);

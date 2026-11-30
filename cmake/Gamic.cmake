@@ -98,12 +98,21 @@ function(gamic_add_shipping_app name)
     if(IOS AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
         set(_sign COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:${app}>)
     endif()
-    add_custom_target(${app}_bundle ALL
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ASSET_DIR} ${_res}/assets
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ROOT}/engine/shaders ${_res}/gamic_shaders
-        ${_sign}
-        COMMENT "Bundling assets and engine shaders into ${name}" VERBATIM)
-    add_dependencies(${app}_bundle ${app})
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        # Xcode (device builds): part of the app target, so building its scheme alone bundles them, and before
+        # the link (a POST_BUILD step runs after Xcode's CodeSign and breaks the signature).
+        add_custom_command(TARGET ${app} PRE_LINK
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ASSET_DIR} ${_res}/assets
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ROOT}/engine/shaders ${_res}/gamic_shaders
+            COMMENT "Bundling assets and engine shaders into ${name}" VERBATIM)
+    else()
+        add_custom_target(${app}_bundle ALL
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ASSET_DIR} ${_res}/assets
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ROOT}/engine/shaders ${_res}/gamic_shaders
+            ${_sign}
+            COMMENT "Bundling assets and engine shaders into ${name}" VERBATIM)
+        add_dependencies(${app}_bundle ${app})
+    endif()
 endfunction()
 
 # gamic_add_game_tests(GAMES <names...> [DETERMINISM <scenario names...>])

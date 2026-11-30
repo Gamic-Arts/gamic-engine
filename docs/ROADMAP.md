@@ -115,12 +115,14 @@ sprites from atlases (`Sprite` already supports sub-rects and nearest filtering)
   StoreKit, notifications) that game code calls through the API; web and Android supply their own
   or none.
 
-**Status (2026-11):** the game repo is `../gamic-robin-rogue`. Steps 2, 4 and 5 are done except the Codex,
-Settings, the Daily card and coach tips; saves are in (step 6, new format only). Parity was checked with the
-balance simulator rather than golden traces, since the Swift repo stays untouched (step 1 not done). Engine work
-it needed: `"pixel_ui"` (nearest-sampled UI images), state diffs that dirty only changed UI bindings (a full run went
-from 6.5 min to 12 s headless), validate running the game's init before checking documents, and the asset
-pipeline skipping data-binding expressions. See the game's docs/PORT.md for what's left.
+**Status (2026-11-30):** the game repo is `../gamic-robin-rogue`. Steps 2, 4 and 5 are done (every screen, the
+Codex with the lore, coach tips), the SFX and music are in (step 6's audio), saves too (new format only). It runs on
+iOS devices. Parity was checked with the balance simulator rather than golden traces, since the Swift repo stays
+untouched (step 1 not done). Engine work it needed: `"pixel_ui"` and `GAMIC_QUAD_NEAREST` (hard-edged pixel art),
+`local_time` (daily challenges), `bgm_play` (looping music with crossfades), UI bindings dirtied only when they
+change and `ui_show` only touching RmlUi on a change, validate running the game's init, the asset pipeline skipping
+binding expressions, the render scale clamp on 3x+ phones, Xcode device builds bundling assets before signing.
+Left: localization, RmlUi gradients/shadows, platform services, shipping. See the game's docs/PORT.md.
 
 **Steps:**
 
@@ -131,7 +133,7 @@ pipeline skipping data-binding expressions. See the game's docs/PORT.md for what
    / inventory / map -> fixed caps and blobs. *Done when* it matches the golden data and the balance
    stats, and autopilot clears runs headless for every class.
 3. **Engine features**, each with a testbed scenario:
-   - sound effects played from PCM blobs (the SFX are synthesized) and music crossfade between tracks;
+   - ✅ sound effects played from PCM blobs (`play_samples`) and music crossfade between tracks (`bgm_play`, `testbed_bgm`);
    - outlined text (damage numbers) in `draw_text_font`;
    - RmlUi gradients, `box-shadow` and blur (render-interface shaders + offscreen layers; the screens
      use 19 gradients, 37 shadows, 7 blurs);
@@ -146,7 +148,7 @@ pipeline skipping data-binding expressions. See the game's docs/PORT.md for what
 5. ✅ (all but Codex, Settings, Daily card, coach tips) **Screens (game repo).** The 11 SwiftUI screens -> RML/RCSS (title, class select, map, nodes,
    rewards, inventory, Hearth, Codex, run end, battle HUD), `TimelineView` animations -> RCSS
    animations. *Done when* scenarios drive a full run through every screen.
-6. **Audio, platform services, saves.** Port the chiptune composer and SFX synth; ads, Game Center,
+6. (audio ✅, saves ✅ new format) **Audio, platform services, saves.** Port the chiptune composer and SFX synth; ads, Game Center,
    iCloud, notifications through the plugin hook; read the existing `Codable` profile (UserDefaults
    / iCloud) so current players keep their progress.
 7. **Shipping builds.** iOS (replacing or alongside the App Store app), web, Android.

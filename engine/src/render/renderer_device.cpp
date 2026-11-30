@@ -273,6 +273,7 @@ void Renderer::set_resolution(int w, int h) {
     if (!device_) return;
     create_size_targets();
     output_blit_group_ = make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_linear_)});
+    output_blit_nearest_group_ = make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_nearest_)});
 }
 
 bool Renderer::create_static_resources(std::string* error) {
@@ -360,6 +361,7 @@ bool Renderer::create_static_resources(std::string* error) {
                                            buffer_entry(1, globals_uniforms_, sizeof(globals_))});
     globals_group_ = make_group(bgl_globals_, {buffer_entry(0, globals_uniforms_, sizeof(globals_))});
     output_blit_group_ = make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_linear_)});
+    output_blit_nearest_group_ = make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_nearest_)});
     {
         uint64_t cap = 0;
         ensure_buffer(camera_uniforms_, cap, 2 * kUniformStride, wgpu::BufferUsage::Uniform, "camera uniforms");
@@ -461,7 +463,7 @@ void Renderer::shutdown() {
     meshes_.clear();
     materials_.clear();
     pipes_ = {};
-    frame_group_ = object_group_ = camera_group_ = globals_group_ = output_blit_group_ = ui_group_ = nullptr;
+    frame_group_ = object_group_ = camera_group_ = globals_group_ = output_blit_group_ = output_blit_nearest_group_ = ui_group_ = nullptr;
     ui_geometry_.assign(1, UiGeometry{});
     ui_free_.clear();
     ui_uniforms_ = nullptr;

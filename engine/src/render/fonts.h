@@ -31,6 +31,8 @@ public:
     Vec2 measure(uint32_t font, float px, const char* text);
     bool valid(uint32_t font) const { return font >= 1 && font <= faces_.size(); }
     void flush(); // upload new glyphs (call before the frame is submitted)
+    // Hard-edged glyphs (FreeType monochrome rendering): pixel fonts stay crisp ("pixel_text" in display.json).
+    void set_crisp(bool on) { crisp_ = on; }
 
 private:
     struct Glyph {
@@ -54,6 +56,7 @@ private:
     int shelf_x_ = 1, shelf_y_ = 1, shelf_h_ = 0;
     int dirty_x0_ = kAtlas, dirty_y0_ = kAtlas, dirty_x1_ = 0, dirty_y1_ = 0;
     bool warned_full_ = false;
+    bool crisp_ = false;
 };
 
 } // namespace gamic

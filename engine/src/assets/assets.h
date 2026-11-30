@@ -29,6 +29,8 @@ public:
     uint32_t material(const std::string& path, std::string* error = nullptr);
     // A texture id for engine-generated content (e.g. "internal:font-atlas"); the caller uploads pixels.
     uint32_t reserve_texture(const std::string& name);
+    // Pixel size of a loaded texture ({0, 0} if unknown).
+    Vec2 texture_size(uint32_t id) const { return id < texture_sizes_.size() ? texture_sizes_[id] : Vec2{0, 0}; }
     // --validate loads scenes without running the game, so "gen:" meshes are accepted as placeholders.
     void set_placeholder_generated_meshes(bool on) { placeholder_gen_ = on; }
     // Registers (or replaces) "gen:<name>" with runtime geometry; returns its id or 0 with an error.
@@ -62,6 +64,7 @@ private:
     Renderer& renderer_;
     std::string assets_dir_;
     Table textures_, meshes_, sounds_, materials_;
+    std::vector<Vec2> texture_sizes_{Vec2{0, 0}};
     bool placeholder_gen_ = false;
     std::vector<std::string> sound_full_paths_{""};
     std::map<uint32_t, std::unique_ptr<Skeleton>> skeletons_;

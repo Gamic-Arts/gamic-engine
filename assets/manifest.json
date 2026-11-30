@@ -218,6 +218,14 @@
       "type": "texture",
       "width": 16
     },
+    "textures/walker_sheet.png": {
+      "bytes": 251,
+      "channels": 4,
+      "height": 64,
+      "sha1": "3c601e03c5cdf47e47a04efc23b98e0ccf1dc2ba",
+      "type": "texture",
+      "width": 48
+    },
     "ui/testbed/form.rml": {
       "bytes": 441,
       "sha1": "a7087f56c94343cae9ea3ba5b797d5ad86091244",

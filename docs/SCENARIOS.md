@@ -37,6 +37,7 @@ registered as a ctest (`scenario.<name>`).
 | `scene` | Scene override passed to the game's `init` (small focused test scenes). |
 | `frames` | Ticks to simulate (60 ticks = 1 second). Default 60. |
 | `resolution` | Virtual resolution `[width, height]` for this run (default 1280x720), e.g. `[720, 1560]` for a portrait phone. |
+| `display` | Overrides keys of `config/display.json` for this run, e.g. `{"fit": "integer", "pixel_text": true}`. |
 | `safe_area` | Safe-area insets `[left, top, right, bottom]` in virtual px (what a notch / home indicator covers), e.g. `[0, 62, 0, 34]`. |
 | `seed` | Passed to the game's `init`. Default 1. |
 | `realtime` | `true` paces ticks to the wall clock (60 ticks take one second) instead of running as fast as possible: for tests that talk to the network (`ws_*`), whose replies take real time. Such runs are not deterministic. |
@@ -44,7 +45,7 @@ registered as a ctest (`scenario.<name>`).
 | `screenshots` | PNGs of the frame at that point. Paths are relative to the working directory. Optional `"golden": "tests/golden/x.png"` (relative to the project root, the folder holding `assets/`) makes it a visual regression test: the run fails if the image differs by more than `max_mean_diff` (mean per-channel difference, 0-255, default 1.5) or `max_changed_frac` (share of pixels with a channel off by > 24, default 0.01). A `<name>.diff.png` marks changed pixels red. `--update-goldens` writes the goldens; a missing golden fails the run. |
 | `dump_state` | Where to write the full state dump JSON (optional). |
 | `from_state` | Start from a save state (path relative to the project root, like goldens) instead of the scene (debug server `save_state`; `--load-state` on the command line): skip to day 3 of a run, an open menu, a boss fight. |
-| `expect` | Assertions. `path` is a JSON pointer into the dump. Ops: `== != < <= > >= exists`. Optional `frame` evaluates mid-run. |
+| `expect` | Assertions. `path` is a JSON pointer into the dump. Ops: `== != < <= > >= exists`, and `contains` / `excludes` (a substring of a string, or an element of an array). Optional `frame` evaluates mid-run. |
 
 The dump (also from `{"cmd":"dump"}`) is `{"tick", "game", "state": {...game state...},
 "entities": {"<name or name#index>": {"id", "name", "<Component>": {...}}}}`, so paths look like

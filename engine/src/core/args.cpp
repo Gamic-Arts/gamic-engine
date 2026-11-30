@@ -46,7 +46,7 @@ General:
   --record <file.json>      Windowed: save your play session as a replayable scenario.
   --debug-physics           Draw collider wireframes (F3 toggles).
   --no-audio                Disable sound output.
-  --size <w>x<h>            Virtual resolution.               default 1280x720
+  --size <w>x<h>            Virtual resolution.               default 1280x720 (or display.json)
   --no-hot-reload           Do not watch the game library for changes.
   --log-json                Emit logs as JSON lines on stderr.
   --gpu-debug               Enable GPU validation layers.
@@ -142,6 +142,7 @@ bool parse_args(int argc, const char* const* argv, Args& out, std::string* error
             }
             out.width = w;
             out.height = h;
+            out.size_given = true;
         } else {
             if (error) *error = std::string("unknown option: ") + a + " (see --help)";
             return false;

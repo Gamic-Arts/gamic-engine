@@ -37,14 +37,21 @@ wgpu::RenderPassEncoder begin_color_pass(const wgpu::CommandEncoder& enc, const 
 
 } // namespace
 
+Renderer::Rect Renderer::display_rect(uint32_t w, uint32_t h) const {
+    if (pw_ <= 0 || ph_ <= 0) return {0, 0, 0, 0};
+    float scale = std::min(static_cast<float>(w) / static_cast<float>(pw_), static_cast<float>(h) / static_cast<float>(ph_));
+    if (pixel_perfect_ && scale >= 1) scale = std::floor(scale);
+    const float dw = std::floor(static_cast<float>(pw_) * scale), dh = std::floor(static_cast<float>(ph_) * scale);
+    return {std::floor((static_cast<float>(w) - dw) * 0.5f), std::floor((static_cast<float>(h) - dh) * 0.5f), dw, dh};
+}
+
 // Letterboxed display image (+ overlay) into a window-sized target.
 void Renderer::present(const wgpu::CommandEncoder& enc, const wgpu::TextureView& target, uint32_t w, uint32_t h) {
     wgpu::RenderPassEncoder pass = begin_color_pass(enc, target, true);
-    const float scale = std::min(static_cast<float>(w) / static_cast<float>(pw_), static_cast<float>(h) / static_cast<float>(ph_));
-    const float dw = std::floor(static_cast<float>(pw_) * scale), dh = std::floor(static_cast<float>(ph_) * scale);
-    pass.SetViewport(std::floor((static_cast<float>(w) - dw) * 0.5f), std::floor((static_cast<float>(h) - dh) * 0.5f), dw, dh, 0, 1);
+    const Rect r = display_rect(w, h);
+    pass.SetViewport(r.x, r.y, r.w, r.h, 0, 1);
     pass.SetPipeline(pipes_.blit);
-    pass.SetBindGroup(0, output_blit_group_);
+    pass.SetBindGroup(0, pixel_perfect_ ? output_blit_nearest_group_ : output_blit_group_);
     pass.Draw(3);
     pass.SetViewport(0, 0, static_cast<float>(w), static_cast<float>(h), 0, 1);
     if (overlay_) overlay_(pass);

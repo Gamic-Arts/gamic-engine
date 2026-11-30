@@ -82,7 +82,7 @@ const Fonts::Glyph* Fonts::glyph(uint32_t font, uint32_t px, uint32_t codepoint)
     if (auto it = glyphs_.find(key); it != glyphs_.end()) return &it->second;
     FT_Face face = faces_[font - 1]->face;
     FT_Set_Pixel_Sizes(face, 0, px);
-    if (FT_Load_Char(face, codepoint, FT_LOAD_RENDER) != 0) return nullptr;
+    if (FT_Load_Char(face, codepoint, crisp_ ? FT_LOAD_RENDER | FT_LOAD_TARGET_MONO : FT_LOAD_RENDER) != 0) return nullptr;
     const FT_GlyphSlot g = face->glyph;
     const int w = static_cast<int>(g->bitmap.width), h = static_cast<int>(g->bitmap.rows);
     if (shelf_x_ + w + 1 > kAtlas) shelf_x_ = 1, shelf_y_ += shelf_h_ + 1, shelf_h_ = 0;
@@ -94,7 +94,10 @@ const Fonts::Glyph* Fonts::glyph(uint32_t font, uint32_t px, uint32_t codepoint)
     const int x0 = shelf_x_, y0 = shelf_y_;
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x)
-            atlas_[(size_t(y0 + y) * kAtlas + size_t(x0 + x)) * 4 + 3] = g->bitmap.buffer[y * g->bitmap.pitch + x];
+            atlas_[(size_t(y0 + y) * kAtlas + size_t(x0 + x)) * 4 + 3] =
+                g->bitmap.pixel_mode == FT_PIXEL_MODE_MONO
+                    ? ((g->bitmap.buffer[y * g->bitmap.pitch + x / 8] >> (7 - x % 8)) & 1 ? 255 : 0)
+                    : g->bitmap.buffer[y * g->bitmap.pitch + x];
     shelf_x_ += w + 1;
     shelf_h_ = std::max(shelf_h_, h);
     dirty_x0_ = std::min(dirty_x0_, x0), dirty_y0_ = std::min(dirty_y0_, y0);

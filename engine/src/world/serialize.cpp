@@ -279,9 +279,10 @@ bool Serializer::field_from_json(const FieldInfo& f, const json& v, uint8_t* bas
 
     uint8_t* p = base + f.offset;
     if (f.count <= 1 || f.type == GAMIC_FIELD_BYTES) return element(v, p);
-    if (!v.is_array() || v.size() != f.count)
-        return fail(error, "expected an array of " + std::to_string(f.count) + " elements, got " + v.dump());
-    for (uint32_t i = 0; i < f.count; ++i)
+    // A shorter array sets the leading elements; the rest keep their values (defaults when loading a scene).
+    if (!v.is_array() || v.size() > f.count || v.empty())
+        return fail(error, "expected an array of up to " + std::to_string(f.count) + " elements, got " + v.dump());
+    for (uint32_t i = 0; i < v.size(); ++i)
         if (!element(v[i], p + i * f.element_size())) return false;
     return true;
 }

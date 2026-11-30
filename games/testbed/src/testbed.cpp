@@ -78,7 +78,7 @@ struct Testbed {
     }
 
     void update(Game& g) {
-        if (hud(g.ui())) clicks++;
+        if (!g.find("pixel_demo") && hud(g.ui())) clicks++;
         update_effects_demo(g);
         if (GamicMouse m = g.input.mouse(); m.buttons & 2u) mouse_x += m.delta.x;
         wheel += g.input.mouse().wheel;
@@ -211,6 +211,15 @@ struct Testbed {
             for (const char* name : {"crate_0", "crate_1", "crate_2", "crate_3", "crate_4"})
                 if (const Transform* t = v.get<Transform>(v.find(name)))
                     if (auto s = v.world_to_screen(Vec3(t->position) + Vec3{0, 0.8f, 0})) v.rect(*s - Vec2{5, 5}, {10, 10}, rgba(1, 0.3f, 0.5f));
+        if (v.find("pixel_demo")) {   // scenes/testbed_pixel.json: TrueType at a pixel size (crisp with "pixel_text")
+            const GamicFont f = v.font("fonts/rajdhani-semibold.ttf");
+            v.text(f, {8, 6}, "Pixel text: 12 px, hard edges", 12, rgba(1, 0.95f, 0.6f));
+            v.text(f, {8, 196}, "384 x 216, integer zoom", 12);
+            // v.image: one frame of a sheet in screen space (column 1, row 1: the green walker mid-step), at 2x
+            const GamicTexture sheet = v.texture("textures/walker_sheet.png");
+            v.image(sheet, {320, 150}, {32, 32}, {1 / 3.0f, 0.25f}, {2 / 3.0f, 0.5f});
+            return;
+        }
         hud(v.ui(style));
     }
 

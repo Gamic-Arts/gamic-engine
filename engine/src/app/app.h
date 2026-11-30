@@ -158,8 +158,11 @@ private:
     double loop_last_ = 0;
     std::atomic<bool> background_{false}; // app is in the background (mobile): no ticks or GPU work
     bool was_background_ = false;
-    bool fit_short_side_ = false; // config/display.json "fit": "short_side"
+    enum class Fit { Letterbox, ShortSide, Integer }; // config/display.json "fit"
+    Fit fit_ = Fit::Letterbox;
+    bool pixel_text_ = false; // config/display.json "pixel_text"
     int short_side_ = 720;
+    bool load_display_config(std::string* error);
     void fit_to_window();
     float resolution_ = 1;
     bool text_active_ = false;   // a UI text field has focus: SDL text input on, keyboard actions off   // GamicGraphics.resolution: share of the window's pixels rendered

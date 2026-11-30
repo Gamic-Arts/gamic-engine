@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 26u
+#define GAMIC_ENGINE_API_VERSION 27u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -101,6 +101,25 @@ typedef struct GamicSprite {
     GamicVec2 uv_min, uv_max; // equal => full texture
     int32_t order;           // draw order among sprites (low first)
 } GamicSprite;
+
+// Flipbook animation of this entity's Sprite from a sheet (pixel art walk cycles, animated props). Sheet frame
+// i is the cell at column i % columns, row i / columns, whose top-left is origin + (column, row) * stride in
+// texture pixels (stride 0 => cell; a strip with 1 px gaps: stride = cell + 1). The clip is frames[0..count).
+// The engine advances `time` every tick and sets Sprite.uv_min/uv_max (deterministic). To switch clips, write
+// frames/count and set time to 0 (gamic::sprite_play does that only when the clip actually changes).
+typedef struct GamicSpriteAnimator {
+    GamicVec2 cell;     // frame size (texture px)
+    GamicVec2 origin;   // top-left of sheet frame 0 (texture px)
+    GamicVec2 stride;   // step between cells (texture px); 0 => cell
+    int32_t columns;    // cells per row (>= 1)
+    int32_t frames[16]; // the clip: sheet frame indices
+    int32_t count;      // frames in the clip (1..16)
+    float fps;          // frames per second
+    bool loop;          // false: stops on the last frame and clears `playing`
+    bool playing;       // false: holds the current frame
+    float time;         // seconds into the clip
+    int32_t frame;      // read-only: the sheet frame shown
+} GamicSpriteAnimator;
 
 typedef struct GamicMeshRenderer {
     GamicMesh mesh;
@@ -546,6 +565,8 @@ typedef struct GamicEngineAPI {
     // move focuses the first focusable element (RCSS `tab-index: auto`) of the topmost shown document; moves
     // follow RCSS `nav: auto` (or explicit nav-up/down/left/right). The focused element matches :focus.
     void (*ui_navigate)(int32_t direction);
+    // Size of a loaded texture in pixels ({0, 0} for an unknown/failed one): sprite sheets and atlases.
+    GamicVec2 (*texture_size)(GamicTexture texture);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

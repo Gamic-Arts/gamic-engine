@@ -36,6 +36,10 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
                 return fail(error, "\"resolution\" must be [width, height] in pixels (each >= 16), e.g. [720, 1560]");
             out.width = r[0].get<int>(), out.height = r[1].get<int>();
         }
+        if (doc.contains("display")) {
+            out.display = doc["display"];
+            if (!out.display.is_object()) return fail(error, "\"display\" must be an object of config/display.json keys, e.g. {\"fit\": \"integer\"}");
+        }
         if (doc.contains("safe_area")) {
             const auto& r = doc["safe_area"];
             if (!r.is_array() || r.size() != 4)
@@ -161,10 +165,10 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
             if (x.frame > static_cast<int64_t>(out.frames))
                 return fail(error, "expect on \"" + x.path + "\" at frame " + std::to_string(x.frame) +
                                        " is beyond scenario length");
-            static const char* kOps[] = {"==", "!=", "<", "<=", ">", ">=", "exists"};
+            static const char* kOps[] = {"==", "!=", "<", "<=", ">", ">=", "exists", "contains", "excludes"};
             bool known = false;
             for (const char* op : kOps) known |= x.op == op;
-            if (!known) return fail(error, "unknown expect op \"" + x.op + "\" (use == != < <= > >= exists)");
+            if (!known) return fail(error, "unknown expect op \"" + x.op + "\" (use == != < <= > >= exists contains excludes)");
             if (x.op != "exists" && x.value.is_null() && !e.contains("value"))
                 return fail(error, "expect on \"" + x.path + "\" is missing \"value\"");
             out.expect.push_back(std::move(x));
@@ -218,6 +222,18 @@ std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>
         } else if (x.op == "!=") {
             ok = (actual.is_number() && x.value.is_number()) ? !num_eq(actual.get<double>(), x.value.get<double>())
                                                              : actual != x.value;
+        } else if (x.op == "contains" || x.op == "excludes") {
+            // a substring of a string, or an element of an array
+            bool has = false;
+            if (actual.is_string() && x.value.is_string())
+                has = actual.get<std::string>().find(x.value.get<std::string>()) != std::string::npos;
+            else if (actual.is_array())
+                has = std::find(actual.begin(), actual.end(), x.value) != actual.end();
+            else {
+                failures.push_back(x.path + ": op " + x.op + " needs a string or an array, got actual=" + actual.dump());
+                continue;
+            }
+            ok = x.op == "contains" ? has : !has;
         } else {
             if (!actual.is_number() || !x.value.is_number()) {
                 failures.push_back(x.path + ": op " + x.op + " needs numbers, got actual=" + actual.dump() +

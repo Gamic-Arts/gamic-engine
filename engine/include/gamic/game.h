@@ -5,9 +5,14 @@
 #include <gamic/game_api.h>
 #include <gamic/math.h>
 
+#include <algorithm>
+#include <initializer_list>
+
 #include <cstdarg>
 #include <cstddef>
+#include <algorithm>
 #include <cstdint>
+#include <initializer_list>
 #include <cstdio>
 #include <vector>
 
@@ -236,6 +241,13 @@ GAMIC_REFLECT_EX(GamicSprite, "Sprite", (GamicSprite{{0}, {1, 1}, {1, 1, 1, 1}, 
                 GAMIC_F(GamicSprite, texture), GAMIC_F(GamicSprite, size), GAMIC_F(GamicSprite, color),
                 GAMIC_F(GamicSprite, uv_min), GAMIC_F(GamicSprite, uv_max), GAMIC_F(GamicSprite, order))
 
+GAMIC_REFLECT_EX(GamicSpriteAnimator, "SpriteAnimator",
+                (GamicSpriteAnimator{{16, 16}, {0, 0}, {0, 0}, 1, {0}, 1, 8.0f, true, true, 0.0f, 0}),
+                GAMIC_F(GamicSpriteAnimator, cell), GAMIC_F(GamicSpriteAnimator, origin), GAMIC_F(GamicSpriteAnimator, stride),
+                GAMIC_F(GamicSpriteAnimator, columns), GAMIC_F(GamicSpriteAnimator, frames), GAMIC_F(GamicSpriteAnimator, count),
+                GAMIC_F(GamicSpriteAnimator, fps), GAMIC_F(GamicSpriteAnimator, loop), GAMIC_F(GamicSpriteAnimator, playing),
+                GAMIC_F(GamicSpriteAnimator, time), GAMIC_F(GamicSpriteAnimator, frame))
+
 GAMIC_REFLECT_EX(GamicMeshRenderer, "MeshRenderer", (GamicMeshRenderer{{0}, {0}, {1, 1, 1, 1}, 0.0f, true, true, {0}, 0, {}, {}}),
                 GAMIC_F(GamicMeshRenderer, mesh), GAMIC_F(GamicMeshRenderer, texture), GAMIC_F(GamicMeshRenderer, color),
                 GAMIC_F(GamicMeshRenderer, emissive), GAMIC_F(GamicMeshRenderer, cast_shadows),
@@ -301,6 +313,7 @@ namespace gamic {
 // Short aliases for game code.
 using Transform = GamicTransform;
 using Sprite = GamicSprite;
+using SpriteAnimator = GamicSpriteAnimator;
 using MeshRenderer = GamicMeshRenderer;
 using PostProcess = GamicPostProcess;
 using ParticleEmitter = GamicParticleEmitter;
@@ -312,4 +325,15 @@ using CharacterController = GamicCharacterController;
 using Animator = GamicAnimator;
 using Attachment = GamicAttachment;
 using LimbIK = GamicLimbIK;
+
+// Plays a clip (sheet frame indices) on a SpriteAnimator. Restarts it only when it differs from the current
+// clip, so calling it every tick with the same walk keeps the walk going.
+inline void sprite_play(SpriteAnimator& a, std::initializer_list<int> frames, float fps, bool loop = true) {
+    const int n = static_cast<int>(std::min<size_t>(frames.size(), 16));
+    bool same = n == a.count && fps == a.fps && loop == a.loop && a.playing;
+    for (int i = 0; i < n && same; ++i) same = a.frames[i] == frames.begin()[i];
+    if (same) return;
+    for (int i = 0; i < n; ++i) a.frames[i] = frames.begin()[i];
+    a.count = n, a.fps = fps, a.loop = loop, a.playing = true, a.time = 0;
+}
 } // namespace gamic

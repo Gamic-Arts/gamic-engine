@@ -73,7 +73,8 @@ games/testbed/src/testbed.cpp      3D test game  games/orbs/src/orbs.cpp   2D sa
 cmake/Gamic.cmake      gamic_add_game / gamic_add_game_tests for game repos
 assets/                config/ scenes/ prefabs/ scenarios/ textures/ models/ sounds/ materials/ shaders/ fonts/
 tools/                 gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py, woff_to_ttf.py
-docs/                  ARCHITECTURE, SCENES, SCENARIOS, MATERIALS, UI, DEBUG_SERVER, ROADMAP (planned engine work)
+docs/                  ARCHITECTURE, SCENES, SCENARIOS, MATERIALS, UI, DEBUG_SERVER, ROADMAP (planned engine work),
+                       PORTING (how to port a game; when a feature goes into the engine)
 ```
 
 ## Writing game code
@@ -166,8 +167,11 @@ The engine owns game state and the world and keeps them across reloads.
 - Input is action-based (`assets/config/input.json`); never read raw keys in game code. Gamepads bind there too
   (`"Pad:A"`, `"Pad:LeftStickUp"`, `"Pad:RT"`...); analog sticks/triggers: `g.input.gamepad()`.
 - Screen size: read `g.width`/`g.height` (virtual px), never assume 1280x720 — with
-  `assets/config/display.json` `{"fit": "short_side"}` it follows the window (portrait phones).
+  `assets/config/display.json` `{"fit": "short_side"}` it follows the window (portrait phones). Pixel art:
+  `{"fit": "integer", "resolution": [384, 216], "pixel_text": true}` (whole-number zoom, crisp TTF text).
 - Third-party deps are pinned in `cmake/Dependencies.cmake` only.
+- Porting a game from another engine? Follow docs/PORTING.md: upgrade the engine where the port needs it,
+  pull general features in (with a testbed scenario), keep game rules in the game repo.
 
 ## Don't
 

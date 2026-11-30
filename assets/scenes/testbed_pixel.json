@@ -1,0 +1,15 @@
+{
+  "game": "testbed",
+  "entities": [
+    { "name": "camera",
+      "components": { "Transform": { "position": [0, 0, 10] }, "Camera": { "ortho_height": 216 } } },
+    { "name": "pixel_demo",
+      "components": { "Transform": {}, "Sprite": { "texture": "textures/checker.png", "size": [384, 216], "color": [0.35, 0.4, 0.45, 1], "order": -10 } } },
+    { "name": "walker_down",
+      "components": { "Transform": { "position": [-48, 0, 0] }, "Sprite": { "texture": "textures/walker_sheet.png", "size": [16, 16] },
+        "SpriteAnimator": { "cell": [16, 16], "columns": 3, "frames": [1, 0, 2, 0], "count": 4, "fps": 8 } } },
+    { "name": "walker_up",
+      "components": { "Transform": { "position": [48, 0, 0], "scale": [2, 2, 1] }, "Sprite": { "texture": "textures/walker_sheet.png", "size": [16, 16] },
+        "SpriteAnimator": { "cell": [16, 16], "origin": [0, 48], "columns": 3, "frames": [0, 1, 2], "count": 3, "fps": 6, "loop": false } } }
+  ]
+}

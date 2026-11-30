@@ -204,6 +204,7 @@ public:
 
     // ---- assets (by path; repeated loads return the same handle)
     GamicTexture texture(const char* path) const { return api_->load_texture(path); }
+    Vec2 texture_size(GamicTexture t) const { return api_->texture_size(t); }   // pixels; {0, 0} if unknown
     // The text of a file under assets/ (game data such as JSON tables); "" if missing (the engine logs it).
     std::string read_text(const char* path) const {
         std::string s(api_->read_asset(path, nullptr, 0), '\0');
@@ -450,6 +451,16 @@ public:
         api_->draw_text(pos, scale, color, str);
     }
     void rect(Vec2 pos, Vec2 size, GamicColor color) const { api_->draw_rect(pos, size, color, GamicTexture{0}); }
+    // A texture (or the uv_min..uv_max part of it: a sprite-sheet frame) as a screen rectangle, tinted by `color`
+    // (multiplied); additive adds it onto what is below (glows).
+    void image(GamicTexture tex, Vec2 pos, Vec2 size, Vec2 uv_min = {0, 0}, Vec2 uv_max = {1, 1}, GamicColor color = kWhite,
+               bool additive = false) const {
+        const GamicVec2 c[4] = {pos, {pos.x + size.x, pos.y}, pos + size, {pos.x, pos.y + size.y}};
+        const GamicVec2 uv[4] = {uv_min, {uv_max.x, uv_min.y}, uv_max, {uv_min.x, uv_max.y}};
+        api_->draw_quad(c, uv, color, tex, additive ? 1u : 0u);
+    }
+    GamicTexture texture(const char* path) const { return api_->load_texture(path); } // cached after the first load
+    Vec2 texture_size(GamicTexture t) const { return api_->texture_size(t); }
     GamicFont font(const char* path) const { return api_->load_font(path); } // fonts/*.ttf|otf (cached)
     // TrueType text: px = size in virtual pixels, pos = top-left of the first line.
     void text(GamicFont font, Vec2 pos, const char* str, float px, GamicColor color = kWhite) const {

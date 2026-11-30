@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate placeholder assets (stdlib only, deterministic):
   textures/player.png, orb.png, checker.png, crate.png, glow.png
+  textures/walker_sheet.png  (3x4 grid of 16x16 frames: rows = facings, columns = stand/step/step; testbed_pixel)
   models/gem.gltf            (octahedron, embedded buffer; exercises the glTF loader)
   models/plant.gltf          (4-joint skinned stalk with "sway" + "bounce" clips; exercises skinning)
   models/plant_colors.gltf   (the same with COLOR_0 bands; skinned vertex colors and materials)
@@ -68,6 +69,16 @@ def crate(x, y):  # 32x32 wooden crate
         return (140, 92, 48, 255)
     base = 185 if plank else 172
     return (base, int(base * 0.68), int(base * 0.38), 255)
+
+
+def walker_sheet(x, y):  # 48x64: row colour = facing (down/left/right/up), a white foot marks the column
+    col, row, fx, fy = x // 16, y // 16, x % 16, y % 16
+    body = [(230, 80, 70), (80, 190, 90), (70, 130, 230), (230, 200, 60)][row]
+    if fx in (0, 15) or fy in (0, 15):
+        return (20, 20, 30, 255)
+    if fy >= 12 and fx in ((7, 8), (3, 4), (11, 12))[col]:
+        return (250, 250, 250, 255)
+    return body + (255,)
 
 
 def write_gem(rel):
@@ -291,6 +302,7 @@ write_png("textures/orb.png", 16, 16, orb)
 write_png("textures/checker.png", 32, 18, checker)
 write_png("textures/crate.png", 32, 32, crate)
 write_png("textures/glow.png", 64, 64, glow)
+write_png("textures/walker_sheet.png", 48, 64, walker_sheet)
 write_gem("models/gem.gltf")
 write_skinned_plant("models/plant.gltf")
 write_skinned_plant("models/plant_colors.gltf", colors=True)

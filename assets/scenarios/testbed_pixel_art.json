@@ -1,0 +1,14 @@
+{
+  "description": "Pixel art display: a 384x216 virtual resolution with \"fit\": \"integer\" (rendered at exactly that size, shown at a whole-number zoom) and \"pixel_text\" (TrueType glyphs with hard edges). The screenshot is 384x216: sprites from a sheet, nearest-filtered, and Rajdhani at 12 px with no grey edge pixels; bottom right, v.image draws one sheet frame at 2x.",
+  "game": "testbed",
+  "scene": "scenes/testbed_pixel.json",
+  "resolution": [384, 216],
+  "display": { "fit": "integer", "pixel_text": true },
+  "frames": 3,
+  "screenshots": [
+    { "frame": 2, "path": "out/testbed_pixel_art/pixel.png", "golden": "tests/golden/testbed_pixel_art/pixel.png" }
+  ],
+  "expect": [
+    { "path": "/entities/walker_down/Sprite/size/0", "op": "==", "value": 16 }
+  ]
+}

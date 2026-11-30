@@ -135,6 +135,15 @@ public:
     void set_graphics(int msaa, int shadow_quality);
     int msaa() const { return msaa_; }
     int shadow_quality() const { return shadow_quality_; }
+    // Pixel art ("fit": "integer"): the display image is shown at the largest whole-number zoom that fits
+    // the window, nearest-filtered (a window smaller than the image falls back to a fractional fit).
+    void set_pixel_perfect(bool on) { pixel_perfect_ = on; }
+    bool pixel_perfect() const { return pixel_perfect_; }
+    struct Rect {
+        float x, y, w, h;
+    };
+    // Where the display image lands in a w x h window (pixels).
+    Rect display_rect(uint32_t w, uint32_t h) const;
     int pixel_width() const { return pw_; }
     int pixel_height() const { return ph_; }
     int height() const { return height_; }
@@ -324,7 +333,8 @@ private:
     wgpu::Texture bloom_[kBloomLevels];
     wgpu::TextureView bloom_view_[kBloomLevels];
     uint32_t bloom_w_[kBloomLevels] = {}, bloom_h_[kBloomLevels] = {};
-    wgpu::BindGroup output_blit_group_;
+    wgpu::BindGroup output_blit_group_, output_blit_nearest_group_;
+    bool pixel_perfect_ = false;
     wgpu::Buffer quad_index_buffer_;
     wgpu::Buffer frame_uniforms_, globals_uniforms_, post_uniforms_, post_mat_uniforms_;
     std::vector<float> morph_data_{0, 0, 0, 0};   // every skinned mesh's morph deltas (vec4s; one dummy)

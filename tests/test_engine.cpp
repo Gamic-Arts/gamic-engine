@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include "core/args.h"
+#include "render/renderer.h"
 #include "core/timestep.h"
 #include "input/input.h"
 #include "scenario/scenario.h"
@@ -230,4 +231,42 @@ TEST_CASE("char fields dump as valid UTF-8 (a cut-off sequence dropped, bad byte
     CHECK(gamic::utf8_clean("ab\xC3") == "ab");                     // snprintf cut it: dropped
     CHECK(gamic::utf8_clean("a\xE2\x80") == "a");                   // a 3-byte sequence cut short
     CHECK(gamic::utf8_clean("a\xFF.b") == "a?.b");                   // not UTF-8 at all: replaced
+}
+
+TEST_CASE("pixel-perfect display: whole-number zoom, centered; fractional only when the window is smaller") {
+    gamic::Renderer r; // no GPU: only the size bookkeeping
+    r.set_resolution(384, 216);
+    r.set_pixel_perfect(true);
+    auto rect = r.display_rect(1920, 1080); // exactly 5x
+    CHECK(rect.w == 1920);
+    CHECK(rect.h == 1080);
+    rect = r.display_rect(2000, 1200); // 5.2x -> 5x, letterboxed
+    CHECK(rect.w == 1920);
+    CHECK(rect.h == 1080);
+    CHECK(rect.x == 40);
+    CHECK(rect.y == 60);
+    rect = r.display_rect(300, 200); // smaller than 1x: fit (fractional) rather than crop
+    CHECK(rect.w == 300);
+    r.set_pixel_perfect(false);
+    CHECK(r.display_rect(2000, 1200).w == doctest::Approx(2000));
+}
+
+TEST_CASE("scenario display override") {
+    gamic::Scenario s;
+    std::string err;
+    CHECK(gamic::parse_scenario(json{{"display", {{"fit", "integer"}}}}, s, &err));
+    CHECK(s.display["fit"] == "integer");
+    CHECK_FALSE(gamic::parse_scenario(json{{"display", "integer"}}, s, &err));
+    CHECK(err.find("display") != std::string::npos);
+}
+
+TEST_CASE("expect contains / excludes") {
+    const json state = {{"state", {{"flags", "met_bro,has_spectrum"}, {"list", {1, 2, 3}}}}};
+    auto x = [](const char* path, const char* op, json v) { return gamic::ScenarioExpect{path, op, std::move(v), -1}; };
+    CHECK(gamic::evaluate_expectations({x("/state/flags", "contains", "has_spectrum"), x("/state/flags", "excludes", "gate_open"),
+                                        x("/state/list", "contains", 2), x("/state/list", "excludes", 7)},
+                                       state)
+              .empty());
+    CHECK(gamic::evaluate_expectations({x("/state/flags", "contains", "gate_open")}, state).size() == 1);
+    CHECK(gamic::evaluate_expectations({x("/state/list", "contains", "2")}, state).size() == 1);
 }

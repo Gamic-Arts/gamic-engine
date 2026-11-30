@@ -194,6 +194,8 @@ uint32_t Assets::texture(const std::string& path, std::string* error) {
     textures_.paths.push_back(path);
     textures_.ids[path] = id;
     renderer_.set_texture(id, pixels, w, h);
+    if (texture_sizes_.size() <= id) texture_sizes_.resize(id + 1, Vec2{0, 0});
+    texture_sizes_[id] = Vec2{static_cast<float>(w), static_cast<float>(h)};
     stbi_image_free(pixels);
     GAMIC_DEBUG("assets", "texture %u = %s (%dx%d)", id, path.c_str(), w, h);
     return id;

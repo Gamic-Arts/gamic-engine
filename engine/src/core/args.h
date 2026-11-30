@@ -34,6 +34,7 @@ struct Args {
     std::vector<ScenarioScreenshot> screenshots;
     int width = 1280;
     int height = 720;
+    bool size_given = false; // --size (or a scenario "resolution"): wins over config/display.json "resolution"
 };
 
 bool parse_args(int argc, const char* const* argv, Args& out, std::string* error);

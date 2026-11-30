@@ -86,10 +86,13 @@ Per game, before `gamic_add_game`: `set(GAMIC_APP_NAME "My Game")`, `set(GAMIC_B
 Phones have other aspect ratios than 16:9: `assets/config/display.json` with `{"fit": "short_side"}`
 makes the virtual resolution follow the window (short side 720), so games read `g.width`/`g.height`
 instead of assuming 1280x720; scenarios test other shapes with `"resolution": [720, 1560]`.
+Pixel art: `{"fit": "integer", "resolution": [384, 216], "pixel_text": true}` renders at exactly that
+size, shows it at the largest whole-number zoom (nearest-filtered) and draws TrueType text with hard
+edges; screenshots are then 384x216. A scenario's `"display"` object overrides these keys.
 
 Docs: [CLAUDE.md](CLAUDE.md) (commands, verification loop, rules) ·
 [ARCHITECTURE](docs/ARCHITECTURE.md) · [SCENES](docs/SCENES.md) · [SCENARIOS](docs/SCENARIOS.md) ·
-[DEBUG_SERVER](docs/DEBUG_SERVER.md) · [ROADMAP](docs/ROADMAP.md)
+[DEBUG_SERVER](docs/DEBUG_SERVER.md) · [ROADMAP](docs/ROADMAP.md) · [PORTING](docs/PORTING.md)
 
 Window hotkeys: **F1** inspector · **F2** fly camera · **F3** physics debug · **F5** reload game ·
 **F6** reset · **F12** screenshot · **P** pause · **.** step · **Esc** quit.

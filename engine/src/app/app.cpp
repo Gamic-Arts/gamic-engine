@@ -33,7 +33,7 @@ namespace {
 double now_seconds() { return static_cast<double>(SDL_GetTicksNS()) * 1e-9; }
 
 const GamicTypeDesc* const kBuiltinTypes[] = {
-    &type_desc<GamicTransform>(),    &type_desc<GamicSprite>(),    &type_desc<GamicMeshRenderer>(),
+    &type_desc<GamicTransform>(),    &type_desc<GamicSprite>(),    &type_desc<GamicSpriteAnimator>(),    &type_desc<GamicMeshRenderer>(),
     &type_desc<GamicCamera>(),       &type_desc<GamicDirectionalLight>(), &type_desc<GamicRigidBody>(),
     &type_desc<GamicCharacterController>(), &type_desc<GamicAnimator>(), &type_desc<GamicAttachment>(), &type_desc<GamicLimbIK>(), &type_desc<GamicPostProcess>(),
     &type_desc<GamicParticleEmitter>(), &type_desc<GamicTrail>(),
@@ -76,13 +76,34 @@ Vec2 App::window_to_virtual(float x, float y) const {
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
     float density = SDL_GetWindowPixelDensity(window_);
-    float W = static_cast<float>(renderer_.width()), H = static_cast<float>(renderer_.height());
-    float scale = std::min(static_cast<float>(pw) / W, static_cast<float>(ph) / H);
-    float ox = (static_cast<float>(pw) - W * scale) * 0.5f, oy = (static_cast<float>(ph) - H * scale) * 0.5f;
-    return {(x * density - ox) / scale, (y * density - oy) / scale};
+    const Renderer::Rect r = renderer_.display_rect(static_cast<uint32_t>(pw), static_cast<uint32_t>(ph));
+    if (r.w <= 0 || r.h <= 0) return {0, 0};
+    return {(x * density - r.x) * static_cast<float>(renderer_.width()) / r.w,
+            (y * density - r.y) * static_cast<float>(renderer_.height()) / r.h};
 }
 
 void App::update_animators(float dt) {
+    // Sprite flipbooks: advance the clip, then point the Sprite at the frame's cell.
+    const GamicComponentId sprite_ids[] = {component_id<GamicSpriteAnimator>(), component_id<GamicSprite>()};
+    for (GamicEntity e : world_.query(sprite_ids, 2)) {
+        auto& an = *static_cast<GamicSpriteAnimator*>(world_.get(e, sprite_ids[0]));
+        auto& sp = *static_cast<GamicSprite*>(world_.get(e, sprite_ids[1]));
+        const int count = std::clamp(an.count, 1, 16);
+        if (an.playing && an.fps > 0) an.time += dt;
+        auto index = static_cast<int>(std::floor(std::max(0.0f, an.time) * an.fps));
+        if (an.loop) index %= count;
+        else if (index >= count) index = count - 1, an.playing = false;
+        an.frame = std::max(0, an.frames[index]);
+        const Vec2 size = assets_->texture_size(sp.texture.id);
+        if (size.x <= 0 || size.y <= 0 || an.cell.x <= 0 || an.cell.y <= 0) continue;
+        const int columns = std::max(1, an.columns);
+        const Vec2 stride{an.stride.x > 0 ? an.stride.x : an.cell.x, an.stride.y > 0 ? an.stride.y : an.cell.y};
+        const float x = an.origin.x + static_cast<float>(an.frame % columns) * stride.x;
+        const float y = an.origin.y + static_cast<float>(an.frame / columns) * stride.y;
+        sp.uv_min = {x / size.x, y / size.y};
+        sp.uv_max = {(x + an.cell.x) / size.x, (y + an.cell.y) / size.y};
+    }
+
     const GamicComponentId ids[] = {component_id<GamicAnimator>(), component_id<GamicMeshRenderer>()};
     for (GamicEntity e : world_.query(ids, 2)) {
         auto& an = *static_cast<GamicAnimator*>(world_.get(e, ids[0]));
@@ -169,6 +190,7 @@ bool App::setup(std::string* error) {
 #endif
     physics_debug_ = args_.physics_debug;
     GAMIC_INFO("engine", "assets: %s", assets_dir_.c_str());
+    if (!load_display_config(error)) return false;
 
     // The GPU API needs the video subsystem even when no window is created (headless).
     if (!SDL_Init((args_.no_gpu ? 0 : SDL_INIT_VIDEO) | (args_.headless ? 0 : SDL_INIT_GAMEPAD))) {
@@ -184,7 +206,13 @@ bool App::setup(std::string* error) {
 #if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
         flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
 #endif
-        window_ = SDL_CreateWindow("gamic", args_.width, args_.height, flags);
+        int ww = args_.width, wh = args_.height;
+        if (fit_ == Fit::Integer) // pixel art: open at the largest whole-number zoom that fits ~80% of the display
+            if (const SDL_DisplayMode* dm = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay()); dm && dm->w > 0) {
+                const int zoom = std::max(1, std::min(dm->w * 4 / 5 / args_.width, dm->h * 4 / 5 / args_.height));
+                ww = args_.width * zoom, wh = args_.height * zoom;
+            }
+        window_ = SDL_CreateWindow("gamic", ww, wh, flags);
         if (!window_) {
             *error = std::string("SDL_CreateWindow failed: ") + SDL_GetError();
             return false;
@@ -221,6 +249,8 @@ bool App::setup(std::string* error) {
     audio_.init(!args_.headless && args_.audio);
     music_.attach(&audio_);
     fonts_.attach(&renderer_, assets_->reserve_texture("internal:font-atlas"));
+    fonts_.set_crisp(pixel_text_);
+    renderer_.set_pixel_perfect(fit_ == Fit::Integer);
     {
         std::string ui_err;
         if (!ui_.init(&renderer_, assets_.get(), renderer_.width(), renderer_.height(), assets_dir_, &ui_err))
@@ -230,29 +260,6 @@ bool App::setup(std::string* error) {
     for (const GamicTypeDesc* d : kBuiltinTypes)
         if (!world_.register_type(type_from_desc(*d, true), nullptr, error)) return false;
 
-    // Optional display config: "fit": "letterbox" (default: fixed virtual resolution, scaled to fit) or
-    // "short_side" (the virtual resolution follows the window's aspect; its short side stays at
-    // min(width, height), so a 16:9 window is still 1280x720 and a portrait phone gets 720 x ~1560).
-    {
-        const fs::path display = fs::path(assets_dir_) / "config" / "display.json";
-        std::error_code ec;
-        if (fs::exists(display, ec)) {
-            try {
-                std::ifstream in(display);
-                const auto j = nlohmann::json::parse(in);
-                const std::string fit = j.value("fit", "letterbox");
-                if (fit != "letterbox" && fit != "short_side") {
-                    *error = display.string() + ": \"fit\" must be \"letterbox\" or \"short_side\", got \"" + fit + "\"";
-                    return false;
-                }
-                fit_short_side_ = fit == "short_side";
-            } catch (const std::exception& ex) {
-                *error = display.string() + ": " + ex.what();
-                return false;
-            }
-        }
-        short_side_ = std::min(args_.width, args_.height);
-    }
 
     std::string input_path = (fs::path(assets_dir_) / "config" / "input.json").string();
     if (!action_map_.load_file(input_path, error)) return false;
@@ -317,7 +324,7 @@ int App::run(const Args& args) {
             return kExitSetup;
         }
     }
-    if (scenario_.width > 0) args_.width = scenario_.width, args_.height = scenario_.height;
+    if (scenario_.width > 0) args_.width = scenario_.width, args_.height = scenario_.height, args_.size_given = true;
     std::copy(scenario_.safe_area, scenario_.safe_area + 4, safe_);
     std::string error;
     if (!setup(&error)) {
@@ -492,12 +499,63 @@ void App::update_safe_area() {
     ui_.set_safe_area(safe_);
 }
 
+// Optional config/display.json:
+//   "fit": "letterbox" (default: fixed virtual resolution, scaled to fit), "short_side" (the virtual
+//     resolution follows the window's aspect; its short side stays at min(width, height), so a 16:9 window
+//     is still 1280x720 and a portrait phone gets 720 x ~1560) or "integer" (pixel art: rendered at exactly
+//     the virtual resolution and shown at the largest whole-number zoom, nearest-filtered, letterboxed);
+//   "resolution": [w, h] the virtual resolution (default 1280x720; --size and scenarios override it);
+//   "pixel_text": true  TrueType text is rasterized with hard edges (pixel fonts stay crisp).
+bool App::load_display_config(std::string* error) {
+    const fs::path display = fs::path(assets_dir_) / "config" / "display.json";
+    std::error_code ec;
+    if (fs::exists(display, ec) || !scenario_.display.empty()) {
+        try {
+            nlohmann::json j = nlohmann::json::object();
+            if (fs::exists(display, ec)) {
+                std::ifstream in(display);
+                j = nlohmann::json::parse(in);
+            }
+            for (const auto& [k, v] : scenario_.display.items()) j[k] = v; // a scenario's "display" wins
+            static const char* kKeys[] = {"fit", "resolution", "pixel_text"};
+            for (const auto& [k, _] : j.items())
+                if (std::find_if(std::begin(kKeys), std::end(kKeys), [&](const char* n) { return k == n; }) == std::end(kKeys)) {
+                    *error = display.string() + ": unknown key \"" + k + "\" (valid: fit, resolution, pixel_text)";
+                    return false;
+                }
+            const std::string fit = j.value("fit", "letterbox");
+            if (fit == "letterbox") fit_ = Fit::Letterbox;
+            else if (fit == "short_side") fit_ = Fit::ShortSide;
+            else if (fit == "integer") fit_ = Fit::Integer;
+            else {
+                *error = display.string() + ": \"fit\" must be \"letterbox\", \"short_side\" or \"integer\", got \"" + fit + "\"";
+                return false;
+            }
+            if (j.contains("resolution")) {
+                const auto& r = j["resolution"];
+                if (!r.is_array() || r.size() != 2 || !r[0].is_number_integer() || !r[1].is_number_integer() || r[0].get<int>() <= 0 ||
+                    r[1].get<int>() <= 0) {
+                    *error = display.string() + ": \"resolution\" must be [width, height] in whole virtual pixels, e.g. [384, 216]";
+                    return false;
+                }
+                if (!args_.size_given) args_.width = r[0].get<int>(), args_.height = r[1].get<int>();
+            }
+            pixel_text_ = j.value("pixel_text", false);
+        } catch (const std::exception& ex) {
+            *error = display.string() + ": " + ex.what();
+            return false;
+        }
+    }
+    short_side_ = std::min(args_.width, args_.height);
+    return true;
+}
+
 void App::fit_to_window() {
     if (!window_) return;
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
     if (pw <= 0 || ph <= 0) return update_safe_area();
-    if (fit_short_side_) {
+    if (fit_ == Fit::ShortSide) {
         const double aspect = static_cast<double>(pw) / ph;
         const int w = aspect >= 1 ? static_cast<int>(std::lround(short_side_ * aspect)) : short_side_;
         const int h = aspect >= 1 ? short_side_ : static_cast<int>(std::lround(short_side_ / aspect));
@@ -507,6 +565,7 @@ void App::fit_to_window() {
             GAMIC_INFO("render", "virtual resolution %dx%d (window %dx%d px)", renderer_.width(), renderer_.height(), pw, ph);
         }
     }
+    if (fit_ == Fit::Integer) return update_safe_area(); // render scale stays 1: the zoom happens in present
     // render at the window's pixel density (a Retina window: 2x), the virtual resolution unchanged
     const float scale = resolution_ * std::min(static_cast<float>(pw) / static_cast<float>(renderer_.width()),
                                                static_cast<float>(ph) / static_cast<float>(renderer_.height()));

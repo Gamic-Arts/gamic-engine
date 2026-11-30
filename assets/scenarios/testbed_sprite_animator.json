@@ -1,0 +1,18 @@
+{
+  "description": "SpriteAnimator: walker_down loops the walk [1, 0, 2, 0] at 8 fps from a 3x4 sheet of 16 px cells; walker_up plays [0, 1, 2] once at 6 fps from origin [0, 48] (the sheet's last row), then holds frame 2 and stops. The engine sets each Sprite's uv rect from the frame's cell.",
+  "game": "testbed",
+  "scene": "scenes/testbed_pixel.json",
+  "resolution": [384, 216],
+  "display": { "fit": "integer", "pixel_text": true },
+  "frames": 40,
+  "expect": [
+    { "frame": 20, "path": "/entities/walker_down/SpriteAnimator/frame", "op": "==", "value": 2 },
+    { "frame": 20, "path": "/entities/walker_down/Sprite/uv_min/0", "op": ">", "value": 0.66 },
+    { "frame": 20, "path": "/entities/walker_up/SpriteAnimator/playing", "op": "==", "value": true },
+    { "path": "/entities/walker_down/SpriteAnimator/frame", "op": "==", "value": 0 },
+    { "path": "/entities/walker_up/SpriteAnimator/frame", "op": "==", "value": 2 },
+    { "path": "/entities/walker_up/SpriteAnimator/playing", "op": "==", "value": false },
+    { "path": "/entities/walker_up/Sprite/uv_min/1", "op": "==", "value": 0.75 },
+    { "path": "/entities/walker_up/Sprite/uv_max/0", "op": "==", "value": 1 }
+  ]
+}

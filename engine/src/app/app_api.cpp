@@ -191,6 +191,22 @@ bool api_decode_audio(const char* path, const char* blob, GamicAudioInfo* info) 
     return true;
 }
 
+bool api_bgm_play(const char* blob, uint32_t channels, uint32_t rate, float volume, float fade) {
+    if (!blob || !*blob) {
+        g_app->audio().bgm_play("", nullptr, 0, 0, 0, 0, fade);
+        return true;
+    }
+    uint64_t bytes = 0;
+    auto* pcm = static_cast<const float*>(g_app->blob_get(blob, &bytes));
+    if (!pcm || channels == 0 || channels > 2 || rate == 0) {
+        GAMIC_ERROR("audio", "bgm_play(\"%s\", %u ch, %u Hz): %s", blob, channels, rate,
+                    !pcm ? "no blob by that name (create it with blob_alloc or decode_audio)" : "channels must be 1 or 2 and the rate > 0");
+        return false;
+    }
+    g_app->audio().bgm_play(blob, pcm, static_cast<uint32_t>(bytes / sizeof(float) / channels), channels, rate, volume, fade);
+    return true;
+}
+void api_bgm_set_volume(float v) { g_app->audio().bgm_set_volume(v); }
 bool api_music_set(const char* blob, uint32_t channels, uint32_t sample_rate) {
     uint64_t bytes = 0;
     auto* pcm = static_cast<const float*>(blob ? g_app->blob_get(blob, &bytes) : nullptr);
@@ -348,6 +364,8 @@ void App::build_api() {
     api_.load_mesh = api_load_mesh;
     api_.texture_size = api_texture_size;
     api_.local_time = api_local_time;
+    api_.bgm_play = api_bgm_play;
+    api_.bgm_set_volume = api_bgm_set_volume;
     api_.load_sound = api_load_sound;
     api_.create_entity = api_create_entity;
     api_.destroy_entity = api_destroy_entity;

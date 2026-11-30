@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 29u
+#define GAMIC_ENGINE_API_VERSION 30u
 #define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
 #define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
@@ -584,6 +584,11 @@ typedef struct GamicEngineAPI {
     // Size of a loaded texture in pixels ({0, 0} for an unknown/failed one): sprite sheets and atlases.
     GamicVec2 (*texture_size)(GamicTexture texture);
     void (*local_time)(GamicLocalTime* out); // the calendar date and time now (see GamicLocalTime)
+    // Background music (menus, levels; not the rhythm clock above): loops a blob of interleaved float PCM and
+    // crossfades from the track playing over fade_seconds; the same blob again only sets the volume; a null or
+    // "" blob fades out and stops. Dumps show /bgm/{blob, volume} ("" = none); headless runs keep the state, silently.
+    bool (*bgm_play)(const char* blob, uint32_t channels, uint32_t sample_rate, float volume, float fade_seconds);
+    void (*bgm_set_volume)(float volume);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

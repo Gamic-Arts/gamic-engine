@@ -401,6 +401,7 @@ void App::init_game(uint64_t seed) {
     world_.clear();
     physics_->reset();
     music_.clear();
+    audio_.bgm_play("", nullptr, 0, 0, 0, 0, 0);   // background music stops (its blob is about to go)
     blobs_.clear();
     websockets_.close_all();
     input_events_.clear();
@@ -463,6 +464,7 @@ nlohmann::json App::dump() {
     j["state"] = serializer_->instance_to_json(state_type_, state_.data());
     j["entities"] = serializer_->world_to_json();
     if (nlohmann::json m = music_.status(tick_, timestep_.step); !m.is_null()) j["music"] = m;
+    j["bgm"] = {{"blob", audio_.bgm_name()}, {"volume", audio_.bgm_volume()}};   // blob "" = none playing
     if (speech_.state() != SpeechState::Idle || !speech_.reason().empty())
         j["speech"] = {{"state", speech_.state() == SpeechState::Listening ? "listening" : speech_.state() == SpeechState::Idle ? "idle" : "unavailable"},
                        {"reason", speech_.reason()}};

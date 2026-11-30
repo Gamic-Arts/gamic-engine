@@ -1,0 +1,19 @@
+{
+  "description": "Background music (bgm_play): a looping PCM blob, crossfading to another track; the volume can change; an empty blob fades it out. Headless runs keep the state (dump /bgm) without a device.",
+  "game": "testbed",
+  "scene": "scenes/testbed_menu.json",
+  "frames": 60,
+  "input": [
+    { "frame": 5, "command": "bgm_a" },
+    { "frame": 20, "command": "bgm_b" },
+    { "frame": 30, "command": "bgm_quiet" },
+    { "frame": 45, "command": "bgm_stop" }
+  ],
+  "expect": [
+    { "path": "/bgm/blob", "op": "==", "value": "bgm/a", "frame": 10 },
+    { "path": "/bgm/volume", "op": "==", "value": 0.5, "frame": 10 },
+    { "path": "/bgm/blob", "op": "==", "value": "bgm/b", "frame": 25 },
+    { "path": "/bgm/volume", "op": "<", "value": 0.11, "frame": 35 },
+    { "path": "/bgm/blob", "op": "==", "value": "", "frame": 55 }
+  ]
+}

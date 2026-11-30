@@ -327,8 +327,12 @@ uint32_t UiSystem::load(const std::string& path, std::string* error) {
 void UiSystem::show(uint32_t id, bool visible) {
     if (id == 0 || id > docs_.size()) return;
     Doc& d = docs_[id - 1];
+    auto* doc = static_cast<Rml::ElementDocument*>(d.element);
+    // Games call this every tick for every document; Show()/Hide() re-apply the visibility property (RmlUi then
+    // re-resolves the document's styles), so only call them when it changes
+    if (doc && d.visible == visible && doc->IsVisible() == visible) return;
     d.visible = visible;
-    if (auto* doc = static_cast<Rml::ElementDocument*>(d.element)) visible ? doc->Show() : doc->Hide();
+    if (doc) visible ? doc->Show() : doc->Hide();
 }
 
 void UiSystem::clear() {

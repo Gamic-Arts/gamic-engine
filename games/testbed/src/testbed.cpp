@@ -98,6 +98,13 @@ struct Testbed {
             else if (c == "listen") g.speech_start("en-US");
             else if (c == "mic") g.mic_open();
             else if (c == "labels") labels = true;
+            else if (c == "bgm_a" || c == "bgm_b") {   // background music: a generated loop, crossfading from the other
+                const bool a = c == "bgm_a";
+                std::span<float> pcm = g.blob_alloc<float>(a ? "bgm/a" : "bgm/b", 22050);
+                for (size_t i = 0; i < pcm.size(); i++) pcm[i] = 0.2f * std::sin(float(i) * (a ? 0.0627f : 0.0941f));
+                g.bgm_play(a ? "bgm/a" : "bgm/b", 1, 22050, 0.5f);
+            } else if (c == "bgm_quiet") g.bgm_set_volume(0.1f);
+            else if (c == "bgm_stop") g.bgm_play("", 1, 22050);
             else if (c == "clock") {   // the calendar clock (daily challenges): deterministic, the scenario's "clock"
                 const GamicLocalTime t = g.local_time();
                 date = t.year * 10000 + t.month * 100 + t.day, clock_hm = t.hour * 100 + t.minute;

@@ -138,7 +138,8 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   `g.speech_results()` each tick (interim + final, up to 5 alternatives), `speech_status`, `speech_stop`
   (SFSpeechRecognizer / browser SpeechRecognition; headless simulates it: scenario `{"speech": [...]}`);
   loudness: `g.mic_open()`, `g.mic_level()` (0..1, -1 closed; scenario `{"mic_level": x}`). Generated audio
-  (procedural voices): `g.play_samples(floats, channels, rate, volume, pan)`. Graphics quality (a settings menu): `g.set_graphics({msaa 1|4, resolution 0.5..1, shadows 0..3})`,
+  (procedural voices): `g.play_samples(floats, channels, rate, volume, pan)`. Background music: `g.bgm_play(blob, channels, rate,
+  volume, fade)` loops a PCM blob and crossfades from the current track ("" fades out). Graphics quality (a settings menu): `g.set_graphics({msaa 1|4, resolution 0.5..1, shadows 0..3})`,
   `g.graphics()`; the scene renders with reversed-Z depth (no z-fighting far away). UI text size (accessibility): `g.ui_text_scale(0.75..1.5)`. Gamepad menus: `g.ui_navigate(Game::Nav::...)` (docs/UI.md). In render, `v.ui_rect("#id")` aligns drawing with UI layout. `v.world_to_screen(p)` puts HUD drawing over a world point (labels, bubbles).
 - Prefer data in scenes/prefabs (tuning values in components) over constants in code.
 - Screens and menus: RmlUi documents in `assets/ui/` (HTML/CSS-like, bound to the state, clicks ->

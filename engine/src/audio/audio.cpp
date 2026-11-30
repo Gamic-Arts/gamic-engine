@@ -20,6 +20,11 @@ struct Audio::Impl {
         ma_sound sound{};
     };
     std::list<Generated> generated;
+    struct Bgm {   // a looping music track; old ones fade out and are released once stopped
+        Generated g;
+        bool fading = false;
+    };
+    std::list<Bgm> bgm;
 };
 
 Audio::Audio() : impl_(std::make_unique<Impl>()) {}
@@ -51,6 +56,8 @@ void Audio::shutdown() {
     for (auto& v : impl_->voices) ma_sound_uninit(&v);
     for (auto& g : impl_->generated) ma_sound_uninit(&g.sound), ma_audio_buffer_uninit(&g.buffer);
     impl_->generated.clear();
+    for (auto& b : impl_->bgm) ma_sound_uninit(&b.g.sound), ma_audio_buffer_uninit(&b.g.buffer);
+    impl_->bgm.clear();
     impl_->voices.clear();
     ma_engine_uninit(&impl_->engine);
     if (impl_->context_ready) ma_context_uninit(&impl_->context);
@@ -94,6 +101,47 @@ void Audio::play_samples(const float* samples, uint32_t frames, uint32_t channel
     ma_sound_start(&g.sound);
 }
 
+void Audio::bgm_play(const std::string& name, const float* samples, uint32_t frames, uint32_t channels, uint32_t rate, float volume,
+                     float fade_seconds) {
+    volume = std::clamp(volume, 0.0f, 4.0f);
+    const auto fade_ms = static_cast<ma_uint64>(std::max(0.0f, fade_seconds) * 1000.0f);
+    const bool stop = !samples || frames == 0 || channels == 0 || channels > 2 || rate == 0;
+    if (!stop && name == bgm_name_) {   // already playing: just the volume
+        bgm_set_volume(volume);
+        return;
+    }
+    bgm_name_ = stop ? "" : name;
+    bgm_volume_ = stop ? 0 : volume;
+    if (!impl_->ready) return;
+    for (auto& b : impl_->bgm)
+        if (!b.fading) b.fading = true, ma_sound_stop_with_fade_in_milliseconds(&b.g.sound, fade_ms);
+    if (stop) return;
+    impl_->bgm.emplace_back();
+    Impl::Bgm& b = impl_->bgm.back();
+    ma_audio_buffer_config bc = ma_audio_buffer_config_init(ma_format_f32, channels, frames, samples, nullptr);
+    bc.sampleRate = rate;
+    if (ma_audio_buffer_init_copy(&bc, &b.g.buffer) != MA_SUCCESS) {
+        impl_->bgm.pop_back();
+        return;
+    }
+    if (ma_sound_init_from_data_source(&impl_->engine, &b.g.buffer, 0, nullptr, &b.g.sound) != MA_SUCCESS) {
+        ma_audio_buffer_uninit(&b.g.buffer);
+        impl_->bgm.pop_back();
+        return;
+    }
+    ma_sound_set_looping(&b.g.sound, MA_TRUE);
+    ma_sound_set_volume(&b.g.sound, volume);
+    ma_sound_set_fade_in_milliseconds(&b.g.sound, 0, 1, fade_ms);
+    ma_sound_start(&b.g.sound);
+}
+
+void Audio::bgm_set_volume(float volume) {
+    if (bgm_name_.empty()) return;
+    bgm_volume_ = std::clamp(volume, 0.0f, 4.0f);
+    for (auto& b : impl_->bgm)
+        if (!b.fading) ma_sound_set_volume(&b.g.sound, bgm_volume_);
+}
+
 std::string Audio::device_name() const {
     if (!impl_->ready) return "";
     ma_device* dev = ma_engine_get_device(&impl_->engine);
@@ -125,6 +173,15 @@ void Audio::update() {
             ma_sound_uninit(&it->sound);
             ma_audio_buffer_uninit(&it->buffer);
             it = impl_->generated.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (auto it = impl_->bgm.begin(); it != impl_->bgm.end();) {
+        if (it->fading && !ma_sound_is_playing(&it->g.sound)) {
+            ma_sound_uninit(&it->g.sound);
+            ma_audio_buffer_uninit(&it->g.buffer);
+            it = impl_->bgm.erase(it);
         } else {
             ++it;
         }

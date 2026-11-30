@@ -570,8 +570,10 @@ void App::fit_to_window() {
     }
     if (fit_ == Fit::Integer) return update_safe_area(); // render scale stays 1: the zoom happens in present
     // render at the window's pixel density (a Retina window: 2x), the virtual resolution unchanged
-    const float scale = resolution_ * std::min(static_cast<float>(pw) / static_cast<float>(renderer_.width()),
-                                               static_cast<float>(ph) / static_cast<float>(renderer_.height()));
+    // (clamped here as the renderer clamps it: compared unclamped, a 3.28x phone re-applied it every frame)
+    const float scale = std::clamp(resolution_ * std::min(static_cast<float>(pw) / static_cast<float>(renderer_.width()),
+                                                          static_cast<float>(ph) / static_cast<float>(renderer_.height())),
+                                   Renderer::kMinRenderScale, Renderer::kMaxRenderScale);
     if (std::fabs(scale - renderer_.render_scale()) > 1e-3f) {
         renderer_.set_render_scale(scale);
         ui_.set_scale(renderer_.render_scale());

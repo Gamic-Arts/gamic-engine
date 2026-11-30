@@ -234,7 +234,7 @@ void Renderer::set_graphics(int msaa, int shadow_quality) {
 }
 
 void Renderer::set_render_scale(float s) {
-    s = std::clamp(s, 0.5f, 3.0f);
+    s = std::clamp(s, kMinRenderScale, kMaxRenderScale);
     if (std::fabs(s - scale_) < 1e-3f) return;
     scale_ = s;
     const int w = width_, h = height_;

@@ -128,6 +128,7 @@ public:
     void set_resolution(int w, int h);
     // Pixels per virtual pixel of the render targets (the window's pixels over the virtual resolution, so a
     // Retina window is sharp); screen-space drawing stays in virtual pixels. 1 headless.
+    static constexpr float kMinRenderScale = 0.5f, kMaxRenderScale = 3.0f;  // set_render_scale clamps to these
     void set_render_scale(float s);
     float render_scale() const { return scale_; }
     // Graphics quality: multisample anti-aliasing of the scene pass (1 = off, 4 = 4x MSAA; WebGPU allows only

@@ -12,7 +12,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 27u
+#define GAMIC_ENGINE_API_VERSION 28u
+#define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
+#define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
 
 #if defined(_WIN32)
@@ -474,9 +476,10 @@ typedef struct GamicEngineAPI {
     // Shader globals for every material this frame (up to 64 floats = 16 vec4: `globals[i]` in WGSL).
     // Call from render; e.g. time, beat, palette colors.
     void (*set_shader_globals)(const float* values, uint32_t count);
-    // Screen-space quad (render only): corners clockwise from top-left in virtual px, uvs per corner;
-    // additive != 0 adds light (glows) instead of alpha blending.
-    void (*draw_quad)(const GamicVec2* corners, const GamicVec2* uvs, GamicColor color, GamicTexture texture, uint32_t additive);
+    // Screen-space quad (render only): corners clockwise from top-left in virtual px, uvs per corner; flags:
+    // GAMIC_QUAD_ADDITIVE adds light (glows) instead of alpha blending, GAMIC_QUAD_NEAREST samples the texture
+    // without smoothing (pixel art scaled up stays hard-edged; default is linear, for soft glows and photos).
+    void (*draw_quad)(const GamicVec2* corners, const GamicVec2* uvs, GamicColor color, GamicTexture texture, uint32_t flags);
     // Emits `count` particles from `origin` using the emitter entity's ParticleEmitter settings (update only).
     void (*particle_burst)(GamicEntity emitter, GamicVec3 origin, uint32_t count, GamicColor color);
 

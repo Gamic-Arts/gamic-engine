@@ -1,0 +1,8 @@
+{
+  "game": "testbed",
+  "description": "Code-drawn quads with and without GAMIC_QUAD_NEAREST: the 16 px player sprite drawn at 12x, smooth (left) and hard-edged (right).",
+  "entities": [
+    { "name": "camera", "components": { "Transform": { "position": [0, 5, 12], "rotation": { "euler": [-18, 0, 0] } }, "Camera": {} } },
+    { "name": "quad_nearest_demo", "components": { "Transform": {} } }
+  ]
+}

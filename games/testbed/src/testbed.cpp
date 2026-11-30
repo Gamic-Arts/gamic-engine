@@ -212,6 +212,12 @@ struct Testbed {
             for (const char* name : {"crate_0", "crate_1", "crate_2", "crate_3", "crate_4"})
                 if (const Transform* t = v.get<Transform>(v.find(name)))
                     if (auto s = v.world_to_screen(Vec3(t->position) + Vec3{0, 0.8f, 0})) v.rect(*s - Vec2{5, 5}, {10, 10}, rgba(1, 0.3f, 0.5f));
+        if (v.find("quad_nearest_demo")) {   // scenes/testbed_quad_nearest.json: a 16 px sprite at 12x, linear vs nearest
+            const GamicTexture t = v.texture("textures/player.png");
+            v.image(t, {150, 200}, {192, 192});
+            v.image(t, {938, 200}, {192, 192}, {0, 0}, {1, 1}, kWhite, false, true);
+            return;
+        }
         if (v.find("pixel_demo")) {   // scenes/testbed_pixel.json: TrueType at a pixel size (crisp with "pixel_text")
             const GamicFont f = v.font("fonts/rajdhani-semibold.ttf");
             v.text(f, {8, 6}, "Pixel text: 12 px, hard edges", 12, rgba(1, 0.95f, 0.6f));

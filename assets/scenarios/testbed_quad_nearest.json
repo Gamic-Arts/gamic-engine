@@ -1,0 +1,9 @@
+{
+  "description": "Code-drawn quads (View::image / draw_quad) sample linear by default and nearest with GAMIC_QUAD_NEAREST: the same 16 px sprite at 12x is smooth on the left and hard-edged blocks on the right (golden image).",
+  "game": "testbed",
+  "scene": "scenes/testbed_quad_nearest.json",
+  "frames": 3,
+  "screenshots": [
+    { "frame": 2, "path": "out/testbed_quad_nearest/quads.png", "golden": "tests/golden/testbed_quad_nearest/quads.png" }
+  ]
+}

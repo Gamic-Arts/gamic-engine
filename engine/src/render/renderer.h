@@ -176,7 +176,8 @@ public:
     void debug_line(Vec3 a, Vec3 b, GamicColor color);
     void draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t texture, BlendMode blend); // 4 verts per quad
     void draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture); // screen px, top-left
-    void draw_screen_quad(const Vec2 corners[4], const Vec2 uvs[4], GamicColor color, uint32_t texture, BlendMode blend);
+    void draw_screen_quad(const Vec2 corners[4], const Vec2 uvs[4], GamicColor color, uint32_t texture, BlendMode blend,
+                          bool linear = true);   // linear = false: nearest sampling (pixel art)
     void draw_text(Vec2 pos, float scale, GamicColor color, const char* text);
     // Retained UI geometry (RmlUi): drawn after screen quads, premultiplied alpha, optional transform/scissor.
     uint32_t ui_create_geometry(const UiVertex* vertices, uint32_t vertex_count, const int* indices, uint32_t index_count);

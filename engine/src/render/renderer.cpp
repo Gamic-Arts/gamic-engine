@@ -217,11 +217,11 @@ void Renderer::draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture
     push_screen_quad(texture, BlendMode::Alpha, false, q);
 }
 
-void Renderer::draw_screen_quad(const Vec2 p[4], const Vec2 uv[4], GamicColor color, uint32_t texture, BlendMode blend) {
+void Renderer::draw_screen_quad(const Vec2 p[4], const Vec2 uv[4], GamicColor color, uint32_t texture, BlendMode blend, bool linear) {
     uint32_t c = pack_color(color);
     SpriteVertex q[4];
     for (int i = 0; i < 4; ++i) q[i] = {p[i].x, p[i].y, 0, uv[i].x, uv[i].y, c};
-    push_screen_quad(texture, blend == BlendMode::Opaque ? BlendMode::Alpha : blend, true, q);
+    push_screen_quad(texture, blend == BlendMode::Opaque ? BlendMode::Alpha : blend, linear, q);
 }
 
 void Renderer::draw_text(Vec2 pos, float scale, GamicColor color, const char* text) {

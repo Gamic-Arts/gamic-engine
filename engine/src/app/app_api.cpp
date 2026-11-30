@@ -220,13 +220,14 @@ GamicMesh api_create_mesh(const char* name, const GamicVertex* v, uint32_t nv, c
 void api_set_shader_globals(const float* values, uint32_t count) {
     if (g_app->in_render()) g_app->renderer().set_globals(values, count);
 }
-void api_draw_quad(const GamicVec2* corners, const GamicVec2* uvs, GamicColor color, GamicTexture tex, uint32_t additive) {
+void api_draw_quad(const GamicVec2* corners, const GamicVec2* uvs, GamicColor color, GamicTexture tex, uint32_t flags) {
     if (!g_app->in_render() || !corners) return;
     const Vec2 p[4] = {corners[0], corners[1], corners[2], corners[3]};
     const Vec2 def[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     const Vec2 uv[4] = {uvs ? Vec2(uvs[0]) : def[0], uvs ? Vec2(uvs[1]) : def[1], uvs ? Vec2(uvs[2]) : def[2],
                         uvs ? Vec2(uvs[3]) : def[3]};
-    g_app->renderer().draw_screen_quad(p, uv, color, tex.id, additive ? BlendMode::Additive : BlendMode::Alpha);
+    g_app->renderer().draw_screen_quad(p, uv, color, tex.id, (flags & GAMIC_QUAD_ADDITIVE) ? BlendMode::Additive : BlendMode::Alpha,
+                                       (flags & GAMIC_QUAD_NEAREST) == 0);
 }
 void api_particle_burst(GamicEntity emitter, GamicVec3 origin, uint32_t count, GamicColor color) {
     if (g_app->in_render()) return; // simulation state: update only

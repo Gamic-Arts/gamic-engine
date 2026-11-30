@@ -443,9 +443,10 @@ public:
         api_->set_shader_globals(v, n);
     }
     // Screen-space quad: corners clockwise from top-left (virtual px). additive = glow.
-    void quad(const Vec2 (&corners)[4], GamicColor color, bool additive = false, GamicTexture tex = {0}) const {
+    // nearest: sample tex without smoothing (pixel art scaled up stays hard-edged)
+    void quad(const Vec2 (&corners)[4], GamicColor color, bool additive = false, GamicTexture tex = {0}, bool nearest = false) const {
         const GamicVec2 c[4] = {corners[0], corners[1], corners[2], corners[3]};
-        api_->draw_quad(c, nullptr, color, tex, additive ? 1u : 0u);
+        api_->draw_quad(c, nullptr, color, tex, (additive ? GAMIC_QUAD_ADDITIVE : 0u) | (nearest ? GAMIC_QUAD_NEAREST : 0u));
     }
     void text(Vec2 pos, const char* str, float scale = 1.5f, GamicColor color = kWhite) const {
         api_->draw_text(pos, scale, color, str);
@@ -454,10 +455,10 @@ public:
     // A texture (or the uv_min..uv_max part of it: a sprite-sheet frame) as a screen rectangle, tinted by `color`
     // (multiplied); additive adds it onto what is below (glows).
     void image(GamicTexture tex, Vec2 pos, Vec2 size, Vec2 uv_min = {0, 0}, Vec2 uv_max = {1, 1}, GamicColor color = kWhite,
-               bool additive = false) const {
+               bool additive = false, bool nearest = false) const {
         const GamicVec2 c[4] = {pos, {pos.x + size.x, pos.y}, pos + size, {pos.x, pos.y + size.y}};
         const GamicVec2 uv[4] = {uv_min, {uv_max.x, uv_min.y}, uv_max, {uv_min.x, uv_max.y}};
-        api_->draw_quad(c, uv, color, tex, additive ? 1u : 0u);
+        api_->draw_quad(c, uv, color, tex, (additive ? GAMIC_QUAD_ADDITIVE : 0u) | (nearest ? GAMIC_QUAD_NEAREST : 0u));
     }
     GamicTexture texture(const char* path) const { return api_->load_texture(path); } // cached after the first load
     Vec2 texture_size(GamicTexture t) const { return api_->texture_size(t); }

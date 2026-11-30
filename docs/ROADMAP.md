@@ -73,7 +73,7 @@ rendering and UI work below.
    (`index.html` + `styles.css` -> RML/RCSS); platform services: save data for settings, MP3 file
    picker (SDL dialog / iOS document picker / web file input), haptics hook. *Done when* screenshots
    at fixed song times line up with the three.js version.
-8. **Shipping builds (engine + game).** ✅ Done for Mac, iOS (simulator) and the web; Android later.
+8. **Shipping builds (engine + game).** ✅ Done for Mac, iOS, the web and Android (`android` preset).
    `GAMIC_SHIPPING` builds each game as an app with the game linked in and assets bundled (presets
    ship-mac, ios-sim, ios, web). Live Wire runs on the iOS simulator in portrait (touch, audio,
    safe area) and in the browser (Emscripten + emdawnwebgpu, browser-driven loop, Web Audio), and
@@ -115,14 +115,13 @@ sprites from atlases (`Sprite` already supports sub-rects and nearest filtering)
   StoreKit, notifications) that game code calls through the API; web and Android supply their own
   or none.
 
-**Status (2026-11-30):** the game repo is `../gamic-robin-rogue`. Steps 2, 4 and 5 are done (every screen, the
-Codex with the lore, coach tips), the SFX and music are in (step 6's audio), saves too (new format only). It runs on
-iOS devices. Parity was checked with the balance simulator rather than golden traces, since the Swift repo stays
-untouched (step 1 not done). Engine work it needed: `"pixel_ui"` and `GAMIC_QUAD_NEAREST` (hard-edged pixel art),
-`local_time` (daily challenges), `bgm_play` (looping music with crossfades), UI bindings dirtied only when they
-change and `ui_show` only touching RmlUi on a change, validate running the game's init, the asset pipeline skipping
-binding expressions, the render scale clamp on 3x+ phones, Xcode device builds bundling assets before signing.
-Left: localization, RmlUi gradients/shadows, platform services, shipping. See the game's docs/PORT.md.
+**Status (2026-11-30):** the game repo is `Gamic-Arts/robin-rogue-gamic` (`../gamic-robin-rogue`). Steps 2, 4 and 5
+are done, audio and saves too, all six languages, and it ships on iOS devices and Android (arm64 APK). Parity was
+checked with the balance simulator rather than golden traces (step 1 not done). Engine work it needed: `"pixel_ui"`
+and `GAMIC_QUAD_NEAREST`, `local_time`, `bgm_play`, languages (`set_language` / `tr`, UI translation, `%d` matching,
+CJK fallback fonts), Android shipping builds (NDK + Dawn Vulkan, APK without Gradle), device haptics, app icons, UI
+binding and show performance, the 3x+ render scale clamp, Xcode device bundling. Left: platform services (step 6,
+needs the game's accounts), RmlUi gradients/shadows, release signing/stores. See the game's docs/PORT.md.
 
 **Steps:**
 
@@ -138,7 +137,7 @@ Left: localization, RmlUi gradients/shadows, platform services, shipping. See th
    - RmlUi gradients, `box-shadow` and blur (render-interface shaders + offscreen layers; the screens
      use 19 gradients, 37 shadows, 7 blurs);
    - ✅ touch drag/momentum scrolling in RmlUi containers (13 scroll views): `ui/ui_scroll.cpp`, `testbed_ui_scroll`;
-   - localization: string tables, RML bindings, CJK font fallback (de, es-419, fr, ja, ko, pt-BR);
+   - ✅ localization: string tables, RML bindings, CJK font fallback (`set_language` / `tr`, `testbed_i18n`);
    - the native-plugin hook (see Decisions).
    A small tween/action system (scale/move/fade sequences) starts game-side and moves into the
    engine only if a second game needs it.

@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 namespace gamic {
 
@@ -39,14 +40,72 @@ const char* I18n::tr(const char* text) const {
     return it == table_.end() ? text : it->second.c_str();
 }
 
+namespace {
+// "MASTERY 3", "+15% POWER" -> the key "MASTERY %d", "+%d%% POWER" and the numbers {3}, {15}
+std::string number_template(const std::string& text, std::vector<std::string>& numbers) {
+    std::string key;
+    for (size_t i = 0; i < text.size();) {
+        const char c = text[i];
+        if (c >= '0' && c <= '9') {
+            size_t j = i;
+            while (j < text.size() && text[j] >= '0' && text[j] <= '9') j++;
+            numbers.push_back(text.substr(i, j - i));
+            key += "%d";
+            i = j;
+        } else {
+            key += c == '%' ? "%%" : std::string(1, c);
+            i++;
+        }
+    }
+    return key;
+}
+
+// Fills a translated template's %d / %N$d with the numbers, %% -> %
+std::string fill(const std::string& tmpl, const std::vector<std::string>& numbers) {
+    std::string out;
+    size_t next = 0;
+    for (size_t i = 0; i < tmpl.size(); i++) {
+        if (tmpl[i] != '%' || i + 1 >= tmpl.size()) {
+            out += tmpl[i];
+            continue;
+        }
+        if (tmpl[i + 1] == '%') {
+            out += '%', i++;
+            continue;
+        }
+        size_t j = i + 1, pos = 0;
+        while (j < tmpl.size() && tmpl[j] >= '0' && tmpl[j] <= '9') pos = pos * 10 + size_t(tmpl[j++] - '0');
+        if (j < tmpl.size() && tmpl[j] == '$') j++;
+        else j = i + 1, pos = 0;
+        if (j < tmpl.size() && tmpl[j] == 'd') {
+            const size_t k = pos ? pos - 1 : next++;
+            out += k < numbers.size() ? numbers[k] : "";
+            i = j;
+        } else {
+            out += '%';
+        }
+    }
+    return out;
+}
+} // namespace
+
 bool I18n::translate(const std::string& in, std::string& out) const {
     if (table_.empty()) return false;
     const size_t a = in.find_first_not_of(" \t\r\n");
     if (a == std::string::npos) return false;
     const size_t b = in.find_last_not_of(" \t\r\n");
-    auto it = table_.find(in.substr(a, b - a + 1));
+    const std::string text = in.substr(a, b - a + 1);
+    if (auto it = table_.find(text); it != table_.end()) {
+        out = in.substr(0, a) + it->second + in.substr(b + 1);
+        return true;
+    }
+    // Text with numbers in it (UI bindings: "LV {{ level }}") matches a key with %d in their place
+    std::vector<std::string> numbers;
+    const std::string key = number_template(text, numbers);
+    if (numbers.empty()) return false;
+    auto it = table_.find(key);
     if (it == table_.end()) return false;
-    out = in.substr(0, a) + it->second + in.substr(b + 1);
+    out = in.substr(0, a) + fill(it->second, numbers) + in.substr(b + 1);
     return true;
 }
 

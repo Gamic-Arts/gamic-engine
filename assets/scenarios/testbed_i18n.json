@@ -1,5 +1,5 @@
 {
-  "description": "Languages: the scenario's \"locale\" is the device language (Game::language); set_language loads assets/i18n/<lang>.json, which translates tr(\"Hello\") and re-translates the open UI document's static text (the menu's Hide button); text without an entry stays English.",
+  "description": "Languages: the scenario's \"locale\" is the device language (Game::language); set_language loads assets/i18n/<lang>.json, which translates tr(\"Hello\") and re-translates the open UI document's static text (the menu's Hide button); text with numbers matches a %d key (\"Played 0 times\" -> \"Played %d times\").",
   "game": "testbed",
   "scene": "scenes/testbed_menu.json",
   "locale": "es",
@@ -10,6 +10,7 @@
     { "path": "/state/device_lang", "op": "==", "value": "es", "frame": 10 },
     { "path": "/state/hello", "op": "==", "value": "Hola", "frame": 10 },
     { "path": "/ui/elements/hide/text", "op": "==", "value": "Ocultar", "frame": 10 },
-    { "path": "/ui/elements/plays/text", "op": "contains", "value": "Played", "frame": 10 }
+    { "path": "/ui/elements/plays/text", "op": "==", "value": "Jugado 0 veces", "frame": 10 },
+    { "path": "/ui/elements/play/text", "op": "==", "value": "Jugar", "frame": 10 }
   ]
 }

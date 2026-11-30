@@ -241,6 +241,11 @@
       "sha1": "cbbf21ffb7c10f7bc451f59a8beaa44e184b6b28",
       "type": "ui"
     },
+    "ui/testbed/pixel.rml": {
+      "bytes": 978,
+      "sha1": "546166763854b9e804fdb7350b1419536b2711c0",
+      "type": "ui"
+    },
     "ui/testbed/scroll.rml": {
       "bytes": 1375,
       "sha1": "17e25797933d5c7f52acb95e29adc4ee2979e213",

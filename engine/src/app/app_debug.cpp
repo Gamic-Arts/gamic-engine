@@ -334,8 +334,12 @@ int App::run_validate() {
     });
     world_.clear();
 
-    // UI documents: load each one and report RmlUi errors/warnings (unknown properties, bad bindings).
+    // UI documents: load each one and report RmlUi errors/warnings (unknown properties, bad bindings). The game's
+    // init runs first so bound values (colours, sprite names in data-style-*) are what the documents see at run
+    // time, not an all-zero state that would make every bound style empty.
     if (ui_.ready()) {
+        init_game(args_.seed.value_or(1));
+        world_.clear();
         std::error_code ec;
         const fs::path ui_dir = fs::path(assets_dir_) / "ui";
         for (auto it = fs::recursive_directory_iterator(ui_dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {

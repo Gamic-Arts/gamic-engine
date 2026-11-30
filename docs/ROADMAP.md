@@ -115,11 +115,18 @@ sprites from atlases (`Sprite` already supports sub-rects and nearest filtering)
   StoreKit, notifications) that game code calls through the API; web and Android supply their own
   or none.
 
+**Status (2026-11):** the game repo is `../gamic-robin-rogue`. Steps 2, 4 and 5 are done except the Codex,
+Settings, the Daily card and coach tips; saves are in (step 6, new format only). Parity was checked with the
+balance simulator rather than golden traces, since the Swift repo stays untouched (step 1 not done). Engine work
+it needed: `"pixel_ui"` (nearest-sampled UI images), state diffs that dirty only changed UI bindings (a full run went
+from 6.5 min to 12 s headless), validate running the game's init before checking documents, and the asset
+pipeline skipping data-binding expressions. See the game's docs/PORT.md for what's left.
+
 **Steps:**
 
 1. **Golden data from the Swift version (reference repo).** Seeded RNG, exporters for battle event
    traces, maps, items, talents/relic offers. *Done when* a fixed seed reproduces the same run twice.
-2. **Port the logic (game repo).** `Battle/`, `Data/`, `Model/` (~7k lines) -> C++ as a pure library:
+2. ✅ **Port the logic (game repo).** `Battle/`, `Data/`, `Model/` (~7k lines) -> C++ as a pure library:
    Swift enums with payloads -> tagged structs, delayed `[weak self]` closures -> timers in state, run
    / inventory / map -> fixed caps and blobs. *Done when* it matches the golden data and the balance
    stats, and autopilot clears runs headless for every class.
@@ -133,10 +140,10 @@ sprites from atlases (`Sprite` already supports sub-rects and nearest filtering)
    - the native-plugin hook (see Decisions).
    A small tween/action system (scale/move/fade sequences) starts game-side and moves into the
    engine only if a second game needs it.
-4. **Battle scene (game repo).** Sprites, particles, tweens, hit-stop / slow-mo (deterministic, in
+4. ✅ **Battle scene (game repo).** Sprites, particles, tweens, hit-stop / slow-mo (deterministic, in
    state), camera trauma and punch zoom, floating numbers, ultimates, act backdrops. *Done when*
    screenshots at fixed battle times line up with the SpriteKit version.
-5. **Screens (game repo).** The 11 SwiftUI screens -> RML/RCSS (title, class select, map, nodes,
+5. ✅ (all but Codex, Settings, Daily card, coach tips) **Screens (game repo).** The 11 SwiftUI screens -> RML/RCSS (title, class select, map, nodes,
    rewards, inventory, Hearth, Codex, run end, battle HUD), `TimelineView` animations -> RCSS
    animations. *Done when* scenarios drive a full run through every screen.
 6. **Audio, platform services, saves.** Port the chiptune composer and SFX synth; ads, Game Center,

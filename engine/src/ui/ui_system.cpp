@@ -172,6 +172,9 @@ struct UiSystem::Impl {
     std::vector<std::vector<uint8_t>> font_data; // RmlUi keeps pointers into these
     Rml::DataModelHandle model;
     std::vector<std::unique_ptr<Rml::VariableDefinition>> defs; // the model's variable definitions
+    std::vector<BoundField> bound;                              // the bound fields, to diff against `last`
+    std::vector<uint8_t> last;                                  // the state as the model last saw it
+    bool dirty_all = true;                                      // next end_tick re-evaluates everything
     bool initialised = false;
 };
 
@@ -180,7 +183,7 @@ UiSystem::~UiSystem() { shutdown(); }
 
 void UiSystem::set_safe_area(const float insets[4]) {
     std::copy(insets, insets + 4, safe_);
-    if (impl_->model) impl_->model.DirtyAllVariables();
+    impl_->dirty_all = true;
 }
 
 void UiSystem::resize(int width, int height) {
@@ -262,7 +265,9 @@ void UiSystem::bind_state(const TypeInfo* type, std::vector<uint8_t>* state) {
     ctx->RemoveDataModel("game");
     Rml::DataModelConstructor ctor = ctx->CreateDataModel("game");
     impl_->defs.clear();
-    bind_state_fields(ctor, *type, state, impl_->defs);
+    impl_->bound.clear();
+    bind_state_fields(ctor, *type, state, impl_->defs, impl_->bound);
+    impl_->dirty_all = true;
     // Engine values: safe-area insets (e.g. data-style-padding-top="safe_top + 'px'"), unless the state
     // has fields of the same name.
     static const char* const kSafe[4] = {"safe_left", "safe_top", "safe_right", "safe_bottom"};
@@ -401,10 +406,24 @@ bool UiSystem::text_focused() const {
     return type == "text" || type == "password";
 }
 
+// Only the fields whose bytes changed this tick are re-evaluated: dirtying every variable made RmlUi rebuild
+// every bound view and re-layout every document each tick (most of a frame's CPU in UI-heavy games).
 void UiSystem::end_tick() {
     auto* ctx = static_cast<Rml::Context*>(context_);
     if (!ctx) return;
-    if (impl_->model) impl_->model.DirtyAllVariables();
+    Impl& m = *impl_;
+    if (m.model && state_) {
+        const std::vector<uint8_t>& now = *state_;
+        if (m.dirty_all || m.last.size() != now.size()) {
+            m.model.DirtyAllVariables();
+            m.dirty_all = false;
+        } else {
+            for (const BoundField& f : m.bound)
+                if (f.offset + f.size <= now.size() && std::memcmp(now.data() + f.offset, m.last.data() + f.offset, f.size) != 0)
+                    m.model.DirtyVariable(f.name);
+        }
+        m.last = now;
+    }
     ctx->Update();
 }
 

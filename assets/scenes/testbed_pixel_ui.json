@@ -1,0 +1,8 @@
+{
+  "game": "testbed",
+  "description": "Testbed pixel UI: an RmlUi document showing a 16 px pixel-art frame scaled 8x (display.json \"pixel_ui\" keeps it hard-edged).",
+  "entities": [
+    { "name": "camera", "components": { "Transform": { "position": [0, 5, 12], "rotation": { "euler": [-18, 0, 0] } }, "Camera": {} } },
+    { "name": "rml_pixel", "components": { "Transform": {} } }
+  ]
+}

@@ -161,6 +161,7 @@ private:
     enum class Fit { Letterbox, ShortSide, Integer }; // config/display.json "fit"
     Fit fit_ = Fit::Letterbox;
     bool pixel_text_ = false; // config/display.json "pixel_text"
+    bool pixel_ui_ = false;   // config/display.json "pixel_ui"
     int short_side_ = 720;
     bool load_display_config(std::string* error);
     void fit_to_window();

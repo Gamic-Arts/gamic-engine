@@ -44,6 +44,8 @@ struct MyGame {
   `ticks[2]`, `ticks.size`. For lists of records use parallel arrays (`float bar_h[16]; int bar_kind[16];`
   then `bar_kind[it_index]` inside the loop) and a count or a zero entry to stop (`data-if`).
   Not bound: vectors, colors, handles, entities.
+- Each tick the engine re-evaluates only the bindings of fields whose bytes changed (cheap to keep big
+  string fields around; a field that changes every tick re-lays out its document every tick).
 - **Engine values** in the model: `safe_left/top/right/bottom`, the safe-area insets in virtual px
   (notch, home indicator; 0 on desktop), e.g. `data-style-top="(safe_top > 14 ? safe_top : 14) + 'px'"`.
   Code-drawn HUD: `g.safe`/`v.safe`; `ui::Ui::anchor` already keeps clear of them.
@@ -102,6 +104,9 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
 - Scroll containers scroll by dragging (touch-style, mouse too): a press that moves more than 10 px
   inside one scrolls it instead of clicking, and it coasts after release (engine `ui/ui_scroll.cpp`;
   `testbed_ui_scroll`). Dumps give each scrolled container's `scroll_top` under `/ui/elements/<id>`.
+- Pixel-art icons: put sheet cells in an RCSS `@spritesheet` (`src: ../../textures/icons.png; sword: 0px 0px 32px 32px;`)
+  and draw them with `decorator: image(sword)` (the image decorator itself takes no sub-rect). With `"pixel_ui": true` in
+  `config/display.json` UI images are sampled nearest, so they stay hard-edged at any size (`testbed_pixel_ui`).
 - **Not supported by Gamic's renderer yet** (they need render-interface shaders and offscreen layers):
   `box-shadow`, gradient decorators (`linear-gradient`, `radial-gradient`, `conic-gradient`),
   `filter`/`backdrop-filter`. Use background colors, borders, images and `font-effect` instead.

@@ -289,6 +289,7 @@ bool Renderer::create_static_resources(std::string* error) {
     sampler_linear_ = make_sampler(wgpu::FilterMode::Linear, false);
     sampler_shadow_ = make_sampler(wgpu::FilterMode::Nearest, false); // mesh.wgsl compares depth itself
     sampler_repeat_ = make_sampler(wgpu::FilterMode::Linear, false, wgpu::AddressMode::Repeat);
+    sampler_repeat_nearest_ = make_sampler(wgpu::FilterMode::Nearest, false, wgpu::AddressMode::Repeat);
 
     create_shadow_map();
     create_size_targets();
@@ -407,6 +408,7 @@ void Renderer::create_texture(uint32_t id, const uint8_t* pixels, int w, int h) 
     t.nearest_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_nearest_)});
     t.linear_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_linear_)});
     t.ui_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_repeat_)});
+    t.ui_nearest_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_repeat_nearest_)});
     t.material_group = make_group(bgl_material_, {view_entry(0, view), sampler_entry(1, sampler_linear_),
                                                   view_entry(2, shadow_view_), sampler_entry(3, sampler_shadow_)});
 }
@@ -474,7 +476,7 @@ void Renderer::shutdown() {
     scene_msaa_view_ = scene_view_ = depth_view_ = shadow_view_ = output_view_ = post_temp_view_ = nullptr;
     scene_target_ = depth_target_ = shadow_map_ = output_ = post_temp_ = nullptr;
     for (int i = 0; i < kBloomLevels; ++i) bloom_view_[i] = nullptr, bloom_[i] = nullptr;
-    sampler_nearest_ = sampler_linear_ = sampler_shadow_ = sampler_repeat_ = nullptr;
+    sampler_nearest_ = sampler_linear_ = sampler_shadow_ = sampler_repeat_ = sampler_repeat_nearest_ = nullptr;
     bgl_frame_ = bgl_object_ = bgl_material_ = bgl_camera_ = bgl_texture_ = bgl_post_ = bgl_post_mat_ = bgl_globals_ = bgl_ui_ = nullptr;
     if (surface_) surface_.Unconfigure();
     surface_ = nullptr;

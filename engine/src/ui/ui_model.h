@@ -3,7 +3,9 @@
 // (`data-for="x : field"`, `field[2]`, `field.size`).
 #pragma once
 
+#include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace Rml {
@@ -15,8 +17,15 @@ namespace gamic {
 
 struct TypeInfo;
 
+// A bound field's bytes in the state (to dirty only what changed since the last tick).
+struct BoundField {
+    std::string name;
+    uint32_t offset = 0, size = 0;
+};
+
 // `defs` owns the variable definitions; keep it alive (and unchanged) as long as the model exists.
+// `bound` receives every field that was bound.
 void bind_state_fields(Rml::DataModelConstructor& ctor, const TypeInfo& type, std::vector<uint8_t>* state,
-                       std::vector<std::unique_ptr<Rml::VariableDefinition>>& defs);
+                       std::vector<std::unique_ptr<Rml::VariableDefinition>>& defs, std::vector<BoundField>& bound);
 
 } // namespace gamic

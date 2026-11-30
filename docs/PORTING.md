@@ -69,6 +69,7 @@ plans for each port are in [ROADMAP.md](ROADMAP.md).
 | Arcade physics (top-down AABB) | game-side box collision; Jolt for real physics |
 | Camera follow / shake / fade | camera entity transform; full-screen rects in `render` |
 | Pixel art (`pixelArt`, integer zoom, bitmap fonts) | `display.json` `{"fit": "integer", "resolution": [w, h], "pixel_text": true}` |
+| Pixel-art icons in menus (SwiftUI `Image` with `.interpolation(.none)`) | RCSS `@spritesheet` + `decorator: image(cell)`, `display.json` `"pixel_ui": true` |
 | Colour filters on the world, UI in colour | a game post shader (`PostProcess.material`); draw what stays in colour in `render` |
 | Scene stack (a dialogue scene over the world) | one update that runs the overlay first; ignore world input on the tick the overlay closes |
 | localStorage / UserDefaults | `g.save/load(name, pod)` |

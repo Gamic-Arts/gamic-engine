@@ -246,6 +246,8 @@ def inspect_material(path, rep):
 REF_RE = re.compile(r'"((?:textures|models|sounds|scenes|prefabs|materials|shaders|fonts|ui)/[^"]+)"')
 RML_REF_RE = re.compile(r'(?<![-\w])(?:href|src)="([^"]+)"|\b(?:image|url)\(\s*"?([^\s")]+)')  # not data-attr-src (a binding)
 WGSL_INCLUDE_RE = re.compile(r'^\s*#include\s+"([^"]+)"', re.M)
+SPRITESHEET_RE = re.compile(r'@spritesheet\s+[\w-]+\s*\{([^}]*)\}', re.S)  # RCSS sprite sheets: name: x y w h;
+SPRITE_NAME_RE = re.compile(r'^\s*([\w-]+)\s*:', re.M)
 
 
 def collect_references(rep):
@@ -262,11 +264,21 @@ def collect_references(rep):
         with open(path) as f:
             for m in REF_RE.finditer(f.read()):
                 refs.add((m.group(1), rel(path)))
-    # UI documents reference stylesheets/images relative to themselves (href/src, RCSS image()/url()).
+    # UI documents reference stylesheets/images relative to themselves (href/src, RCSS image()/url()); image(name)
+    # can also name a cell of an @spritesheet (defined in any document or stylesheet), which is no file.
+    sprites = set()
+    for path in walk({".rml", ".rcss"}):
+        with open(path) as f:
+            for block in SPRITESHEET_RE.finditer(f.read()):
+                sprites |= {n for n in SPRITE_NAME_RE.findall(block.group(1)) if n not in ("src", "resolution")}
     for path in walk({".rml", ".rcss"}):
         with open(path) as f:
             for m in RML_REF_RE.finditer(f.read()):
                 ref = m.group(1) or m.group(2)
+                if m.group(2) and ref in sprites:
+                    continue
+                if "'" in ref:  # inside a data binding ('image(' + name + ')'): built at run time, no file
+                    continue
                 target = os.path.normpath(os.path.join(os.path.dirname(rel(path)), ref)).replace(os.sep, "/")
                 refs.add((target, rel(path)))
     # The UI loads every font under fonts/ (families are named in RCSS, not by path).
@@ -288,6 +300,8 @@ def collect_references(rep):
             if f.endswith((".cpp", ".h")):
                 with open(os.path.join(d, f)) as fh:
                     for m in REF_RE.finditer(fh.read()):
+                        if "%" in m.group(1):  # a printf template ("textures/vfx/%s.png"), not one asset
+                            continue
                         refs.add((m.group(1), os.path.relpath(os.path.join(d, f), ROOT)))
     return refs
 

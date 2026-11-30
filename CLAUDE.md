@@ -168,7 +168,8 @@ The engine owns game state and the world and keeps them across reloads.
   (`"Pad:A"`, `"Pad:LeftStickUp"`, `"Pad:RT"`...); analog sticks/triggers: `g.input.gamepad()`.
 - Screen size: read `g.width`/`g.height` (virtual px), never assume 1280x720 — with
   `assets/config/display.json` `{"fit": "short_side"}` it follows the window (portrait phones). Pixel art:
-  `{"fit": "integer", "resolution": [384, 216], "pixel_text": true}` (whole-number zoom, crisp TTF text).
+  `{"fit": "integer", "resolution": [384, 216], "pixel_text": true}` (whole-number zoom, crisp TTF text); `"pixel_ui": true`
+  keeps pixel-art images in UI documents hard-edged (RCSS `@spritesheet` cells).
 - Third-party deps are pinned in `cmake/Dependencies.cmake` only.
 - Porting a game from another engine? Follow docs/PORTING.md: upgrade the engine where the port needs it,
   pull general features in (with a testbed scenario), keep game rules in the game repo.

@@ -1,0 +1,20 @@
+<rml>
+<head>
+    <title>Testbed pixel UI</title>
+    <style>
+        body { width: 100%; height: 100%; font-family: Rajdhani; color: #ffffff; }
+        #panel { display: block; position: absolute; left: 40dp; top: 40dp; padding: 12dp; background-color: #101820e0; }
+        .row { display: flex; flex-direction: row; }
+        /* One 16x16 frame of the walker sheet (48x64) through a sprite sheet, drawn at 8x: sharp with "pixel_ui", blurred without */
+        @spritesheet walker {
+            src: ../../textures/walker_sheet.png;
+            walker_down_0: 0px 0px 16px 16px;
+        }
+        #walker { display: block; width: 128dp; height: 128dp; margin-right: 12dp; decorator: image(walker_down_0); }
+        #sheet { display: block; width: 144dp; height: 192dp; decorator: image(../../textures/walker_sheet.png); }
+    </style>
+</head>
+<body data-model="game">
+    <div id="panel"><div class="row"><div id="walker"></div><div id="sheet"></div></div></div>
+</body>
+</rml>

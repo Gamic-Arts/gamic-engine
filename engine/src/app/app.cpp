@@ -250,6 +250,7 @@ bool App::setup(std::string* error) {
     music_.attach(&audio_);
     fonts_.attach(&renderer_, assets_->reserve_texture("internal:font-atlas"));
     fonts_.set_crisp(pixel_text_);
+    renderer_.set_ui_nearest(pixel_ui_);
     renderer_.set_pixel_perfect(fit_ == Fit::Integer);
     {
         std::string ui_err;
@@ -505,7 +506,8 @@ void App::update_safe_area() {
 //     is still 1280x720 and a portrait phone gets 720 x ~1560) or "integer" (pixel art: rendered at exactly
 //     the virtual resolution and shown at the largest whole-number zoom, nearest-filtered, letterboxed);
 //   "resolution": [w, h] the virtual resolution (default 1280x720; --size and scenarios override it);
-//   "pixel_text": true  TrueType text is rasterized with hard edges (pixel fonts stay crisp).
+//   "pixel_text": true  TrueType text is rasterized with hard edges (pixel fonts stay crisp);
+//   "pixel_ui": true    UI documents sample their images nearest, so scaled pixel-art icons stay hard-edged.
 bool App::load_display_config(std::string* error) {
     const fs::path display = fs::path(assets_dir_) / "config" / "display.json";
     std::error_code ec;
@@ -517,10 +519,10 @@ bool App::load_display_config(std::string* error) {
                 j = nlohmann::json::parse(in);
             }
             for (const auto& [k, v] : scenario_.display.items()) j[k] = v; // a scenario's "display" wins
-            static const char* kKeys[] = {"fit", "resolution", "pixel_text"};
+            static const char* kKeys[] = {"fit", "resolution", "pixel_text", "pixel_ui"};
             for (const auto& [k, _] : j.items())
                 if (std::find_if(std::begin(kKeys), std::end(kKeys), [&](const char* n) { return k == n; }) == std::end(kKeys)) {
-                    *error = display.string() + ": unknown key \"" + k + "\" (valid: fit, resolution, pixel_text)";
+                    *error = display.string() + ": unknown key \"" + k + "\" (valid: fit, resolution, pixel_text, pixel_ui)";
                     return false;
                 }
             const std::string fit = j.value("fit", "letterbox");
@@ -541,6 +543,7 @@ bool App::load_display_config(std::string* error) {
                 if (!args_.size_given) args_.width = r[0].get<int>(), args_.height = r[1].get<int>();
             }
             pixel_text_ = j.value("pixel_text", false);
+            pixel_ui_ = j.value("pixel_ui", false);
         } catch (const std::exception& ex) {
             *error = display.string() + ": " + ex.what();
             return false;

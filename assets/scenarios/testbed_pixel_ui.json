@@ -1,0 +1,13 @@
+{
+  "description": "Pixel-art UI images (display.json \"pixel_ui\"): an RmlUi document draws a 16 px sheet frame at 8x and the 48x64 sheet at 3x; with nearest sampling every art pixel is a hard-edged block (no blur between them).",
+  "game": "testbed",
+  "scene": "scenes/testbed_pixel_ui.json",
+  "display": { "pixel_ui": true },
+  "frames": 3,
+  "screenshots": [
+    { "frame": 2, "path": "out/testbed_pixel_ui/pixel_ui.png", "golden": "tests/golden/testbed_pixel_ui/pixel_ui.png" }
+  ],
+  "expect": [
+    { "path": "/ui/documents/ui~1testbed~1pixel.rml/visible", "op": "==", "value": true }
+  ]
+}

@@ -340,7 +340,8 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
             if (!g.vb) continue;
             const auto offset = static_cast<uint32_t>(i * kUniformStride);
             pass.SetBindGroup(0, ui_group_, 1, &offset);
-            pass.SetBindGroup(1, texture_or_white(d.texture).ui_group);
+            const GpuTexture& ut = texture_or_white(d.texture);
+            pass.SetBindGroup(1, ui_nearest_ ? ut.ui_nearest_group : ut.ui_group);
             int x0 = 0, y0 = 0, x1 = pw_, y1 = ph_;   // RmlUi works in render pixels (its dp ratio is the render scale)
             if (d.scissor) {
                 x0 = std::clamp(d.sx, 0, pw_), y0 = std::clamp(d.sy, 0, ph_);

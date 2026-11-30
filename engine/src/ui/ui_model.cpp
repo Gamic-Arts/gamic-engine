@@ -134,9 +134,10 @@ private:
 } // namespace
 
 void bind_state_fields(Rml::DataModelConstructor& ctor, const TypeInfo& type, std::vector<uint8_t>* state,
-                       std::vector<std::unique_ptr<Rml::VariableDefinition>>& defs) {
+                       std::vector<std::unique_ptr<Rml::VariableDefinition>>& defs, std::vector<BoundField>& bound) {
     for (const FieldInfo& f : type.fields) {
         if (!bindable(f.type)) continue;
+        bound.push_back({f.name, f.offset, f.size});
         FieldInfo element = f;
         const bool array = f.count > 1; // char[N] is one string (count 1); char[M][N] is M strings
         if (!array) element.count = 1;

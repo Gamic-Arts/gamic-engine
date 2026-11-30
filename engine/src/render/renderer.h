@@ -138,6 +138,8 @@ public:
     // Pixel art ("fit": "integer"): the display image is shown at the largest whole-number zoom that fits
     // the window, nearest-filtered (a window smaller than the image falls back to a fractional fit).
     void set_pixel_perfect(bool on) { pixel_perfect_ = on; }
+    // UI documents sample their images nearest (pixel-art icons stay hard-edged when scaled; display.json "pixel_ui")
+    void set_ui_nearest(bool on) { ui_nearest_ = on; }
     bool pixel_perfect() const { return pixel_perfect_; }
     struct Rect {
         float x, y, w, h;
@@ -241,7 +243,8 @@ private:
         wgpu::BindGroup nearest_group;  // texture + nearest sampler (sprites, UI rects)
         wgpu::BindGroup linear_group;   // texture + linear sampler (effects, fonts)
         wgpu::BindGroup material_group; // texture + linear sampler + shadow map (meshes)
-        wgpu::BindGroup ui_group;       // texture + linear repeating sampler (RmlUi; `repeat` image decorators)
+        wgpu::BindGroup ui_group;         // texture + linear repeating sampler (RmlUi; `repeat` image decorators)
+        wgpu::BindGroup ui_nearest_group; // the same, nearest-filtered ("pixel_ui": pixel-art UI images)
     };
     struct GpuMaterial {
         MaterialDesc desc;
@@ -327,7 +330,7 @@ private:
     std::vector<ShaderFile> shader_files_;
     double next_shader_poll_ = 0;
 
-    wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_, sampler_repeat_;
+    wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_, sampler_repeat_, sampler_repeat_nearest_;
     wgpu::Texture scene_msaa_, scene_target_, depth_target_, shadow_map_, output_, post_temp_;
     wgpu::TextureView scene_msaa_view_, scene_view_, depth_view_, shadow_view_, output_view_, post_temp_view_;
     wgpu::Texture bloom_[kBloomLevels];
@@ -335,6 +338,7 @@ private:
     uint32_t bloom_w_[kBloomLevels] = {}, bloom_h_[kBloomLevels] = {};
     wgpu::BindGroup output_blit_group_, output_blit_nearest_group_;
     bool pixel_perfect_ = false;
+    bool ui_nearest_ = false;
     wgpu::Buffer quad_index_buffer_;
     wgpu::Buffer frame_uniforms_, globals_uniforms_, post_uniforms_, post_mat_uniforms_;
     std::vector<float> morph_data_{0, 0, 0, 0};   // every skinned mesh's morph deltas (vec4s; one dummy)

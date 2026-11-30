@@ -42,7 +42,8 @@ function(gamic_android_app name app)
     # libmain.so: SDL's Java activity loads it and calls SDL_main (ship_main.cpp). The JNI entry points live in
     # SDL3's static library, which nothing in C++ references: link all of it.
     set(_dir ${CMAKE_BINARY_DIR}/apk/${name})   # staging, per app
-    set_target_properties(${app} PROPERTIES OUTPUT_NAME main LIBRARY_OUTPUT_DIRECTORY ${_dir}/lib/${CMAKE_ANDROID_ARCH_ABI})
+    # (built with symbols into unstripped/, for symbolicating crashes; the APK gets a stripped copy: 146 -> 27 MB)
+    set_target_properties(${app} PROPERTIES OUTPUT_NAME main LIBRARY_OUTPUT_DIRECTORY ${_dir}/unstripped)
     target_link_options(${app} PRIVATE "-Wl,--whole-archive" "$<TARGET_FILE:SDL3::SDL3-static>" "-Wl,--no-whole-archive"
                         "-Wl,--no-undefined" "-u" "SDL_main")
     target_link_libraries(${app} PRIVATE android log)
@@ -61,6 +62,24 @@ function(gamic_android_app name app)
         set(GAMIC_ANDROID_ORIENTATION sensorLandscape)
     endif()
     string(REGEX REPLACE "[^A-Za-z0-9_.]" "_" GAMIC_BUNDLE_ID "${GAMIC_BUNDLE_ID}")
+    # Launcher icon (GAMIC_APP_ICON: a square PNG, 1024 px ideally): 192 px, resized with sips where there is one
+    set(_res_cmds "")
+    set(_res_link "")
+    set(GAMIC_ANDROID_ICON_ATTR "")
+    if(GAMIC_APP_ICON)
+        find_program(_sips sips)
+        set(_icon ${_dir}/res/mipmap-xxxhdpi/ic_launcher.png)
+        if(_sips)
+            set(_res_cmds COMMAND ${CMAKE_COMMAND} -E make_directory ${_dir}/res/mipmap-xxxhdpi
+                          COMMAND ${_sips} -s format png -z 192 192 ${GAMIC_APP_ICON} --out ${_icon})
+        else()
+            set(_res_cmds COMMAND ${CMAKE_COMMAND} -E make_directory ${_dir}/res/mipmap-xxxhdpi
+                          COMMAND ${CMAKE_COMMAND} -E copy ${GAMIC_APP_ICON} ${_icon})
+        endif()
+        list(APPEND _res_cmds COMMAND ${_bt}/aapt2 compile --dir ${_dir}/res -o ${_dir}/res.zip)
+        set(_res_link ${_dir}/res.zip)
+        set(GAMIC_ANDROID_ICON_ATTR "android:icon=\"@mipmap/ic_launcher\"")
+    endif()
     configure_file(${GAMIC_ROOT}/cmake/android/AndroidManifest.xml.in ${_dir}/AndroidManifest.xml @ONLY)
 
     # Signing: a debug keystore unless a release one is given
@@ -98,7 +117,10 @@ function(gamic_android_app name app)
         COMMAND ${CMAKE_COMMAND} -E make_directory ${_dir}/stage/bundle
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ASSET_DIR} ${_dir}/stage/bundle/assets
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ROOT}/engine/shaders ${_dir}/stage/bundle/gamic_shaders
-        COMMAND ${_bt}/aapt2 link -o ${_dir}/unsigned.apk -I ${_jar} --manifest ${_dir}/AndroidManifest.xml -A ${_dir}/stage
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${_dir}/lib/${CMAKE_ANDROID_ARCH_ABI}
+        COMMAND ${CMAKE_STRIP} --strip-unneeded -o ${_dir}/lib/${CMAKE_ANDROID_ARCH_ABI}/libmain.so ${_dir}/unstripped/libmain.so
+        ${_res_cmds}
+        COMMAND ${_bt}/aapt2 link -o ${_dir}/unsigned.apk -I ${_jar} --manifest ${_dir}/AndroidManifest.xml -A ${_dir}/stage ${_res_link}
                 --min-sdk-version ${GAMIC_ANDROID_MIN_SDK} --target-sdk-version ${GAMIC_ANDROID_TARGET_SDK} -0 png -0 ttf -0 otf
         COMMAND ${CMAKE_COMMAND} -E chdir ${_dir}/dex zip -q ${_dir}/unsigned.apk classes.dex
         COMMAND ${CMAKE_COMMAND} -E chdir ${_dir} zip -q -0 ${_dir}/unsigned.apk lib/${CMAKE_ANDROID_ARCH_ABI}/libmain.so

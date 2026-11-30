@@ -29,7 +29,7 @@ endfunction()
 # Shipping build of a game (GAMIC_SHIPPING=ON; called by gamic_add_game): target game_<name>, an app <name> with
 # the game and engine linked in, and the project's assets/ + the engine's shaders (as gamic_shaders/)
 # bundled: <name>.app on macOS/iOS, <name>.html + .wasm + .data in the browser, <name>.apk on Android.
-# Optional cache variables: GAMIC_APP_NAME (display name), GAMIC_BUNDLE_ID, GAMIC_ORIENTATIONS (iOS,
+# Optional cache variables: GAMIC_APP_NAME (display name), GAMIC_BUNDLE_ID, GAMIC_APP_ICON (a square PNG), GAMIC_ORIENTATIONS (iOS,
 # e.g. "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight").
 function(gamic_add_shipping_app name)
     if(IOS OR (APPLE AND NOT EMSCRIPTEN))
@@ -86,7 +86,14 @@ function(gamic_add_shipping_app name)
         return()
     endif()
 
-    # Apple: Info.plist + resources copied into the bundle after linking.
+    # Apple: Info.plist + resources copied into the bundle after linking. GAMIC_APP_ICON (a 1024 px PNG): the iOS
+    # home screen icons, resized with sips (iPhone 60 pt @2x/@3x, iPad 76 pt @2x).
+    set(GAMIC_PLIST_ICONS "")
+    set(_icon_cmds "")
+    if(GAMIC_APP_ICON AND IOS)
+        set(GAMIC_PLIST_ICONS "    <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array></dict></dict>
+    <key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>AppIcon60x60</string><string>AppIcon76x76</string></array></dict></dict>")
+    endif()
     string(REPLACE " " "</string><string>" _orientations "${GAMIC_ORIENTATIONS}")
     set(GAMIC_PLIST_ORIENTATIONS "<string>${_orientations}</string>")
     set(GAMIC_PLIST_EXECUTABLE ${name})
@@ -100,6 +107,11 @@ function(gamic_add_shipping_app name)
     else()
         set(_res "$<TARGET_BUNDLE_CONTENT_DIR:${app}>/Resources")
     endif()
+    if(GAMIC_APP_ICON AND IOS)
+        set(_icon_cmds COMMAND sips -s format png -z 120 120 ${GAMIC_APP_ICON} --out ${_res}/AppIcon60x60@2x.png
+                       COMMAND sips -s format png -z 180 180 ${GAMIC_APP_ICON} --out ${_res}/AppIcon60x60@3x.png
+                       COMMAND sips -s format png -z 152 152 ${GAMIC_APP_ICON} --out ${_res}/AppIcon76x76@2x~ipad.png)
+    endif()
     # Bundling is its own step that runs on every build (an asset change alone does not relink the app),
     # then the ad-hoc signature (Ninja simulator builds), which a changed resource invalidates.
     set(_sign "")
@@ -112,11 +124,13 @@ function(gamic_add_shipping_app name)
         add_custom_command(TARGET ${app} PRE_LINK
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ASSET_DIR} ${_res}/assets
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ROOT}/engine/shaders ${_res}/gamic_shaders
+            ${_icon_cmds}
             COMMENT "Bundling assets and engine shaders into ${name}" VERBATIM)
     else()
         add_custom_target(${app}_bundle ALL
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ASSET_DIR} ${_res}/assets
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${GAMIC_ROOT}/engine/shaders ${_res}/gamic_shaders
+            ${_icon_cmds}
             ${_sign}
             COMMENT "Bundling assets and engine shaders into ${name}" VERBATIM)
         add_dependencies(${app}_bundle ${app})

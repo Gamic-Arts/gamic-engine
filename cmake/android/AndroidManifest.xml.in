@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="@GAMIC_APP_NAME@"
+        @GAMIC_ANDROID_ICON_ATTR@
         android:hasCode="true"
         android:extractNativeLibs="true"
         android:allowBackup="true"

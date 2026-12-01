@@ -60,6 +60,7 @@ void start_sdk(Services& s) {
     g_started = true;
     Services* sp = &s;
     [GADMobileAds.sharedInstance startWithCompletionHandler:^(GADInitializationStatus*) {
+        NSLog(@"[gamic] ads: the SDK started");
         dispatch_async(dispatch_get_main_queue(), ^{ sp->set_ads_state(AdsState::Ready); });
     }];
 }
@@ -68,7 +69,9 @@ void start_sdk(Services& s) {
 void after_consent(Services& s) {
     UMPConsentInformation* ci = UMPConsentInformation.sharedInstance;
     s.set_privacy_required(ci.privacyOptionsRequirementStatus == UMPPrivacyOptionsRequirementStatusRequired);
+    NSLog(@"[gamic] ads: consent status %ld, can request ads: %@", (long)ci.consentStatus, ci.canRequestAds ? @"yes" : @"no");
     if (!ci.canRequestAds) {
+        // (an AdMob app with no consent message published (Privacy & messaging) never gets here with yes)
         s.set_ads_state(AdsState::Unavailable);
         return;
     }
@@ -123,6 +126,7 @@ void admob_load(Services& s, uint32_t kind, const std::string& unit) {
                 sp->set_ad_status(kind, AdStatus::Failed);
                 return;
             }
+            NSLog(@"[gamic] ads: loaded (%@)", u);
             sl.ad = ad;
             ((GADInterstitialAd*)ad).fullScreenContentDelegate = sl;   // both formats have the property
             sp->set_ad_status(kind, AdStatus::Loaded);

@@ -135,6 +135,18 @@ function(gamic_add_shipping_app name)
         set(_entitlements_file ${CMAKE_CURRENT_BINARY_DIR}/${name}.entitlements)
         file(WRITE ${_entitlements_file} "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n${_entitlements}</dict>\n</plist>\n")
         set_target_properties(${app} PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${_entitlements_file})
+        if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
+            # Simulator builds (Ninja, ad-hoc signed): like Xcode, the entitlements go in the binary (a signature can't
+            # carry them unprovisioned); Game Center's only: iCloud's needs the team's prefix
+            set(_sim_entitlements ${CMAKE_CURRENT_BINARY_DIR}/${name}-simulator.entitlements)
+            set(_sim_keys "")
+            if(GAMIC_IOS_GAME_CENTER)
+                set(_sim_keys "    <key>com.apple.developer.game-center</key><true/>\n")
+            endif()
+            file(WRITE ${_sim_entitlements} "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n${_sim_keys}</dict>\n</plist>\n")
+            target_link_options(${app} PRIVATE "LINKER:-sectcreate,__TEXT,__entitlements,${_sim_entitlements}")
+            set_property(TARGET ${app} APPEND PROPERTY LINK_DEPENDS ${_sim_entitlements})
+        endif()
     endif()
     if(IOS AND GAMIC_ADMOB_SDK_DIR)   # Google's static SDK carries Swift: link the Swift runtime, keep its ObjC categories
         if(CMAKE_GENERATOR STREQUAL "Xcode")
@@ -174,11 +186,9 @@ function(gamic_add_shipping_app name)
     # then the ad-hoc signature (Ninja simulator builds), which a changed resource invalidates.
     set(_sign "")
     if(IOS AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
-        if(_entitlements_file)   # ($(TeamIdentifierPrefix) unresolved: ad-hoc simulator builds keep the key, iCloud stays off)
-            set(_sign COMMAND codesign --force --sign - --timestamp=none --entitlements ${_entitlements_file} $<TARGET_BUNDLE_DIR:${app}>)
-        else()
-            set(_sign COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:${app}>)
-        endif()
+        # (no entitlements: an ad-hoc signature can't carry provisioned ones and the simulator refuses to launch the
+        # app; Game Center still signs in there, iCloud stays off. Device builds go through Xcode with them.)
+        set(_sign COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:${app}>)
     endif()
     if(CMAKE_GENERATOR STREQUAL "Xcode")
         # Xcode (device builds): part of the app target, so building its scheme alone bundles them, and before

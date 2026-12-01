@@ -593,9 +593,15 @@ nlohmann::json UiSystem::dump() {
             auto& e = elements[el->GetId()] = {{"visible", el->IsVisible(true)}, {"text", text}, {"document", d.path}};
             float over = 0;
             const bool stretched = drag_scroll_.stretched(&over) == el;
-            if (el->GetScrollHeight() > el->GetClientHeight() + 1.0f || stretched) {   // scroll containers
+            const bool across = el->GetScrollWidth() > el->GetClientWidth() + 1.0f &&
+                                (el->GetComputedValues().overflow_x() == Rml::Style::Overflow::Auto ||
+                                 el->GetComputedValues().overflow_x() == Rml::Style::Overflow::Scroll);
+            if (across) e["scroll_left"] = el->GetScrollLeft();   // horizontal scroll containers
+            if (el->GetScrollHeight() > el->GetClientHeight() + 1.0f || (stretched && !across)) {   // vertical ones
                 e["scroll_top"] = el->GetScrollTop();
                 e["overscroll"] = stretched ? over : 0.0f;   // pulled past an end (+ the top, - the bottom), context px
+            } else if (across) {
+                e["overscroll"] = stretched ? over : 0.0f;   // (+ past the left, - past the right)
             }
         }
     }

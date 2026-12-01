@@ -102,11 +102,15 @@ RmlUi is a subset with its own extensions ([RmlUi docs](https://mikke89.github.i
   soon as the list overflows). Give it a width: `scrollbarvertical { width: 10dp; }` plus
   `slidertrack` / `sliderbar` colors.
 - Scroll containers scroll by dragging (touch-style, mouse too): a press that moves more than 10 px
-  inside one scrolls it instead of clicking, and it coasts after release (engine `ui/ui_scroll.cpp`;
-  `testbed_ui_scroll`). Past either end it stretches like iOS (rubber-band resistance while dragged, a spring
-  back on release, a bounce when coasting runs into the end; `testbed_ui_bounce`): the container's height is
-  pinned and its top or bottom padding grows meanwhile. Dumps give each scroll container's `scroll_top` and
-  `overscroll` (+ past the top, - past the bottom) under `/ui/elements/<id>`.
+  inside one scrolls it instead of clicking, and it coasts after release with iOS's deceleration (engine
+  `ui/ui_scroll.cpp`; `testbed_ui_scroll`). `overflow-x: auto` strips scroll sideways the same way
+  (`testbed_ui_hscroll`); a drag goes to the nearest container along its main direction, so a sideways strip
+  inside a vertical list (or the reverse) each takes its own drags. Hide a strip's bar with
+  `scrollbarhorizontal { height: 0; }`. Past either end it stretches like iOS (rubber-band resistance while
+  dragged, a spring back on release, a bounce when coasting runs into the end; `testbed_ui_bounce`): the
+  container's length is pinned and its padding at that end grows meanwhile. Dumps give each scroll
+  container's `scroll_top` (vertical) or `scroll_left` (horizontal) and `overscroll` (+ past the top / left,
+  - past the bottom / right) under `/ui/elements/<id>`.
 - Pixel-art icons: put sheet cells in an RCSS `@spritesheet` (`src: ../../textures/icons.png; sword: 0px 0px 32px 32px;`)
   and draw them with `decorator: image(sword)` (the image decorator itself takes no sub-rect). With `"pixel_ui": true` in
   `config/display.json` UI images are sampled nearest, so they stay hard-edged at any size (`testbed_pixel_ui`).

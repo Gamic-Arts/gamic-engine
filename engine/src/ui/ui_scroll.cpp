@@ -7,22 +7,36 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
-#include <string>
 
 namespace gamic {
 
 namespace {
 constexpr float kSlop = 10;        // px of movement before a press becomes a scroll
-constexpr float kFriction = 0.92f; // momentum kept per tick after release
+constexpr float kFriction = 0.967f; // momentum kept per tick after release (UIScrollView's normal rate, 0.998/ms)
 constexpr float kStop = 0.3f;      // px per tick below which coasting stops
 constexpr float kRubber = 0.55f;   // UIScrollView's rubber-band constant: stretch = (1 - 1 / (x c / d + 1)) d
 constexpr float kSpring = 0.07f, kDamp = 0.45f;   // the spring back, per tick: settles in about a third of a second
 constexpr float kFling = 1.4f;     // coasting into an end: its speed becomes the bounce's (scaled)
 
-bool scrollable(Rml::Element* e) {
-    const auto o = e->GetComputedValues().overflow_y();
-    return (o == Rml::Style::Overflow::Auto || o == Rml::Style::Overflow::Scroll) &&
-           e->GetScrollHeight() > e->GetClientHeight() + 1.0f;
+// One scroll direction of an element: 0 vertical (overflow-y, scroll-top, padding top/bottom, height),
+// 1 horizontal (overflow-x, scroll-left, padding left/right, width)
+struct Axis {
+    int a = 0;
+    float scroll(Rml::Element* e) const { return a ? e->GetScrollLeft() : e->GetScrollTop(); }
+    void set_scroll(Rml::Element* e, float v) const { a ? e->SetScrollLeft(v) : e->SetScrollTop(v); }
+    float size(Rml::Element* e) const { return a ? e->GetScrollWidth() : e->GetScrollHeight(); }
+    float client(Rml::Element* e) const { return a ? e->GetClientWidth() : e->GetClientHeight(); }
+    float along(Vec2 p) const { return a ? p.x : p.y; }
+    Rml::BoxEdge start() const { return a ? Rml::BoxEdge::Left : Rml::BoxEdge::Top; }
+    Rml::BoxEdge end() const { return a ? Rml::BoxEdge::Right : Rml::BoxEdge::Bottom; }
+    Rml::PropertyId pad_start() const { return a ? Rml::PropertyId::PaddingLeft : Rml::PropertyId::PaddingTop; }
+    Rml::PropertyId pad_end() const { return a ? Rml::PropertyId::PaddingRight : Rml::PropertyId::PaddingBottom; }
+    Rml::PropertyId length() const { return a ? Rml::PropertyId::Width : Rml::PropertyId::Height; }
+};
+
+bool scrollable(Rml::Element* e, Axis ax) {
+    const auto o = ax.a ? e->GetComputedValues().overflow_x() : e->GetComputedValues().overflow_y();
+    return (o == Rml::Style::Overflow::Auto || o == Rml::Style::Overflow::Scroll) && ax.size(e) > ax.client(e) + 1.0f;
 }
 
 bool is_control(Rml::Element* e) { // inputs and sliders keep their own drags
@@ -32,62 +46,64 @@ bool is_control(Rml::Element* e) { // inputs and sliders keep their own drags
 
 float rubber(float x, float d) { return d <= 1 ? 0.0f : (1.0f - 1.0f / (x * kRubber / d + 1.0f)) * d; }
 
-std::string px(float v) { return std::to_string(v) + "px"; }
 } // namespace
 
 struct DragScroll::State {
-    Rml::ObserverPtr<Rml::Element> el;    // the container under the press, or the one coasting / springing back
-    float start_y = 0, scroll0 = 0, last_y = 0, velocity = 0;
-    bool dragging = false, swallow = false;
-    // the stretch past an end: + past the top (the content pulled down), - past the bottom; its spring velocity,
-    // and the padding shown for it (added to the container's own, as an inline style)
-    float over = 0, over_v = 0, shown_top = 0, shown_bottom = 0, base_top = 0, base_bottom = 0;
+    Rml::ObserverPtr<Rml::Element> el;    // the container being dragged, or the one coasting / springing back
+    Rml::ObserverPtr<Rml::Element> cand[2];   // on a press: the nearest vertical and horizontal containers under it
+    Axis ax;                              // el's axis
+    Vec2 start{}, last{};
+    float scroll0 = 0, velocity = 0;
+    bool pressed = false, dragging = false, swallow = false;
+    // the stretch past an end: + past the start (the content pulled down / right), - past the end; its spring
+    // velocity, and the padding shown for it (added to the container's own, as an inline style)
+    float over = 0, over_v = 0, shown_start = 0, shown_end = 0, base_start = 0, base_end = 0;
     bool springing = false;
-    // while stretched its height is pinned (a list sized by its content up to a max-height would grow with the
+    // while stretched its length is pinned (a list sized by its content up to a max-height would grow with the
     // padding instead of moving its content), and its own inline values come back afterwards
     float client0 = 0;
     bool border_box = false;
-    std::optional<Rml::Property> own[3];   // inline padding-top, padding-bottom, height before the stretch
+    std::optional<Rml::Property> own[3];   // inline padding-start, padding-end, length before the stretch
 
     // the scroll range without the stretch's padding
-    float max_scroll(Rml::Element* e) const { return std::max(0.0f, e->GetScrollHeight() - shown_bottom - e->GetClientHeight()); }
+    float max_scroll(Rml::Element* e) const { return std::max(0.0f, ax.size(e) - shown_end - ax.client(e)); }
 
-    // shows the stretch: padding on the end it is pulled past (and, past the bottom, scrolled into it), the
-    // container's height pinned so only its content moves
+    // shows the stretch: padding on the end it is pulled past (and, past the far end, scrolled into it), the
+    // container's length pinned so only its content moves
     void show(Rml::Element* e) {
-        static const Rml::PropertyId kIds[3] = {Rml::PropertyId::PaddingTop, Rml::PropertyId::PaddingBottom, Rml::PropertyId::Height};
-        const float top = over > 0.5f ? over : 0.0f, bottom = over < -0.5f ? -over : 0.0f;
-        if (top == shown_top && bottom == shown_bottom) {
-            if (bottom > 0) e->SetScrollTop(max_scroll(e) + bottom);
+        const Rml::PropertyId ids[3] = {ax.pad_start(), ax.pad_end(), ax.length()};
+        const float lo = over > 0.5f ? over : 0.0f, hi = over < -0.5f ? -over : 0.0f;
+        if (lo == shown_start && hi == shown_end) {
+            if (hi > 0) ax.set_scroll(e, max_scroll(e) + hi);
             return;
         }
-        const bool was = shown_top > 0 || shown_bottom > 0, now = top > 0 || bottom > 0;
+        const bool was = shown_start > 0 || shown_end > 0, now = lo > 0 || hi > 0;
         const float max = max_scroll(e);
         if (!was && now) {   // the stretch begins: remember the container as it is
             const Rml::Box& box = e->GetBox();
-            base_top = box.GetEdge(Rml::BoxArea::Padding, Rml::BoxEdge::Top);
-            base_bottom = box.GetEdge(Rml::BoxArea::Padding, Rml::BoxEdge::Bottom);
-            client0 = e->GetClientHeight();
+            base_start = box.GetEdge(Rml::BoxArea::Padding, ax.start());
+            base_end = box.GetEdge(Rml::BoxArea::Padding, ax.end());
+            client0 = ax.client(e);
             border_box = e->GetComputedValues().box_sizing() == Rml::Style::BoxSizing::BorderBox;
             for (int i = 0; i < 3; ++i) {
-                const Rml::Property* p = e->GetLocalProperty(kIds[i]);
+                const Rml::Property* p = e->GetLocalProperty(ids[i]);
                 own[i] = p ? std::optional<Rml::Property>(*p) : std::nullopt;
             }
         }
         if (now) {
-            const float pt = base_top + top, pb = base_bottom + bottom;
-            const float borders = e->GetBox().GetEdge(Rml::BoxArea::Border, Rml::BoxEdge::Top) + e->GetBox().GetEdge(Rml::BoxArea::Border, Rml::BoxEdge::Bottom);
-            e->SetProperty("padding-top", px(pt));
-            e->SetProperty("padding-bottom", px(pb));
-            e->SetProperty("height", px(border_box ? client0 + borders : std::max(0.0f, client0 - pt - pb)));
+            const float ps = base_start + lo, pe = base_end + hi;
+            const float borders = e->GetBox().GetEdge(Rml::BoxArea::Border, ax.start()) + e->GetBox().GetEdge(Rml::BoxArea::Border, ax.end());
+            e->SetProperty(ids[0], Rml::Property(ps, Rml::Unit::PX));
+            e->SetProperty(ids[1], Rml::Property(pe, Rml::Unit::PX));
+            e->SetProperty(ids[2], Rml::Property(border_box ? client0 + borders : std::max(0.0f, client0 - ps - pe), Rml::Unit::PX));
         } else {   // over: its own values back
             for (int i = 0; i < 3; ++i) {
-                if (own[i]) e->SetProperty(kIds[i], *own[i]);
-                else e->RemoveProperty(kIds[i]);
+                if (own[i]) e->SetProperty(ids[i], *own[i]);
+                else e->RemoveProperty(ids[i]);
             }
         }
-        shown_top = top, shown_bottom = bottom;
-        if (bottom > 0) e->SetScrollTop(max + bottom);   // (laid out this tick: a growing stretch shows a tick late)
+        shown_start = lo, shown_end = hi;
+        if (hi > 0) ax.set_scroll(e, max + hi);   // (laid out this tick: a growing stretch shows a tick late)
     }
     void clear(Rml::Element* e) {
         over = over_v = 0, springing = false;
@@ -106,68 +122,82 @@ const Rml::Element* DragScroll::stretched(float* amount) const {
 bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_down) {
     if (!s_) s_ = new State();
     State& s = *s_;
-    if (down && !was_down) { // a press: find the scroll container under it (catching one still springing back)
+    if (down && !was_down) { // a press: find the scroll containers under it (catching one still springing back)
         Rml::Element* prev = s.el.get();
-        Rml::Element* found = nullptr;
+        Rml::Element* found[2] = {nullptr, nullptr};
         for (Rml::Element* e = ctx->GetHoverElement(); e; e = e->GetParentNode()) {
             if (is_control(e)) break;
-            if (scrollable(e) || (e == prev && std::fabs(s.over) > 0.5f)) { found = e; break; }
+            for (int a = 0; a < 2; ++a)
+                if (!found[a] && (scrollable(e, Axis{a}) || (e == prev && s.ax.a == a && std::fabs(s.over) > 0.5f))) found[a] = e;
         }
-        if (prev && prev != found) s.clear(prev);
-        s.el.reset();
+        const bool held = prev && prev == found[s.ax.a] && std::fabs(s.over) > 0.5f;   // caught mid-bounce: it waits
+        if (prev && !held) s.clear(prev);
+        if (!held) s.el.reset();
+        for (int a = 0; a < 2; ++a) s.cand[a] = found[a] ? found[a]->GetObserverPtr() : Rml::ObserverPtr<Rml::Element>();
+        s.pressed = found[0] || found[1];
         s.dragging = s.swallow = s.springing = false;
         s.velocity = s.over_v = 0;
-        if (found) {
-            s.el = found->GetObserverPtr();
-            s.start_y = s.last_y = pointer.y;
-            // a stretched list caught mid-bounce: the finger takes it from where it shows
-            s.scroll0 = s.over > 0 ? -s.over / kRubber : s.over < 0 ? s.max_scroll(found) - s.over / kRubber : found->GetScrollTop();
-        }
+        s.start = s.last = pointer;
         return false;
     }
+    if (down && s.pressed && !s.dragging) {   // past the slop: scroll the container along the drag's main direction
+        const Vec2 d = pointer - s.start;
+        if (std::max(std::fabs(d.x), std::fabs(d.y)) > kSlop) {
+            const int a = std::fabs(d.x) > std::fabs(d.y) ? 1 : 0;
+            Rml::Element* e = s.cand[a].get();
+            if (e) {
+                if (Rml::Element* held = s.el.get(); held && (held != e || s.ax.a != a)) s.clear(held), s.el.reset();
+                s.el = e->GetObserverPtr(), s.ax = Axis{a};
+                // a stretched list caught mid-bounce: the finger takes it from where it shows
+                s.scroll0 = s.over > 0 ? -s.over / kRubber : s.over < 0 ? s.max_scroll(e) - s.over / kRubber : s.ax.scroll(e);
+                s.scroll0 += s.ax.along(d);   // the slop already travelled: no jump when it starts following
+                s.dragging = s.swallow = true;
+                // cancel the press: release it away from every element, then come back for hover
+                ctx->ProcessMouseMove(-100000, -100000, 0);
+                ctx->ProcessMouseButtonUp(0, 0);
+                ctx->ProcessMouseMove(static_cast<int>(pointer.x), static_cast<int>(pointer.y), 0);
+            } else {
+                s.pressed = false;   // across a list that only scrolls the other way: leave the press alone
+                if (s.el) s.springing = true, s.over_v = 0;   // (and let a held bounce go)
+            }
+        }
+    }
     Rml::Element* el = s.el.get();
-    if (down && el) {
-        const float dy = pointer.y - s.start_y;
-        if (!s.dragging && std::fabs(dy) > kSlop) {
-            s.dragging = s.swallow = true;
-            // cancel the press: release it away from every element, then come back for hover
-            ctx->ProcessMouseMove(-100000, -100000, 0);
-            ctx->ProcessMouseButtonUp(0, 0);
-            ctx->ProcessMouseMove(static_cast<int>(pointer.x), static_cast<int>(pointer.y), 0);
-        }
-        if (s.dragging) {
-            const float want = s.scroll0 - dy, max = s.max_scroll(el), h = el->GetClientHeight();
-            if (want < 0) s.over = rubber(-want, h), el->SetScrollTop(0);
-            else if (want > max) s.over = -rubber(want - max, h);
-            else s.over = 0, el->SetScrollTop(want);
-            s.show(el);
-            s.velocity = 0.5f * s.velocity + 0.5f * (s.last_y - pointer.y); // smoothed: a one-tick pause slows, not stops
-        }
-        s.last_y = pointer.y;
+    if (down && el && s.dragging) {
+        const float dd = s.ax.along(pointer) - s.ax.along(s.start);
+        const float want = s.scroll0 - dd, max = s.max_scroll(el), len = s.ax.client(el);
+        if (want < 0) s.over = rubber(-want, len), s.ax.set_scroll(el, 0);
+        else if (want > max) s.over = -rubber(want - max, len);
+        else s.over = 0, s.ax.set_scroll(el, want);
+        s.show(el);
+        s.velocity = 0.5f * s.velocity + 0.5f * (s.ax.along(s.last) - s.ax.along(pointer)); // smoothed: a one-tick pause slows, not stops
+    }
+    if (down) {
+        s.last = pointer;
         return s.swallow;
     }
-    if (!down && was_down) { // release: spring back if stretched, else coast if it was a drag
+    if (was_down) { // release: spring back if stretched, else coast if it was a drag
         const bool swallowed = s.swallow;
-        s.swallow = false;
+        s.swallow = s.pressed = false;
         if (el && std::fabs(s.over) > 0.5f) s.springing = true, s.over_v = 0, s.velocity = 0;
         else if (!s.dragging) s.el.reset();
         s.dragging = false;
         return swallowed;
     }
-    if (el && !down && !s.springing && std::fabs(s.velocity) > kStop) { // coasting
-        const float max = s.max_scroll(el), next = el->GetScrollTop() + s.velocity;
+    if (el && !s.springing && std::fabs(s.velocity) > kStop) { // coasting
+        const float max = s.max_scroll(el), next = s.ax.scroll(el) + s.velocity;
         if (next < 0 || next > max) {   // ran into an end: the rest of its speed stretches it, then it springs back
-            el->SetScrollTop(next < 0 ? 0 : max);
+            s.ax.set_scroll(el, next < 0 ? 0 : max);
             s.springing = true;
             s.over = 0, s.over_v = -s.velocity * kFling;
             s.velocity = 0;
         } else {
-            el->SetScrollTop(next);
+            s.ax.set_scroll(el, next);
             s.velocity *= kFriction;
             if (std::fabs(s.velocity) <= kStop) s.el.reset();
         }
     }
-    if (el && !down && s.springing) {   // the spring back to the end
+    if (el && s.springing) {   // the spring back to the end
         s.over_v += -kSpring * s.over - kDamp * s.over_v;
         s.over += s.over_v;
         if (std::fabs(s.over) < 0.5f && std::fabs(s.over_v) < kStop) s.clear(el), s.el.reset();

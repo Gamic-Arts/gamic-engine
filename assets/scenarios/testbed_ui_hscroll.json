@@ -1,0 +1,327 @@
+{
+ "description": "Horizontal drag scrolling (engine ui_scroll.cpp, overflow-x): a press on the first chip of a sideways strip that drags 120 px left scrolls the strip instead of clicking (plays stays 0) and it coasts on after release; dragging it another 300 px left pulls it past its end (a rubber-band stretch) and on release it springs back. The vertical list beside it never moves.",
+ "game": "testbed",
+ "scene": "scenes/testbed_scroll.json",
+ "frames": 200,
+ "input": [
+  {
+   "frame": 10,
+   "pointer": [
+    930,
+    465
+   ],
+   "down": true
+  },
+  {
+   "frame": 11,
+   "pointer": [
+    918,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 12,
+   "pointer": [
+    906,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 13,
+   "pointer": [
+    894,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 14,
+   "pointer": [
+    882,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 15,
+   "pointer": [
+    870,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 16,
+   "pointer": [
+    858,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 17,
+   "pointer": [
+    846,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 18,
+   "pointer": [
+    834,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 19,
+   "pointer": [
+    822,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 20,
+   "pointer": [
+    810,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 21,
+   "pointer": [
+    810,
+    465
+   ],
+   "down": false
+  },
+  {
+   "frame": 120,
+   "pointer": [
+    1200,
+    465
+   ],
+   "down": true
+  },
+  {
+   "frame": 121,
+   "pointer": [
+    1185,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 122,
+   "pointer": [
+    1170,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 123,
+   "pointer": [
+    1155,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 124,
+   "pointer": [
+    1140,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 125,
+   "pointer": [
+    1125,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 126,
+   "pointer": [
+    1110,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 127,
+   "pointer": [
+    1095,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 128,
+   "pointer": [
+    1080,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 129,
+   "pointer": [
+    1065,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 130,
+   "pointer": [
+    1050,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 131,
+   "pointer": [
+    1035,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 132,
+   "pointer": [
+    1020,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 133,
+   "pointer": [
+    1005,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 134,
+   "pointer": [
+    990,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 135,
+   "pointer": [
+    975,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 136,
+   "pointer": [
+    960,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 137,
+   "pointer": [
+    945,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 138,
+   "pointer": [
+    930,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 139,
+   "pointer": [
+    915,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 140,
+   "pointer": [
+    900,
+    465
+   ],
+   "move": true
+  },
+  {
+   "frame": 141,
+   "pointer": [
+    900,
+    465
+   ],
+   "down": false
+  }
+ ],
+ "expect": [
+  {
+   "frame": 21,
+   "path": "/ui/elements/strip/scroll_left",
+   "op": ">",
+   "value": 100
+  },
+  {
+   "frame": 60,
+   "path": "/ui/elements/strip/scroll_left",
+   "op": ">",
+   "value": 160
+  },
+  {
+   "frame": 140,
+   "path": "/ui/elements/strip/overscroll",
+   "op": "<",
+   "value": -20
+  },
+  {
+   "frame": 199,
+   "path": "/ui/elements/strip/overscroll",
+   "op": "==",
+   "value": 0
+  },
+  {
+   "frame": 199,
+   "path": "/ui/elements/list/scroll_top",
+   "op": "==",
+   "value": 0
+  },
+  {
+   "path": "/state/plays",
+   "op": "==",
+   "value": 0
+  }
+ ],
+ "screenshots": [
+  {
+   "frame": 40,
+   "path": "out/testbed_ui_hscroll/coasting.png"
+  },
+  {
+   "frame": 140,
+   "path": "out/testbed_ui_hscroll/stretched.png"
+  }
+ ]
+}

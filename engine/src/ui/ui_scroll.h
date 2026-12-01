@@ -1,11 +1,12 @@
 #pragma once
-// Drag scrolling for RmlUi scroll containers (overflow-y auto/scroll): a press inside one that moves more
-// than kSlop px scrolls it with the pointer (touch-style; the press is cancelled so nothing is clicked),
-// and the list coasts on after release. Past either end it stretches like iOS: the content follows the
-// finger with rubber-band resistance, and on release (or when coasting runs into an end) it springs back.
-// The stretch is shown by padding the container's top or bottom while it lasts. Runs per tick on the
-// sampled pointer, so it is deterministic and scenarios can drive it ({"pointer": [x, y], "down": true}
-// then "move": true).
+// Drag scrolling for RmlUi scroll containers (overflow-y or overflow-x auto/scroll): a press inside one that
+// moves more than kSlop px scrolls it with the pointer (touch-style; the press is cancelled so nothing is
+// clicked), along the drag's main direction (a vertical list inside a horizontal strip, or the reverse, each
+// takes its own drags), and it coasts on after release (iOS's deceleration). Past either end it stretches like
+// iOS: the content follows the finger with rubber-band resistance, and on release (or when coasting runs into an
+// end) it springs back. The stretch is shown by padding the container's start or end while it lasts. Runs per
+// tick on the sampled pointer, so it is deterministic and scenarios can drive it ({"pointer": [x, y], "down":
+// true} then "move": true).
 #include <gamic/math.h>
 
 namespace Rml {

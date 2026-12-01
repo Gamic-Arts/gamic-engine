@@ -168,12 +168,14 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
     const uint64_t vtx_total = fx_off + fx_bytes;
     if (vtx_total > 0) {
         ensure_buffer(vertex_buffer_, vertex_capacity_, vtx_total, wgpu::BufferUsage::Vertex, "dynamic vertices");
-        std::vector<uint8_t> staging(vtx_total, 0);
-        std::memcpy(staging.data(), world_vertices.data(), world_bytes);
-        std::memcpy(staging.data() + screen_off, screen_vertices_.data(), screen_bytes);
-        std::memcpy(staging.data() + line_off, lines_.data(), line_bytes);
-        std::memcpy(staging.data() + fx_off, fx_vertices_.data(), fx_bytes);
-        queue_.WriteBuffer(vertex_buffer_, 0, staging.data(), (vtx_total + 3) & ~uint64_t{3});
+        // (sizes as size_t: 32-bit on the web)
+        const size_t padded = static_cast<size_t>((vtx_total + 3) & ~uint64_t{3});   // WriteBuffer takes whole words
+        std::vector<uint8_t> staging(padded, 0);
+        std::memcpy(staging.data(), world_vertices.data(), static_cast<size_t>(world_bytes));
+        std::memcpy(staging.data() + screen_off, screen_vertices_.data(), static_cast<size_t>(screen_bytes));
+        std::memcpy(staging.data() + line_off, lines_.data(), static_cast<size_t>(line_bytes));
+        std::memcpy(staging.data() + fx_off, fx_vertices_.data(), static_cast<size_t>(fx_bytes));
+        queue_.WriteBuffer(vertex_buffer_, 0, staging.data(), padded);
     }
 
     // Reversed Z for the scene: depth 1 at the near plane, 0 far (z' = w - z), which with the float depth buffer
@@ -319,7 +321,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
             e.binding = 0, e.buffer = ui_uniforms_, e.size = 80;
             ui_group_ = make_group(bgl_ui_, {e});
         }
-        std::vector<uint8_t> slots(bytes, 0);
+        std::vector<uint8_t> slots(static_cast<size_t>(bytes), 0);
         const Mat4 screen = mat4_ortho(0, static_cast<float>(pw_), static_cast<float>(ph_), 0, -1, 1);   // UI geometry is in render pixels
         for (size_t i = 0; i < ui_draws_.size(); ++i) {
             const Mat4 m = screen * ui_draws_[i].transform;
@@ -327,7 +329,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
             std::memcpy(slots.data() + i * kUniformStride, m.m, sizeof(m.m));
             std::memcpy(slots.data() + i * kUniformStride + 64, t, sizeof(t));
         }
-        queue_.WriteBuffer(ui_uniforms_, 0, slots.data(), bytes);
+        queue_.WriteBuffer(ui_uniforms_, 0, slots.data(), static_cast<size_t>(bytes));
     }
     if (!screen_batches_.empty() || !ui_draws_.empty()) {
         wgpu::RenderPassEncoder pass = begin_color_pass(enc, output_view_, false);
@@ -359,7 +361,7 @@ bool Renderer::end_frame(const std::string& screenshot_path) {
     }
 
     // ---- window: letterboxed blit + overlay (and an offscreen copy when a window capture was requested)
-    bool presented = false;
+    [[maybe_unused]] bool presented = false;   // (the browser presents on its own)
     wgpu::Texture capture;
     uint32_t cap_w = 0, cap_h = 0;
     if (surface_lost_) recreate_surface();

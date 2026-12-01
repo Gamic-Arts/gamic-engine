@@ -228,24 +228,34 @@ void Renderer::set_render_scale(float s) {
     set_resolution(w, h);
 }
 
+void Renderer::set_scene_fraction(float f) {
+    f = std::clamp(f, 0.5f, 1.0f);
+    if (std::fabs(f - scene_frac_) < 1e-3f) return;
+    scene_frac_ = f;
+    const int w = width_, h = height_;
+    width_ = -1;   // force the targets to be recreated
+    set_resolution(w, h);
+}
+
 // Render targets sized by the virtual resolution times the render scale (recreated by set_resolution).
 void Renderer::create_size_targets() {
-    const auto W = static_cast<uint32_t>(pw_), H = static_cast<uint32_t>(ph_);
+    const auto W = static_cast<uint32_t>(pw_), H = static_cast<uint32_t>(ph_);      // display image (+ UI)
+    const auto SW = static_cast<uint32_t>(sw_), SH = static_cast<uint32_t>(sh_);    // scene and its post chain
     using U = wgpu::TextureUsage;
-    scene_target_ = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, W, H, "scene (HDR)");
-    depth_target_ = make_target(kDepthFormat, U::RenderAttachment, W, H, "scene depth", msaa_);
+    scene_target_ = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, SW, SH, "scene (HDR)");
+    depth_target_ = make_target(kDepthFormat, U::RenderAttachment, SW, SH, "scene depth", msaa_);
     // MSAA: the scene pass draws into a multisampled target that resolves into scene_target_
-    scene_msaa_ = msaa_ > 1 ? make_target(kSceneFormat, U::RenderAttachment, W, H, "scene (HDR, multisampled)", msaa_) : nullptr;
+    scene_msaa_ = msaa_ > 1 ? make_target(kSceneFormat, U::RenderAttachment, SW, SH, "scene (HDR, multisampled)", msaa_) : nullptr;
     scene_msaa_view_ = scene_msaa_ ? scene_msaa_.CreateView() : nullptr;
     output_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding | U::CopySrc, W, H, "display image");
-    post_temp_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding, W, H, "post input");
+    post_temp_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding, SW, SH, "post input");
     scene_view_ = scene_target_.CreateView();
     depth_view_ = depth_target_.CreateView();
     output_view_ = output_.CreateView();
     post_temp_view_ = post_temp_.CreateView();
     for (int i = 0; i < kBloomLevels; ++i) {
-        bloom_w_[i] = std::max(1u, W >> (i + 1));
-        bloom_h_[i] = std::max(1u, H >> (i + 1));
+        bloom_w_[i] = std::max(1u, SW >> (i + 1));
+        bloom_h_[i] = std::max(1u, SH >> (i + 1));
         bloom_[i] = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, bloom_w_[i], bloom_h_[i], "bloom mip");
         bloom_view_[i] = bloom_[i].CreateView();
     }
@@ -256,6 +266,8 @@ void Renderer::set_resolution(int w, int h) {
     if (w == width_ && h == height_) return;
     width_ = w, height_ = h;
     pw_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(w) * scale_))), ph_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(h) * scale_)));
+    sw_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(pw_) * scene_frac_)));
+    sh_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(ph_) * scene_frac_)));
     if (!device_) return;
     create_size_targets();
     output_blit_group_ = make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_linear_)});
@@ -476,7 +488,7 @@ void Renderer::recreate_surface() {
 bool Renderer::init(const RendererDesc& desc, std::string* error) {
     width_ = desc.width;
     height_ = desc.height;
-    pw_ = width_, ph_ = height_;
+    pw_ = sw_ = width_, ph_ = sh_ = height_;
     window_ = desc.window;
     shader_dir_ = desc.shader_dir;
     if (!desc.use_gpu) {

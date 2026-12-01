@@ -139,9 +139,9 @@ struct Testbed {
             else if (c == "nav_down") g.ui_navigate(Game::Nav::Down);   // gamepad menu navigation (ui_navigate)
             else if (c == "nav_right") g.ui_navigate(Game::Nav::Right);
             else if (c == "nav_accept") g.ui_navigate(Game::Nav::Accept);   // the UI's dp unit x1.5 (accessibility text size)
-            else if (c == "graphics_high" || c == "graphics_low") {   // graphics quality: 4x MSAA + high shadows, or neither
-                const bool hi = c == "graphics_high";
-                g.set_graphics({hi ? 4 : 1, 1.0f, hi ? 3 : 0});
+            else if (c == "graphics_high" || c == "graphics_low" || c == "graphics_half") {   // graphics quality: 4x MSAA +
+                const bool hi = c == "graphics_high";   // high shadows, or neither; half: the scene at half resolution
+                g.set_graphics({hi ? 4 : 1, c == "graphics_half" ? 0.5f : 1.0f, hi ? 3 : 0});
                 msaa = g.graphics().msaa, shadows = g.graphics().shadows;
             }
             else if (c == "jointpos") {   // joint_position: the IK plant's tip as its sway posed it (scenes/testbed_ik.json)

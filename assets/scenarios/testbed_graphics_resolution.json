@@ -1,0 +1,12 @@
+{
+  "description": "Graphics resolution (graphics_half): the 3D scene renders at half the display's pixels and is scaled up (softer edges), while the HUD text stays at full resolution (sharp).",
+  "game": "testbed",
+  "scene": "scenes/testbed_material_shadows.json",
+  "frames": 20,
+  "screenshots": [
+    {"frame": 18, "path": "out/testbed_graphics_resolution/half.png", "golden": "tests/golden/testbed_graphics_resolution/half.png"}
+  ],
+  "input": [
+    {"frame": 2, "command": "graphics_half"}
+  ]
+}

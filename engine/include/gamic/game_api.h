@@ -282,7 +282,8 @@ typedef struct GamicGamepad {
 
 // ---- Graphics quality ---------------------------------------------------------------------------
 // A settings menu's knobs. msaa: 1 (off) or 4 (4x multisample anti-aliasing of the 3D scene). resolution:
-// the share of the window's pixels the frame renders at, 0.5..1 (lower is faster and softer; windowed only).
+// the share of the window's pixels the 3D scene renders at, 0.5..1 (lower is faster and softer).
+// UI, HUD drawing and text always render at the window's full pixel density, so they stay sharp.
 // shadows: 0 off, 1 low (1024 px map), 2 medium (2048, the default), 3 high (4096). Defaults: 1, 1, 2.
 typedef struct GamicGraphics {
     int32_t msaa;

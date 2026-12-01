@@ -58,7 +58,8 @@ void Renderer::present(const wgpu::CommandEncoder& enc, const wgpu::TextureView&
     pass.End();
 }
 
-// Scene (HDR) -> [bloom] -> composite (+sRGB) -> [game post shader] -> display image.
+// Scene (HDR) -> [bloom] -> composite (+sRGB) -> [game post shader] -> display image. Everything before the last
+// pass is at the scene's size; the last pass (composite or the post shader) draws the full display image, scaling up.
 void Renderer::run_post(const wgpu::CommandEncoder& enc) {
     const bool bloom = post_.bloom_strength > 0;
     const bool post_mat = post_.material && post_.material < materials_.size() && materials_[post_.material].ok &&
@@ -86,7 +87,7 @@ void Renderer::run_post(const wgpu::CommandEncoder& enc) {
     std::vector<Pass> passes;
     const wgpu::TextureView& unused = scene_view_; // second input of passes that only read one (never a target here)
     if (bloom) {
-        passes.push_back({&pipes_.prefilter, bloom_view_[0], scene_view_, unused, slot(1.0f / pw_, 1.0f / ph_), true});
+        passes.push_back({&pipes_.prefilter, bloom_view_[0], scene_view_, unused, slot(1.0f / sw_, 1.0f / sh_), true});
         for (int i = 0; i + 1 < kBloomLevels; ++i)
             passes.push_back({&pipes_.downsample, bloom_view_[i + 1], bloom_view_[i], unused,
                               slot(1.0f / bloom_w_[i], 1.0f / bloom_h_[i]), true});
@@ -95,7 +96,7 @@ void Renderer::run_post(const wgpu::CommandEncoder& enc) {
                               slot(1.0f / bloom_w_[i + 1], 1.0f / bloom_h_[i + 1]), false});
     }
     passes.push_back({&pipes_.composite, post_mat ? post_temp_view_ : output_view_, scene_view_, bloom ? bloom_view_[0] : scene_view_,
-                      slot(1.0f / pw_, 1.0f / ph_), true});
+                      slot(1.0f / sw_, 1.0f / sh_), true});
     queue_.WriteBuffer(post_uniforms_, 0, slots.data(), used * kUniformStride);
 
     for (const Pass& p : passes) {
@@ -113,7 +114,7 @@ void Renderer::run_post(const wgpu::CommandEncoder& enc) {
     }
 
     if (post_mat) {
-        PostMaterialUniforms u{{1.0f / pw_, 1.0f / ph_}, {0, 0}, {}};
+        PostMaterialUniforms u{{1.0f / sw_, 1.0f / sh_}, {0, 0}, {}};   // its input's texels
         std::copy(std::begin(post_.params), std::end(post_.params), u.params);
         queue_.WriteBuffer(post_mat_uniforms_, 0, &u, sizeof(u));
         wgpu::BindGroupEntry e[3];

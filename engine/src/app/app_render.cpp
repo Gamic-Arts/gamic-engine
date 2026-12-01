@@ -298,6 +298,7 @@ void App::set_graphics(const GamicGraphics& g) {
     const GamicGraphics before = graphics();
     resolution_ = std::clamp(g.resolution > 0 ? g.resolution : 1.0f, 0.5f, 1.0f);
     renderer_.set_graphics(g.msaa, g.shadows);
+    renderer_.set_scene_fraction(resolution_);
     fit_to_window();
     const GamicGraphics now = graphics();
     if (now.msaa != before.msaa || now.shadows != before.shadows || std::fabs(now.resolution - before.resolution) > 1e-3f)

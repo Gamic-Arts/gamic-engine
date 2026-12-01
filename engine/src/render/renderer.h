@@ -3,7 +3,9 @@
 // Frame: shadow map -> scene pass into an HDR target (meshes, world sprites, effects, debug lines)
 // -> post (optional bloom, composite with optional sRGB encoding, optional game post shader) into the
 // display image -> screen-space UI on top. The display image is what screenshots read and what is
-// letterboxed into the window, so headless and windowed runs produce identical pixels.
+// letterboxed into the window, so headless and windowed runs produce identical pixels. The scene and its
+// post chain may render smaller than the display image (set_scene_fraction: a settings menu's resolution);
+// the composite scales it up and the UI still draws at the display image's full size, so text stays sharp.
 //
 // Meshes are batched: draws with the same material, mesh, texture and draw order become one instanced
 // call (per-instance data in a storage buffer). Materials are game WGSL shaders (MaterialDesc) behind a
@@ -131,6 +133,10 @@ public:
     static constexpr float kMinRenderScale = 0.5f, kMaxRenderScale = 3.0f;  // set_render_scale clamps to these
     void set_render_scale(float s);
     float render_scale() const { return scale_; }
+    // The share of the display image's pixels the 3D scene renders at (0.5..1; post scales it up). The UI is
+    // unaffected: it always draws at the render scale.
+    void set_scene_fraction(float f);
+    float scene_fraction() const { return scene_frac_; }
     // Graphics quality: multisample anti-aliasing of the scene pass (1 = off, 4 = 4x MSAA; WebGPU allows only
     // these) and the shadow map (0 = no shadows, 1 = 1024, 2 = 2048, 3 = 4096 px). Rebuilds what depends on them.
     void set_graphics(int msaa, int shadow_quality);
@@ -320,7 +326,9 @@ private:
     int msaa_ = 1, shadow_quality_ = 2;
     uint32_t shadow_size_ = 2048;
     void create_shadow_map();
-    int pw_ = 1280, ph_ = 720;   // render target size: the virtual size times scale_
+    int pw_ = 1280, ph_ = 720;   // display image size: the virtual size times scale_
+    float scene_frac_ = 1;
+    int sw_ = 1280, sh_ = 720;   // scene target size: the display image times scene_frac_
     std::string shader_dir_;
     SDL_Window* window_ = nullptr;
 

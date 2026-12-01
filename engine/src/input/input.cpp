@@ -1,4 +1,5 @@
 #include "input/input.h"
+#include "input/back_swipe.h"
 #include "input/gamepad.h"
 
 #include <gamic/game.h>
@@ -30,6 +31,16 @@ bool ActionMap::load_json(const nlohmann::json& doc, std::string* error) {
                 return false;
             }
             const std::string k = key.get<std::string>();
+            if (k == "Gesture:Back") {   // the back swipe (input/back_swipe.h), and Android's back button / gesture
+                codes.push_back(kGestureBack);
+                codes.push_back(static_cast<int>(SDL_SCANCODE_AC_BACK));
+                uses_back_ = true;
+                continue;
+            }
+            if (k.rfind("Gesture:", 0) == 0) {
+                if (error) *error = "action \"" + name + "\": unknown gesture \"" + k + "\" (valid: Gesture:Back)";
+                return false;
+            }
             if (k.rfind("Pad:", 0) == 0) {   // a gamepad control (input/gamepad.h)
                 const int code = pad_code(k);
                 if (code < 0) {
@@ -43,7 +54,7 @@ bool ActionMap::load_json(const nlohmann::json& doc, std::string* error) {
             if (sc == SDL_SCANCODE_UNKNOWN) {
                 if (error)
                     *error = "action \"" + name + "\": unknown key name \"" + k +
-                             "\" (use SDL scancode names, e.g. \"A\", \"Left\", \"Space\", or Pad:A, Pad:LeftStickUp...)";
+                             "\" (use SDL scancode names, e.g. \"A\", \"Left\", \"Space\", or Pad:A, Pad:LeftStickUp..., or Gesture:Back)";
                 return false;
             }
             codes.push_back(static_cast<int>(sc));

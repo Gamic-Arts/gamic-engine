@@ -63,6 +63,7 @@ struct Testbed {
     float tip_y = -1;             // "jointpos": plant_ik's j3 height before its IK          // "labels": name tags over the crates (world_to_screen)
     int msaa = 0, shadows = -1;    // "graphics_high" / "graphics_low": the settings read back
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
+    int backs = 0;                // the "back" action (Escape, Gesture:Back: the edge swipe)
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
     uint32_t menu = 0;            // UI document id
@@ -82,6 +83,7 @@ struct Testbed {
 
     void update(Game& g) {
         if (!g.find("pixel_demo") && hud(g.ui())) clicks++;
+        if (g.input.pressed("back")) backs++;
         update_effects_demo(g);
         if (GamicMouse m = g.input.mouse(); m.buttons & 2u) mouse_x += m.delta.x;
         wheel += g.input.mouse().wheel;
@@ -303,6 +305,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday, device_lang, hello)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, backs, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday, device_lang, hello)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

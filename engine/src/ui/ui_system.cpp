@@ -356,6 +356,43 @@ void UiSystem::clear() {
     ctx->Update();
 }
 
+void UiSystem::set_back_swipe(float shown, float progress, Vec2 at) {
+    auto* ctx = static_cast<Rml::Context*>(context_);
+    if (!ctx || (shown <= 0 && !back_doc_)) return;
+    auto* doc = static_cast<Rml::ElementDocument*>(back_doc_);
+    if (!doc) {   // an engine document above the game's: pointer-events none, drawn only
+        static const char* kRml = R"(<rml><head><style>
+            body { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10000; }
+            #disc { position: absolute; width: 52dp; height: 52dp; border-radius: 26dp; background-color: #1d1822d9;
+                    border: 2dp #ffffff40; pointer-events: none; }
+            #disc.armed { background-color: #fffffff2; border-color: #ffffff; }
+            .bar { position: absolute; left: 17dp; width: 17dp; height: 4dp; border-radius: 2dp; background-color: #ffffff; }
+            #disc.armed .bar { background-color: #1d1822; }
+            #c1 { top: 18dp; transform: rotate(-45deg); }
+            #c2 { top: 28dp; transform: rotate(45deg); }
+        </style></head><body><div id="disc"><div class="bar" id="c1"></div><div class="bar" id="c2"></div></div></body></rml>)";
+        doc = ctx->LoadDocumentFromMemory(kRml, "[gamic back swipe]");
+        if (!doc) return;
+        back_doc_ = doc;
+    }
+    if (shown <= 0) {
+        if (doc->IsVisible()) doc->Hide();
+        return;
+    }
+    if (!doc->IsVisible()) doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    doc->PullToFront();
+    Rml::Element* disc = doc->GetElementById("disc");
+    if (!disc) return;
+    const float dp = ctx->GetDensityIndependentPixelRatio();
+    const float size = 52 * dp, py = at.y * scale_;
+    // it slides out of the edge with the drag (fully out at a third of the way), then creeps along
+    const float x = safe_[0] * scale_ - size + std::min(1.0f, progress * 3.0f) * (size + 14 * dp) + progress * 36 * dp;
+    disc->SetProperty("left", std::to_string(x) + "px");
+    disc->SetProperty("top", std::to_string(py - size * 0.5f) + "px");
+    disc->SetProperty("opacity", std::to_string(std::clamp(shown, 0.0f, 1.0f)));
+    disc->SetClass("armed", progress >= 1.0f);
+}
+
 void UiSystem::begin_tick(double time, Vec2 pointer, bool down) {
     actions_.clear();
     auto* ctx = static_cast<Rml::Context*>(context_);
@@ -554,7 +591,12 @@ nlohmann::json UiSystem::dump() {
             std::string text = el->GetInnerRML();
             if (text.size() > 80) text = utf8_clean(text.substr(0, 77)) + "...";   // never mid-character
             auto& e = elements[el->GetId()] = {{"visible", el->IsVisible(true)}, {"text", text}, {"document", d.path}};
-            if (el->GetScrollHeight() > el->GetClientHeight() + 1.0f) e["scroll_top"] = el->GetScrollTop(); // scroll containers
+            float over = 0;
+            const bool stretched = drag_scroll_.stretched(&over) == el;
+            if (el->GetScrollHeight() > el->GetClientHeight() + 1.0f || stretched) {   // scroll containers
+                e["scroll_top"] = el->GetScrollTop();
+                e["overscroll"] = stretched ? over : 0.0f;   // pulled past an end (+ the top, - the bottom), context px
+            }
         }
     }
     return {{"documents", docs}, {"elements", elements}};

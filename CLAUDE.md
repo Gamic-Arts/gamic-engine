@@ -173,7 +173,9 @@ The engine owns game state and the world and keeps them across reloads.
 - Errors must be actionable: say what failed, where, and list valid alternatives.
 - Engine logging: `GAMIC_INFO/WARN/ERROR("category", fmt, ...)`. Game: `gamic::logf(api, level, ...)`.
 - Input is action-based (`assets/config/input.json`); never read raw keys in game code. Gamepads bind there too
-  (`"Pad:A"`, `"Pad:LeftStickUp"`, `"Pad:RT"`...); analog sticks/triggers: `g.input.gamepad()`.
+  (`"Pad:A"`, `"Pad:LeftStickUp"`, `"Pad:RT"`...); analog sticks/triggers: `g.input.gamepad()`. `"Gesture:Back"`:
+  the back swipe (a drag in from the left edge, with an engine-drawn indicator; on Android the system back
+  button / gesture) presses that action — bind it with the game's back key (`testbed_back_swipe`).
 - Screen size: read `g.width`/`g.height` (virtual px), never assume 1280x720 — with
   `assets/config/display.json` `{"fit": "short_side"}` it follows the window (portrait phones). Pixel art:
   `{"fit": "integer", "resolution": [384, 216], "pixel_text": true}` (whole-number zoom, crisp TTF text); `"pixel_ui": true`

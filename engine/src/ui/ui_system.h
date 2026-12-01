@@ -68,6 +68,9 @@ public:
     void clear(); // closes every document (reset)
 
     // Tick: feed this tick's pointer, update (clicks -> actions), then after the game's update refresh bindings.
+    // The back swipe's indicator (input/back_swipe.h): a disc with a chevron at the left edge by the finger,
+    // sliding in with the drag and turning solid once letting go would go back. shown 0 hides it.
+    void set_back_swipe(float shown, float progress, Vec2 at);
     void begin_tick(double time, Vec2 pointer, bool down);
     void end_tick();
     void render(double time);
@@ -109,6 +112,7 @@ private:
     std::vector<int> nav_in_;      // menu navigation this tick (UiNav)
     void apply_nav(int n);
     float scale_ = 1;
+    void* back_doc_ = nullptr;   // the indicator's own document (Rml::ElementDocument*), made on first use
     int vw_ = 1280, vh_ = 720;
     DragScroll drag_scroll_;   // touch-style drag scrolling of overflow containers (ui_scroll.h)
     std::filesystem::file_time_type ui_mtime_{};

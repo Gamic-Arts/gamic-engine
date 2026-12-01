@@ -8,6 +8,7 @@
     "turn_right": ["E", "Pad:RB"],
     "jump":       ["Space", "Pad:A"],
     "music":      ["M"],
-    "music_seek": ["N"]
+    "music_seek": ["N"],
+    "back":       ["Backspace", "Gesture:Back"]
   }
 }

@@ -1,0 +1,267 @@
+{
+ "description": "The iOS-style bounce (engine ui_scroll.cpp): pulling a list down past its top stretches it with rubber-band resistance (its content padded down by less than the finger moved) and on release it springs back to rest; a fling toward the bottom runs into the end, overshoots and springs back.",
+ "game": "testbed",
+ "scene": "scenes/testbed_scroll.json",
+ "frames": 200,
+ "input": [
+  {
+   "frame": 10,
+   "pointer": [
+    1050,
+    262
+   ],
+   "down": true
+  },
+  {
+   "frame": 11,
+   "pointer": [
+    1050,
+    277
+   ],
+   "move": true
+  },
+  {
+   "frame": 12,
+   "pointer": [
+    1050,
+    292
+   ],
+   "move": true
+  },
+  {
+   "frame": 13,
+   "pointer": [
+    1050,
+    307
+   ],
+   "move": true
+  },
+  {
+   "frame": 14,
+   "pointer": [
+    1050,
+    322
+   ],
+   "move": true
+  },
+  {
+   "frame": 15,
+   "pointer": [
+    1050,
+    337
+   ],
+   "move": true
+  },
+  {
+   "frame": 16,
+   "pointer": [
+    1050,
+    352
+   ],
+   "move": true
+  },
+  {
+   "frame": 17,
+   "pointer": [
+    1050,
+    367
+   ],
+   "move": true
+  },
+  {
+   "frame": 18,
+   "pointer": [
+    1050,
+    382
+   ],
+   "move": true
+  },
+  {
+   "frame": 19,
+   "pointer": [
+    1050,
+    397
+   ],
+   "move": true
+  },
+  {
+   "frame": 20,
+   "pointer": [
+    1050,
+    412
+   ],
+   "move": true
+  },
+  {
+   "frame": 21,
+   "pointer": [
+    1050,
+    427
+   ],
+   "move": true
+  },
+  {
+   "frame": 22,
+   "pointer": [
+    1050,
+    442
+   ],
+   "move": true
+  },
+  {
+   "frame": 23,
+   "pointer": [
+    1050,
+    442
+   ],
+   "down": false
+  },
+  {
+   "frame": 70,
+   "pointer": [
+    1050,
+    420
+   ],
+   "down": true
+  },
+  {
+   "frame": 71,
+   "pointer": [
+    1050,
+    390
+   ],
+   "move": true
+  },
+  {
+   "frame": 72,
+   "pointer": [
+    1050,
+    360
+   ],
+   "move": true
+  },
+  {
+   "frame": 73,
+   "pointer": [
+    1050,
+    330
+   ],
+   "move": true
+  },
+  {
+   "frame": 74,
+   "pointer": [
+    1050,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 75,
+   "pointer": [
+    1050,
+    270
+   ],
+   "move": true
+  },
+  {
+   "frame": 76,
+   "pointer": [
+    1050,
+    240
+   ],
+   "move": true
+  },
+  {
+   "frame": 77,
+   "pointer": [
+    1050,
+    210
+   ],
+   "move": true
+  },
+  {
+   "frame": 78,
+   "pointer": [
+    1050,
+    180
+   ],
+   "move": true
+  },
+  {
+   "frame": 79,
+   "pointer": [
+    1050,
+    150
+   ],
+   "move": true
+  },
+  {
+   "frame": 80,
+   "pointer": [
+    1050,
+    150
+   ],
+   "down": false
+  }
+ ],
+ "screenshots": [
+  {
+   "frame": 22,
+   "path": "out/testbed_ui_bounce/stretched.png"
+  },
+  {
+   "frame": 60,
+   "path": "out/testbed_ui_bounce/rest.png"
+  },
+  {
+   "frame": 91,
+   "path": "out/testbed_ui_bounce/bounce_bottom.png"
+  }
+ ],
+ "dump_state": "out/testbed_ui_bounce/dump.json",
+ "expect": [
+  {
+   "path": "/ui/elements/list/overscroll",
+   "op": ">",
+   "value": 40,
+   "frame": 22
+  },
+  {
+   "path": "/ui/elements/list/overscroll",
+   "op": "<",
+   "value": 150,
+   "frame": 22
+  },
+  {
+   "path": "/ui/elements/list/scroll_top",
+   "op": "==",
+   "value": 0,
+   "frame": 22
+  },
+  {
+   "path": "/ui/elements/list/overscroll",
+   "op": "==",
+   "value": 0,
+   "frame": 60
+  },
+  {
+   "path": "/state/plays",
+   "op": "==",
+   "value": 0,
+   "frame": 60
+  },
+  {
+   "path": "/ui/elements/list/overscroll",
+   "op": "<",
+   "value": -2,
+   "frame": 92
+  },
+  {
+   "path": "/ui/elements/list/overscroll",
+   "op": "==",
+   "value": 0,
+   "frame": 195
+  }
+ ]
+}

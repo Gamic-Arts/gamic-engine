@@ -291,6 +291,8 @@ bool App::setup(std::string* error) {
 
     std::string input_path = (fs::path(assets_dir_) / "config" / "input.json").string();
     if (!action_map_.load_file(input_path, error)) return false;
+    // Android: the back button / gesture comes to the game (its "Gesture:Back" action) instead of closing the app
+    if (action_map_.uses_back_gesture()) SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     actions_.resize(action_map_.count());
     raw_actions_.assign(action_map_.count(), 0);
     latched_down_.assign(action_map_.count(), 0);
@@ -472,9 +474,22 @@ bool App::reload_game(std::string* error) {
 
 bool App::tick() {
     snapshot_transforms();
-    actions_.step(raw_actions_);
+    if (back_fire_) {   // the back swipe completed last tick: its actions are pressed now
+        std::vector<uint8_t> raw = raw_actions_;
+        for (int a = 0; a < action_map_.count(); ++a)
+            for (int sc : action_map_.scancodes(a))
+                if (sc == kGestureBack) raw[a] = 1;
+        actions_.step(raw);
+        back_fire_ = false;
+    } else {
+        actions_.step(raw_actions_);
+    }
     pointer_prev_ = pointer_down_;
     pointer_down_ = pointer_raw_ || pointer_latched_;
+#ifndef __ANDROID__   // (Android's system owns the edge: its back gesture arrives as the AC Back key)
+    if (action_map_.uses_back_gesture())
+        back_fire_ = back_swipe_.update(pointer_pos_, pointer_down_, pointer_prev_, static_cast<float>(renderer_.width()), safe_[0]);
+#endif
     pointer_latched_ = false;
     mouse_tick_ = mouse_acc_;
     mouse_acc_.delta = {0, 0}, mouse_acc_.wheel = 0;   // buttons stay as held
@@ -487,7 +502,10 @@ bool App::tick() {
     GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
                      renderer_.height(), safe_[0], safe_[1], safe_[2], safe_[3]};
     const GamicGameExports* ex = game_.exports();
-    ui_.begin_tick(static_cast<double>(tick_) * timestep_.step, pointer_pos_, pointer_down_);
+    // a back swipe owns the pointer: the UI's press is let go away from everything (no click, no scroll)
+    const bool swiping = back_swipe_.claimed();
+    ui_.set_back_swipe(back_swipe_.shown(), back_swipe_.progress(), back_swipe_.at());
+    ui_.begin_tick(static_cast<double>(tick_) * timestep_.step, swiping ? Vec2{-100000, -100000} : pointer_pos_, pointer_down_ && !swiping);
     if (!game_.guarded("update", [&] { ex->update(state_.data(), &api_, &fi); })) return false;
     ui_.end_tick();
     update_animators(static_cast<float>(timestep_.step));

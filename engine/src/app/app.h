@@ -21,6 +21,7 @@
 #include "render/fonts.h"
 #include "ui/ui_system.h"
 #include "host/game_module.h"
+#include "input/back_swipe.h"
 #include "input/input.h"
 #include "input/input_events.h"
 #include "net/websocket.h"
@@ -216,6 +217,8 @@ private:
     // pointer (virtual px): raw state from mouse/scenario/debug server, sampled per tick
     Vec2 pointer_pos_;
     bool pointer_raw_ = false, pointer_latched_ = false, pointer_down_ = false, pointer_prev_ = false;
+    BackSwipe back_swipe_;      // "Gesture:Back" (input/back_swipe.h)
+    bool back_fire_ = false;    // a swipe completed: its actions are pressed next tick
 
     GameModule game_;
     GamicEngineAPI api_{};

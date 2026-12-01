@@ -1,0 +1,473 @@
+{
+ "description": "The back swipe (engine input/back_swipe.h): an action bound to \"Gesture:Back\" (testbed's back) is pressed when a finger drags in from the left edge past 30% of the screen, or flicks in fast; a short drag, a drag that starts away from the edge, or one that goes down instead do nothing. The indicator (a disc with a chevron) follows the finger and turns solid when armed; the UI's press under the swipe is cancelled.",
+ "game": "testbed",
+ "scene": "scenes/testbed_scroll.json",
+ "frames": 240,
+ "input": [
+  {
+   "frame": 10,
+   "pointer": [
+    8,
+    262
+   ],
+   "down": true
+  },
+  {
+   "frame": 11,
+   "pointer": [
+    48,
+    263
+   ],
+   "move": true
+  },
+  {
+   "frame": 12,
+   "pointer": [
+    88,
+    264
+   ],
+   "move": true
+  },
+  {
+   "frame": 13,
+   "pointer": [
+    128,
+    265
+   ],
+   "move": true
+  },
+  {
+   "frame": 14,
+   "pointer": [
+    168,
+    266
+   ],
+   "move": true
+  },
+  {
+   "frame": 15,
+   "pointer": [
+    208,
+    267
+   ],
+   "move": true
+  },
+  {
+   "frame": 16,
+   "pointer": [
+    248,
+    268
+   ],
+   "move": true
+  },
+  {
+   "frame": 17,
+   "pointer": [
+    288,
+    269
+   ],
+   "move": true
+  },
+  {
+   "frame": 18,
+   "pointer": [
+    328,
+    270
+   ],
+   "move": true
+  },
+  {
+   "frame": 19,
+   "pointer": [
+    368,
+    271
+   ],
+   "move": true
+  },
+  {
+   "frame": 20,
+   "pointer": [
+    408,
+    272
+   ],
+   "move": true
+  },
+  {
+   "frame": 21,
+   "pointer": [
+    448,
+    273
+   ],
+   "move": true
+  },
+  {
+   "frame": 22,
+   "pointer": [
+    448,
+    273
+   ],
+   "down": false
+  },
+  {
+   "frame": 60,
+   "pointer": [
+    8,
+    300
+   ],
+   "down": true
+  },
+  {
+   "frame": 61,
+   "pointer": [
+    18,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 62,
+   "pointer": [
+    28,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 63,
+   "pointer": [
+    38,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 64,
+   "pointer": [
+    48,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 65,
+   "pointer": [
+    58,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 66,
+   "pointer": [
+    68,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 67,
+   "pointer": [
+    78,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 68,
+   "pointer": [
+    78,
+    300
+   ],
+   "down": false
+  },
+  {
+   "frame": 100,
+   "pointer": [
+    6,
+    320
+   ],
+   "down": true
+  },
+  {
+   "frame": 101,
+   "pointer": [
+    30,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 102,
+   "pointer": [
+    80,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 103,
+   "pointer": [
+    150,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 104,
+   "pointer": [
+    230,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 105,
+   "pointer": [
+    230,
+    320
+   ],
+   "down": false
+  },
+  {
+   "frame": 150,
+   "pointer": [
+    400,
+    320
+   ],
+   "down": true
+  },
+  {
+   "frame": 151,
+   "pointer": [
+    440,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 152,
+   "pointer": [
+    480,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 153,
+   "pointer": [
+    520,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 154,
+   "pointer": [
+    560,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 155,
+   "pointer": [
+    600,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 156,
+   "pointer": [
+    640,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 157,
+   "pointer": [
+    680,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 158,
+   "pointer": [
+    720,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 159,
+   "pointer": [
+    760,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 160,
+   "pointer": [
+    800,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 161,
+   "pointer": [
+    840,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 162,
+   "pointer": [
+    840,
+    320
+   ],
+   "down": false
+  },
+  {
+   "frame": 200,
+   "pointer": [
+    8,
+    200
+   ],
+   "down": true
+  },
+  {
+   "frame": 201,
+   "pointer": [
+    10,
+    220
+   ],
+   "move": true
+  },
+  {
+   "frame": 202,
+   "pointer": [
+    10,
+    240
+   ],
+   "move": true
+  },
+  {
+   "frame": 203,
+   "pointer": [
+    10,
+    260
+   ],
+   "move": true
+  },
+  {
+   "frame": 204,
+   "pointer": [
+    10,
+    280
+   ],
+   "move": true
+  },
+  {
+   "frame": 205,
+   "pointer": [
+    10,
+    300
+   ],
+   "move": true
+  },
+  {
+   "frame": 206,
+   "pointer": [
+    10,
+    320
+   ],
+   "move": true
+  },
+  {
+   "frame": 207,
+   "pointer": [
+    10,
+    340
+   ],
+   "move": true
+  },
+  {
+   "frame": 208,
+   "pointer": [
+    10,
+    360
+   ],
+   "move": true
+  },
+  {
+   "frame": 209,
+   "pointer": [
+    10,
+    380
+   ],
+   "move": true
+  },
+  {
+   "frame": 210,
+   "pointer": [
+    10,
+    380
+   ],
+   "down": false
+  }
+ ],
+ "screenshots": [
+  {
+   "frame": 15,
+   "path": "out/testbed_back_swipe/sliding.png"
+  },
+  {
+   "frame": 20,
+   "path": "out/testbed_back_swipe/armed.png"
+  }
+ ],
+ "dump_state": "out/testbed_back_swipe/dump.json",
+ "expect": [
+  {
+   "path": "/state/backs",
+   "op": "==",
+   "value": 0,
+   "frame": 21
+  },
+  {
+   "path": "/state/backs",
+   "op": "==",
+   "value": 1,
+   "frame": 24
+  },
+  {
+   "path": "/state/plays",
+   "op": "==",
+   "value": 0,
+   "frame": 30
+  },
+  {
+   "path": "/state/backs",
+   "op": "==",
+   "value": 1,
+   "frame": 90
+  },
+  {
+   "path": "/state/backs",
+   "op": "==",
+   "value": 2,
+   "frame": 110
+  },
+  {
+   "path": "/state/backs",
+   "op": "==",
+   "value": 2,
+   "frame": 239
+  }
+ ]
+}

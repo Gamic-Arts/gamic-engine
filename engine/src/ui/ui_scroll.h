@@ -1,12 +1,16 @@
 #pragma once
 // Drag scrolling for RmlUi scroll containers (overflow-y auto/scroll): a press inside one that moves more
 // than kSlop px scrolls it with the pointer (touch-style; the press is cancelled so nothing is clicked),
-// and the list coasts on after release. Runs per tick on the sampled pointer, so it is deterministic and
-// scenarios can drive it ({"pointer": [x, y], "down": true} then "move": true).
+// and the list coasts on after release. Past either end it stretches like iOS: the content follows the
+// finger with rubber-band resistance, and on release (or when coasting runs into an end) it springs back.
+// The stretch is shown by padding the container's top or bottom while it lasts. Runs per tick on the
+// sampled pointer, so it is deterministic and scenarios can drive it ({"pointer": [x, y], "down": true}
+// then "move": true).
 #include <gamic/math.h>
 
 namespace Rml {
 class Context;
+class Element;
 }
 
 namespace gamic {
@@ -16,6 +20,9 @@ public:
     // Call after the pointer move has been sent to the context. Returns true when the pointer's button
     // events must not reach RmlUi this tick (the press became a scroll).
     bool update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_down);
+    // The container stretched past an end now (null if none) and by how much (context px; + past the top,
+    // - past the bottom), for dumps.
+    const Rml::Element* stretched(float* amount) const;
 
 private:
     struct State;

@@ -78,11 +78,15 @@ function(gamic_add_shipping_app name)
             target_link_options(${app} PRIVATE "--preload-file=${GAMIC_ASSET_DIR}@/assets")
             file(WRITE ${CMAKE_BINARY_DIR}/bin/assets.packs.js "// assets are preloaded with the game (no split packages)\n")
         endif()
+        # GAMIC_WEB_SHELL: the game's own page (its loading screen); cmake/web_shell.html by default
+        if(NOT GAMIC_WEB_SHELL)
+            set(GAMIC_WEB_SHELL ${GAMIC_ROOT}/cmake/web_shell.html)
+        endif()
         target_link_options(${app} PRIVATE
             "--preload-file=${GAMIC_ROOT}/engine/shaders@/gamic_shaders"
-            "--shell-file=${GAMIC_ROOT}/cmake/web_shell.html"
+            "--shell-file=${GAMIC_WEB_SHELL}"
             "-sALLOW_MEMORY_GROWTH=1" "-sSTACK_SIZE=1048576" "-sASYNCIFY=1" "-sEXIT_RUNTIME=0")
-        set_property(TARGET ${app} APPEND PROPERTY LINK_DEPENDS ${GAMIC_ROOT}/cmake/web_shell.html)
+        set_property(TARGET ${app} APPEND PROPERTY LINK_DEPENDS ${GAMIC_WEB_SHELL})
         return()
     endif()
 

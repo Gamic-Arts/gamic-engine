@@ -15,6 +15,23 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+// The page's safe-area insets (CSS env(safe-area-inset-*): a phone's notch, rounded corners and home indicator, given
+// viewport-fit=cover), in CSS px: left, top, right, bottom. SDL's window safe rect is the whole canvas in a browser.
+EM_JS(void, gamic_web_safe_insets, (float* out), {
+    let p = document.getElementById('gamic-safe-probe');
+    if (!p) {
+        p = document.createElement('div');
+        p.id = 'gamic-safe-probe';
+        p.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+                          'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+        document.body.appendChild(p);
+    }
+    const s = getComputedStyle(p);
+    HEAPF32[(out >> 2) + 0] = parseFloat(s.paddingLeft) || 0;
+    HEAPF32[(out >> 2) + 1] = parseFloat(s.paddingTop) || 0;
+    HEAPF32[(out >> 2) + 2] = parseFloat(s.paddingRight) || 0;
+    HEAPF32[(out >> 2) + 3] = parseFloat(s.paddingBottom) || 0;
+});
 #endif
 
 #ifndef GAMIC_DEFAULT_ASSET_DIR
@@ -530,6 +547,15 @@ void App::update_safe_area() {
     SDL_Rect r{};
     int ww = 0, wh = 0;
     if (!SDL_GetWindowSafeArea(window_, &r) || !SDL_GetWindowSize(window_, &ww, &wh) || ww <= 0 || wh <= 0) return;
+#ifdef __EMSCRIPTEN__
+    {   // the browser's insets (window size is in CSS px there)
+        float in[4] = {};
+        gamic_web_safe_insets(in);
+        const int x0 = std::max(r.x, static_cast<int>(in[0])), y0 = std::max(r.y, static_cast<int>(in[1]));
+        const int x1 = std::min(r.x + r.w, ww - static_cast<int>(in[2])), y1 = std::min(r.y + r.h, wh - static_cast<int>(in[3]));
+        r = SDL_Rect{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    }
+#endif
     const Vec2 a = window_to_virtual(static_cast<float>(r.x), static_cast<float>(r.y));
     const Vec2 b = window_to_virtual(static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h));
     const float W = static_cast<float>(renderer_.width()), H = static_cast<float>(renderer_.height());

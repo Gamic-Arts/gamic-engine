@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- Page shell of a shipping web build (Emscripten --shell-file). The canvas fills the window. -->
+<!-- Page shell of a shipping web build (Emscripten --shell-file). The canvas fills the window. A game can bring its own
+     (a themed loading screen): GAMIC_WEB_SHELL; keep the canvas, Module and assets.packs.js parts of this one. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -7,7 +8,9 @@
 <title>Gamic</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
-  canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  /* the visible viewport: on phones 100vh is the height with the browser's toolbars hidden, so the bottom of the game
+     sat under them; dvh follows the toolbars (older browsers keep vh) */
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; }
   #status { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
             color: #9ab; font: 15px system-ui, sans-serif; pointer-events: none; text-align: center; padding: 16px; }
 </style>

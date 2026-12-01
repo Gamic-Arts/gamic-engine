@@ -22,6 +22,8 @@ cmake --build --preset dev --target game_testbed                   # rebuild onl
 python3 tools/asset_pipeline.py manifest                           # after adding/changing assets
 cmake --preset ios-sim && cmake --build --preset ios-sim           # shipping app (also ship-mac, ios, web)
 cmake --preset android && cmake --build --preset android         # Android APK (ANDROID_NDK_HOME; adb install build/android/bin/<game>.apk)
+# web preset: set(GAMIC_WEB_SHELL page.html) before gamic_add_game for the game's own loading page (cmake/web_shell.html is the base);
+#   the safe area follows the browser's env(safe-area-inset-*)
 ```
 
 Presets: `dev`, `release`, `asan` (ASan+UBSan; crash guard disabled), `xcode` (build/xcode/gamic.xcodeproj,

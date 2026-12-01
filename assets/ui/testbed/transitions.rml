@@ -1,0 +1,31 @@
+<rml>
+<head>
+    <title>Testbed transitions</title>
+    <link type="text/rcss" href="menu.rcss"/>
+    <style>
+        /* the document: slides in from the right and fades; fades out (engine ui_transitions.cpp) */
+        body { transition: opacity transform 0.4s cubic-out; }
+        body.ui-enter { opacity: 0; transform: translateX(120dp); }
+        body.ui-leave { opacity: 0; }
+        /* a pop-up shown with data-attr-show: its veil fades, its card scales up from 85% */
+        #pop { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #000000a0;
+               transition: opacity 0.3s cubic-out; }
+        #pop.ui-enter, #pop.ui-leave { opacity: 0; }
+        #card { position: absolute; left: 50%; top: 35%; width: 300dp; margin-left: -150dp; padding: 20dp;
+                background-color: #0a1020; border: 2dp #5dff9d; border-radius: 10dp; transition: transform 0.3s back-out; }
+        #pop.ui-enter #card, #pop.ui-leave #card { transform: scale(0.85); }
+    </style>
+</head>
+<body data-model="game">
+    <div id="panel">
+        <h1>TRANSITIONS</h1>
+        <p id="plays">Played {{ plays }} times</p>
+    </div>
+    <div id="pop" data-attr-show="popup">
+        <div id="card">
+            <h1>POP-UP</h1>
+            <button id="pop-ok" data-event-click="action('play')">OK</button>
+        </div>
+    </div>
+</body>
+</rml>

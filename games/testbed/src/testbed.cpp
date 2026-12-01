@@ -58,6 +58,7 @@ struct Testbed {
     float loudness = -1;          // mic_level ("mic" opens the microphone)
     int beeps = 0;                // generated sounds played ("beep": play_samples)
     bool labels = false;
+    bool popup = false;           // the transitions document's pop-up (data-attr-show; "popup_on" / "popup_off")
     int date = 0, clock_hm = 0, day_number = 0, weekday = -1;
     char device_lang[16] = {}, hello[16] = {};   // "lang": the device language, its table, tr("Hello")   // "clock": g.local_time() (date 20261130, clock_hm 2359)
     float tip_y = -1;             // "jointpos": plant_ik's j3 height before its IK          // "labels": name tags over the crates (world_to_screen)
@@ -79,6 +80,7 @@ struct Testbed {
         if (g.find("rml_scroll")) g.ui_show(menu = g.ui_document("ui/testbed/scroll.rml"));
         if (g.find("rml_form")) g.ui_show(menu = g.ui_document("ui/testbed/form.rml"));
         if (g.find("rml_pixel")) g.ui_show(menu = g.ui_document("ui/testbed/pixel.rml"));
+        if (g.find("rml_transitions")) g.ui_show(menu = g.ui_document("ui/testbed/transitions.rml"));
         if (auto jump = g.decode_audio("sounds/jump.wav", "jump.pcm")) decoded_frames = int(jump->frames);
         make_click_track(g);
     }
@@ -92,6 +94,8 @@ struct Testbed {
         wheel += g.input.mouse().wheel;
         for (const std::string& c : g.commands())   // game commands (scenarios, debug server): "plays N"
             if (c.rfind("plays ", 0) == 0) plays = std::atoi(c.c_str() + 6);
+            else if (c == "popup_on" || c == "popup_off") popup = c == "popup_on";   // ui transitions
+            else if (c == "menu_hide" || c == "menu_show") g.ui_show(menu, c == "menu_show");
             else if (c.rfind("clip ", 0) == 0) {   // "clip ENTITY NAME": switch an Animator's clip (crossfades)
                 const size_t sp = c.find(' ', 5);
                 if (sp == std::string::npos) continue;
@@ -323,6 +327,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, backs, rewards, cloud_value, legacy, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday, device_lang, hello)
+            popup, swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, backs, rewards, cloud_value, legacy, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday, device_lang, hello)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

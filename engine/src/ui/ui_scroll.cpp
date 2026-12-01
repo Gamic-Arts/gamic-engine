@@ -11,12 +11,15 @@
 namespace gamic {
 
 namespace {
-constexpr float kSlop = 10;        // px of movement before a press becomes a scroll
+constexpr float kSlop = 10;        // dp (points) of movement before a press becomes a scroll
 constexpr float kFriction = 0.967f; // momentum kept per tick after release (UIScrollView's normal rate, 0.998/ms)
 constexpr float kStop = 0.3f;      // px per tick below which coasting stops
 constexpr float kRubber = 0.55f;   // UIScrollView's rubber-band constant: stretch = (1 - 1 / (x c / d + 1)) d
-constexpr float kSpring = 0.07f, kDamp = 0.45f;   // the spring back, per tick: settles in about a third of a second
-constexpr float kFling = 1.4f;     // coasting into an end: its speed becomes the bounce's (scaled)
+// the spring back, per tick: critically damped at 11 rad/s (60 Hz ticks), like UIScrollView's: no wobble, settles
+// in about half a second; coasting into an end overshoots by about its speed over the spring's rate
+constexpr float kSpring = (11.0f / 60) * (11.0f / 60), kDamp = 2 * 11.0f / 60;
+constexpr float kFling = 1.6f;     // coasting into an end: its speed becomes the bounce's (scaled)
+constexpr float kMaxBounce = 0.35f;   // ...at most this share of the container's length
 
 // One scroll direction of an element: 0 vertical (overflow-y, scroll-top, padding top/bottom, height),
 // 1 horizontal (overflow-x, scroll-left, padding left/right, width)
@@ -141,9 +144,12 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
         return false;
     }
     if (down && s.pressed && !s.dragging) {   // past the slop: scroll the container along the drag's main direction
+        // (in points: on a 3x phone 10 px is a finger's wobble as it lands, which would pick the axis at random)
         const Vec2 d = pointer - s.start;
-        if (std::max(std::fabs(d.x), std::fabs(d.y)) > kSlop) {
-            const int a = std::fabs(d.x) > std::fabs(d.y) ? 1 : 0;
+        if (std::max(std::fabs(d.x), std::fabs(d.y)) > kSlop * std::max(1.0f, ctx->GetDensityIndependentPixelRatio())) {
+            // the drag's main direction, or the only one that scrolls here (a strip takes a slightly slanted drag)
+            int a = std::fabs(d.x) > std::fabs(d.y) ? 1 : 0;
+            if (!s.cand[a] && s.cand[1 - a]) a = 1 - a;
             Rml::Element* e = s.cand[a].get();
             if (e) {
                 if (Rml::Element* held = s.el.get(); held && (held != e || s.ax.a != a)) s.clear(held), s.el.reset();
@@ -200,6 +206,8 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
     if (el && s.springing) {   // the spring back to the end
         s.over_v += -kSpring * s.over - kDamp * s.over_v;
         s.over += s.over_v;
+        const float cap = kMaxBounce * s.ax.client(el);
+        if (std::fabs(s.over) > cap) s.over = std::copysign(cap, s.over), s.over_v = 0;
         if (std::fabs(s.over) < 0.5f && std::fabs(s.over_v) < kStop) s.clear(el), s.el.reset();
         else s.show(el);
     }

@@ -1,0 +1,94 @@
+{
+ "description": "UI transitions (engine ui_transitions.cpp): the document slides in from its .ui-enter style; a pop-up shown with data-attr-show fades in with its card scaling up, takes a tap, then on hiding stays drawn (taking no taps; dumps already count it hidden) while it scales and fades out before it is gone; the hidden document fades out the same way.",
+ "game": "testbed",
+ "scene": "scenes/testbed_transitions.json",
+ "frames": 200,
+ "input": [
+  {
+   "frame": 45,
+   "command": "popup_on"
+  },
+  {
+   "frame": 75,
+   "click": "#pop-ok"
+  },
+  {
+   "frame": 90,
+   "command": "popup_off"
+  },
+  {
+   "frame": 140,
+   "command": "menu_hide"
+  }
+ ],
+ "screenshots": [
+  {
+   "frame": 8,
+   "path": "out/testbed_ui_transitions/doc_entering.png"
+  },
+  {
+   "frame": 50,
+   "path": "out/testbed_ui_transitions/pop_entering.png"
+  },
+  {
+   "frame": 72,
+   "path": "out/testbed_ui_transitions/pop_open.png",
+   "golden": "tests/golden/testbed_ui_transitions/pop_open.png"
+  },
+  {
+   "frame": 96,
+   "path": "out/testbed_ui_transitions/pop_leaving.png"
+  },
+  {
+   "frame": 146,
+   "path": "out/testbed_ui_transitions/doc_leaving.png"
+  },
+  {
+   "frame": 199,
+   "path": "out/testbed_ui_transitions/gone.png"
+  }
+ ],
+ "expect": [
+  {
+   "frame": 40,
+   "path": "/ui/documents/ui~1testbed~1transitions.rml/visible",
+   "op": "==",
+   "value": true
+  },
+  {
+   "frame": 72,
+   "path": "/ui/elements/pop/visible",
+   "op": "==",
+   "value": true
+  },
+  {
+   "frame": 80,
+   "path": "/state/plays",
+   "op": "==",
+   "value": 1
+  },
+  {
+   "frame": 93,
+   "path": "/ui/elements/pop/visible",
+   "op": "==",
+   "value": false
+  },
+  {
+   "frame": 130,
+   "path": "/ui/elements/pop/visible",
+   "op": "==",
+   "value": false
+  },
+  {
+   "frame": 142,
+   "path": "/ui/documents/ui~1testbed~1transitions.rml/visible",
+   "op": "==",
+   "value": false
+  },
+  {
+   "path": "/ui/documents/ui~1testbed~1transitions.rml/visible",
+   "op": "==",
+   "value": false
+  }
+ ]
+}

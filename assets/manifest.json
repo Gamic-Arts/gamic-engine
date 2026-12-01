@@ -250,6 +250,11 @@
       "bytes": 2166,
       "sha1": "bb4b162a125ffe2db37c2b951eeeb734260c25ef",
       "type": "ui"
+    },
+    "ui/testbed/transitions.rml": {
+      "bytes": 1368,
+      "sha1": "88faaefdd7db1c3cd3e04da1488c0c9feea3ecf9",
+      "type": "ui"
     }
   },
   "generated_by": "tools/asset_pipeline.py"

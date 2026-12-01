@@ -243,7 +243,7 @@
    "path": "/ui/elements/list/overscroll",
    "op": "==",
    "value": 0,
-   "frame": 60
+   "frame": 75
   },
   {
    "path": "/state/plays",

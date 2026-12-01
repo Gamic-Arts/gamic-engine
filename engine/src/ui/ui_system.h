@@ -14,6 +14,7 @@
 #include <gamic/game_api.h>
 #include <gamic/math.h>
 #include "ui/ui_scroll.h"
+#include "ui/ui_transitions.h"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -115,6 +116,7 @@ private:
     void* back_doc_ = nullptr;   // the indicator's own document (Rml::ElementDocument*), made on first use
     int vw_ = 1280, vh_ = 720;
     DragScroll drag_scroll_;   // touch-style drag scrolling of overflow containers (ui_scroll.h)
+    UiTransitions transitions_;   // enter / leave transitions of documents and pop-ups (ui_transitions.h)
     std::filesystem::file_time_type ui_mtime_{};
 };
 

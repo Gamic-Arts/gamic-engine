@@ -53,6 +53,15 @@ struct MyGame {
   (`a.is("name")`, `a.number(i)`, `a.text(i)`, `a.element()`). Clicks are processed inside the
   tick from the per-tick pointer, so they are deterministic and replay in scenarios.
 - **Time**: transitions/animations run on simulation time (deterministic screenshots).
+- **Enter / leave transitions** (screens, pop-ups; engine `ui/ui_transitions.cpp`, `testbed_ui_transitions`): a
+  document shown with `ui_show` starts from its `.ui-enter` style and animates to its normal one; hidden, it gets
+  `.ui-leave`, takes no pointer, and stays drawn until the transitions that class changes have run. Pop-ups inside a
+  document: `data-attr-show="expr"` instead of `data-if` (the same enter / leave; display: none once gone). Style
+  them in RCSS, e.g. a screen that fades in from 104%:
+  `body { transition: opacity transform 0.3s cubic-out; } body.ui-enter { opacity: 0; transform: scale(1.04); }
+  body.ui-leave { opacity: 0; }` and a card that pops: `#card { transition: transform 0.3s back-out; }
+  .ui-enter #card, .ui-leave #card { transform: scale(0.85); }`. A document without these styles shows and hides at
+  once. Dumps already count a leaving document or pop-up as hidden (`visible: false`) while it animates out.
 - **Fonts**: every `assets/fonts/*.ttf|otf` is loaded; use the font's **family name** in
   `font-family` with `font-weight` (e.g. `Orbitron` + `900`; `assets/manifest.json` lists each file's family and weight).
 - **Hot reload**: editing anything under `assets/ui/` reloads open documents (windowed).

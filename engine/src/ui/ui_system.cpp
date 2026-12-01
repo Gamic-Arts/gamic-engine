@@ -305,6 +305,7 @@ void UiSystem::reload_documents() {
         if (d.element) static_cast<Rml::ElementDocument*>(d.element)->Close();
         d.element = nullptr;
     }
+    transitions_.forget();
     ctx->Update();
     for (Doc& d : docs_) {
         Rml::ElementDocument* doc = ctx->LoadDocument((fs::path(assets_dir_) / d.path).string());
@@ -341,9 +342,10 @@ void UiSystem::show(uint32_t id, bool visible) {
     auto* doc = static_cast<Rml::ElementDocument*>(d.element);
     // Games call this every tick for every document; Show()/Hide() re-apply the visibility property (RmlUi then
     // re-resolves the document's styles), so only call them when it changes
-    if (doc && d.visible == visible && doc->IsVisible() == visible) return;
+    if (doc && d.visible == visible && (visible ? doc->IsVisible() && !transitions_.leaving(doc) : !doc->IsVisible() || transitions_.leaving(doc)))
+        return;
     d.visible = visible;
-    if (doc) visible ? doc->Show() : doc->Hide();
+    if (doc) transitions_.show_document(doc, visible, impl_->system.time);   // (with its enter / leave transition)
 }
 
 void UiSystem::clear() {
@@ -352,6 +354,7 @@ void UiSystem::clear() {
     for (Doc& d : docs_)
         if (d.element) static_cast<Rml::ElementDocument*>(d.element)->Close();
     docs_.clear();
+    transitions_.forget();
     actions_.clear();
     ctx->Update();
 }
@@ -414,6 +417,7 @@ void UiSystem::begin_tick(double time, Vec2 pointer, bool down) {
     for (int n : nav_in_) apply_nav(n);
     keys_in_.clear(), text_in_.clear(), nav_in_.clear();
     ctx->Update();
+    transitions_.update(ctx, time);   // pop-ups (data-attr-show) that changed; leaves that have run
 }
 
 void UiSystem::apply_nav(int n) {
@@ -584,7 +588,7 @@ nlohmann::json UiSystem::dump() {
     std::unordered_map<std::string, bool> from_shown;   // id -> its entry came from a shown document
     for (const Doc& d : docs_) {
         auto* doc = static_cast<Rml::ElementDocument*>(d.element);
-        docs[d.path] = {{"visible", doc && doc->IsVisible()}, {"loaded", doc != nullptr}};
+        docs[d.path] = {{"visible", doc && doc->IsVisible() && !transitions_.leaving(doc)}, {"loaded", doc != nullptr}};
         if (!doc) continue;
         Rml::ElementList all;
         doc->QuerySelectorAll(all, "[id]");
@@ -594,7 +598,9 @@ nlohmann::json UiSystem::dump() {
             from_shown[el->GetId()] = doc->IsVisible();
             std::string text = el->GetInnerRML();
             if (text.size() > 80) text = utf8_clean(text.substr(0, 77)) + "...";   // never mid-character
-            auto& e = elements[el->GetId()] = {{"visible", el->IsVisible(true)}, {"text", text}, {"document", d.path}};
+            bool shown = el->IsVisible(true);   // (on its way out: already counts as hidden)
+            for (Rml::Element* x = el; x && shown; x = x->GetParentNode()) shown = !transitions_.leaving(x);
+            auto& e = elements[el->GetId()] = {{"visible", shown}, {"text", text}, {"document", d.path}};
             float over = 0;
             const bool stretched = drag_scroll_.stretched(&over) == el;
             const bool across = el->GetScrollWidth() > el->GetClientWidth() + 1.0f &&

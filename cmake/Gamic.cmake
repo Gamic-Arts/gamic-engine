@@ -30,7 +30,11 @@ endfunction()
 # the game and engine linked in, and the project's assets/ + the engine's shaders (as gamic_shaders/)
 # bundled: <name>.app on macOS/iOS, <name>.html + .wasm + .data in the browser, <name>.apk on Android.
 # Optional cache variables: GAMIC_APP_NAME (display name), GAMIC_BUNDLE_ID, GAMIC_APP_ICON (a square PNG), GAMIC_ORIENTATIONS (iOS,
-# e.g. "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight").
+# e.g. "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"), GAMIC_APP_VERSION ("1.0") and
+# GAMIC_APP_BUILD ("1"). Platform services (iOS; game_api.h): GAMIC_IOS_GAME_CENTER and GAMIC_IOS_ICLOUD_KV (ON: the
+# app's entitlements), GAMIC_ADMOB_APP_ID_IOS (AdMob's app ID: Info.plist, with Google's SKAdNetwork IDs and
+# GAMIC_IOS_TRACKING_TEXT for Apple's tracking prompt) and GAMIC_ADMOB_SDK_DIR (Google's xcframeworks; set before
+# the engine is added, it builds the AdMob backend).
 function(gamic_add_shipping_app name)
     if(IOS OR (APPLE AND NOT EMSCRIPTEN))
         add_executable(game_${name} MACOSX_BUNDLE ${ARGN} ${GAMIC_ROOT}/engine/src/ship_main.cpp)
@@ -98,6 +102,56 @@ function(gamic_add_shipping_app name)
         set(GAMIC_PLIST_ICONS "    <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array></dict></dict>
     <key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>AppIcon60x60</string><string>AppIcon76x76</string></array></dict></dict>")
     endif()
+    if(NOT GAMIC_APP_VERSION)
+        set(GAMIC_APP_VERSION "1.0")
+    endif()
+    if(NOT GAMIC_APP_BUILD)
+        set(GAMIC_APP_BUILD "1")
+    endif()
+    # Platform services: Info.plist keys and entitlements
+    set(GAMIC_PLIST_EXTRA "")
+    set(_entitlements "")
+    if(IOS AND GAMIC_ADMOB_APP_ID_IOS)
+        if(NOT GAMIC_IOS_TRACKING_TEXT)
+            set(GAMIC_IOS_TRACKING_TEXT "Your data is used to show you more relevant ads.")
+        endif()
+        file(STRINGS ${GAMIC_ROOT}/cmake/admob_skadnetworks.txt _skan REGEX "skadnetwork$")
+        set(_items "")
+        foreach(_id ${_skan})
+            string(APPEND _items "<dict><key>SKAdNetworkIdentifier</key><string>${_id}</string></dict>")
+        endforeach()
+        string(APPEND GAMIC_PLIST_EXTRA "    <key>GADApplicationIdentifier</key><string>${GAMIC_ADMOB_APP_ID_IOS}</string>
+    <key>NSUserTrackingUsageDescription</key><string>${GAMIC_IOS_TRACKING_TEXT}</string>
+    <key>SKAdNetworkItems</key><array>${_items}</array>")
+    endif()
+    if(IOS AND GAMIC_IOS_GAME_CENTER)
+        string(APPEND _entitlements "    <key>com.apple.developer.game-center</key><true/>\n")
+    endif()
+    if(IOS AND GAMIC_IOS_ICLOUD_KV)
+        string(APPEND _entitlements "    <key>com.apple.developer.ubiquity-kvstore-identifier</key><string>$(TeamIdentifierPrefix)${GAMIC_BUNDLE_ID}</string>\n")
+    endif()
+    set(_entitlements_file "")
+    if(_entitlements)
+        set(_entitlements_file ${CMAKE_CURRENT_BINARY_DIR}/${name}.entitlements)
+        file(WRITE ${_entitlements_file} "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n${_entitlements}</dict>\n</plist>\n")
+        set_target_properties(${app} PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${_entitlements_file})
+    endif()
+    if(IOS AND GAMIC_ADMOB_SDK_DIR)   # Google's static SDK carries Swift: link the Swift runtime, keep its ObjC categories
+        if(CMAKE_GENERATOR STREQUAL "Xcode")
+            set_target_properties(${app} PROPERTIES
+                XCODE_ATTRIBUTE_LIBRARY_SEARCH_PATHS "$(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME) $(SDKROOT)/usr/lib/swift"
+                XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "/usr/lib/swift @executable_path/Frameworks")
+        else()
+            execute_process(COMMAND xcrun --find swiftc OUTPUT_VARIABLE _swiftc OUTPUT_STRIP_TRAILING_WHITESPACE)
+            get_filename_component(_toolchain "${_swiftc}/../.." ABSOLUTE)
+            set(_plat iphoneos)
+            if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+                set(_plat iphonesimulator)
+            endif()
+            target_link_options(${app} PRIVATE "-L${_toolchain}/lib/swift/${_plat}" "-L${CMAKE_OSX_SYSROOT}/usr/lib/swift" "-Wl,-rpath,/usr/lib/swift")
+        endif()
+        target_link_options(${app} PRIVATE "-ObjC")
+    endif()
     string(REPLACE " " "</string><string>" _orientations "${GAMIC_ORIENTATIONS}")
     set(GAMIC_PLIST_ORIENTATIONS "<string>${_orientations}</string>")
     set(GAMIC_PLIST_EXECUTABLE ${name})
@@ -120,7 +174,11 @@ function(gamic_add_shipping_app name)
     # then the ad-hoc signature (Ninja simulator builds), which a changed resource invalidates.
     set(_sign "")
     if(IOS AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
-        set(_sign COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:${app}>)
+        if(_entitlements_file)   # ($(TeamIdentifierPrefix) unresolved: ad-hoc simulator builds keep the key, iCloud stays off)
+            set(_sign COMMAND codesign --force --sign - --timestamp=none --entitlements ${_entitlements_file} $<TARGET_BUNDLE_DIR:${app}>)
+        else()
+            set(_sign COMMAND codesign --force --sign - --timestamp=none $<TARGET_BUNDLE_DIR:${app}>)
+        endif()
     endif()
     if(CMAKE_GENERATOR STREQUAL "Xcode")
         # Xcode (device builds): part of the app target, so building its scheme alone bundles them, and before

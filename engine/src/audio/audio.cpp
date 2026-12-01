@@ -196,4 +196,8 @@ void Audio::update() {
     }
 }
 
+void Audio::set_muted(bool muted) {
+    if (impl_) ma_engine_set_volume(&impl_->engine, muted ? 0.0f : 1.0f);
+}
+
 } // namespace gamic

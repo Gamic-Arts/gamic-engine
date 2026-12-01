@@ -1,0 +1,156 @@
+{
+ "description": "Platform services, simulated (engine platform/services.h): ads wait for consent and (here) the tracking prompt, then a rewarded ad loads, shows and pays out once; game services take scores (the best kept) and achievements only once signed in; the cloud store round-trips; reminders need permission and cancel by prefix; an earlier version's save file reads back.",
+ "game": "testbed",
+ "frames": 60,
+ "dump_state": "out/testbed_services/dump.json",
+ "input": [
+  {
+   "frame": 2,
+   "command": "ad_load"
+  },
+  {
+   "frame": 3,
+   "command": "ads"
+  },
+  {
+   "frame": 5,
+   "command": "ads_track"
+  },
+  {
+   "frame": 6,
+   "command": "ad_load"
+  },
+  {
+   "frame": 12,
+   "command": "ad_show"
+  },
+  {
+   "frame": 20,
+   "command": "gs_score"
+  },
+  {
+   "frame": 21,
+   "command": "gs"
+  },
+  {
+   "frame": 24,
+   "command": "gs_score"
+  },
+  {
+   "frame": 25,
+   "command": "gs_ach"
+  },
+  {
+   "frame": 26,
+   "command": "gs_ach"
+  },
+  {
+   "frame": 27,
+   "command": "gs_show"
+  },
+  {
+   "frame": 30,
+   "command": "cloud_get"
+  },
+  {
+   "frame": 31,
+   "command": "cloud_put"
+  },
+  {
+   "frame": 32,
+   "command": "cloud_get"
+  },
+  {
+   "frame": 40,
+   "command": "remind"
+  },
+  {
+   "frame": 41,
+   "command": "notify"
+  },
+  {
+   "frame": 44,
+   "command": "remind"
+  },
+  {
+   "frame": 45,
+   "command": "unremind"
+  },
+  {
+   "frame": 50,
+   "command": "legacy"
+  }
+ ],
+ "services": {
+  "tracking_prompt": true,
+  "app_files": {
+   "profile.json": "{\"embers\":12}"
+  }
+ },
+ "expect": [
+  {
+   "path": "/services/ads",
+   "op": "==",
+   "value": "needs_tracking",
+   "frame": 4
+  },
+  {
+   "path": "/services/rewarded",
+   "op": "==",
+   "value": "loaded",
+   "frame": 10
+  },
+  {
+   "path": "/services/rewarded",
+   "op": "==",
+   "value": "showing",
+   "frame": 13
+  },
+  {
+   "path": "/state/rewards",
+   "op": "==",
+   "value": 1,
+   "frame": 19
+  },
+  {
+   "path": "/services/ads_shown",
+   "op": "==",
+   "value": 1
+  },
+  {
+   "path": "/services/scores/tb.best",
+   "op": "==",
+   "value": 42
+  },
+  {
+   "path": "/services/achievements",
+   "op": "contains",
+   "value": "tb.first"
+  },
+  {
+   "path": "/services/shown",
+   "op": "contains",
+   "value": "tb.best (today)"
+  },
+  {
+   "path": "/state/cloud_value",
+   "op": "==",
+   "value": "hello"
+  },
+  {
+   "path": "/services/notify",
+   "op": "==",
+   "value": "granted"
+  },
+  {
+   "path": "/services/notifications/daily-20261202",
+   "op": "==",
+   "value": "20261202 1800 Daily Challenge: Again"
+  },
+  {
+   "path": "/state/legacy",
+   "op": "==",
+   "value": "{\"embers\":12}"
+  }
+ ]
+}

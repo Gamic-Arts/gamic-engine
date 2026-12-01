@@ -77,6 +77,7 @@ struct Scenario {
     int width = 0, height = 0; // optional "resolution": [w, h] (virtual; default 1280x720)
     float safe_area[4] = {};   // optional "safe_area": [left, top, right, bottom] insets, virtual px
     nlohmann::json display;    // optional "display": keys of config/display.json that override it for this run
+    nlohmann::json services;   // optional "services": how the simulated platform services behave (platform/services.h)
     std::vector<ScenarioInput> input;
     std::vector<ScenarioScreenshot> screenshots;
     std::string dump_state; // optional output path

@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 31u
+#define GAMIC_ENGINE_API_VERSION 32u
 #define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
 #define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
@@ -596,6 +596,52 @@ typedef struct GamicEngineAPI {
     uint32_t (*language)(char* out, uint32_t cap);
     bool (*set_language)(const char* lang);
     const char* (*tr)(const char* text);
+    // ---- Platform services (shipping apps: iOS, Android) ----------------------------------------------
+    // All asynchronous: calls return at once, states are polled each tick, and a platform without the service
+    // reports it unavailable (desktop, web). Headless runs simulate every one (scenario "services") and dumps show
+    // /services (what was shown, submitted, stored, scheduled).
+    // Ads (AdMob; the app ID is a build setting, GAMIC_ADMOB_APP_ID_IOS / _ANDROID). ads_start gathers consent
+    // (Google's form where the law needs it) and starts the SDK. ads_state: 0 idle, 1 gathering consent, 2 waiting
+    // for ads_request_tracking (iOS: Apple's tracking prompt, so the game can explain first), 3 ready, 4 unavailable.
+    // ads_privacy_required: a settings screen must offer the privacy options (ads_privacy_show).
+    // Formats: kind 0 interstitial, 1 rewarded. ad_load(kind, unit) preloads (unit: the AdMob ad unit ID; use
+    // Google's test units in development). ad_status: 0 none, 1 loading, 2 loaded, 3 showing, 4 failed. ad_show
+    // shows a loaded ad (false if none; the game's audio is paused meanwhile); when it closes ad_take_result gives
+    // 1 closed or 2 rewarded (a rewarded ad watched to the end), once.
+    void (*ads_start)(void);
+    uint32_t (*ads_state)(void);
+    void (*ads_request_tracking)(void);
+    bool (*ads_privacy_required)(void);
+    void (*ads_privacy_show)(void);
+    void (*ad_load)(uint32_t kind, const char* unit);
+    uint32_t (*ad_status)(uint32_t kind);
+    bool (*ad_show)(uint32_t kind);
+    uint32_t (*ad_take_result)(uint32_t kind);
+    // Game services (Game Center / Google Play Games). gs_sign_in signs in (the platform's banner or sheet);
+    // gs_state: 0 signed out, 1 signing in, 2 signed in, 3 unavailable. Scores, achievements (unlocked fully; the
+    // engine sends each once a session) and the platform's screens need a signed-in player and are dropped
+    // otherwise. gs_show: a leaderboard (scope 0 all time, 1 today), or "" for the platform's dashboard.
+    void (*gs_sign_in)(void);
+    uint32_t (*gs_state)(void);
+    void (*gs_submit)(const char* board, int64_t score);
+    void (*gs_unlock)(const char* achievement);
+    void (*gs_show)(const char* board, uint32_t scope);
+    // Cloud key-value storage (iCloud; small data: a profile): cloud_set stores bytes, cloud_get copies up to cap
+    // and returns the size (0 = none; cap 0 asks the size). cloud_changes counts values that changed from
+    // another device since launch: when it moves, read again.
+    bool (*cloud_set)(const char* key, const void* data, uint32_t bytes);
+    uint32_t (*cloud_get)(const char* key, void* out, uint32_t cap);
+    uint32_t (*cloud_changes)(void);
+    // Local notifications (reminders): notify_request asks permission (the first time); notify_permission: 0 not
+    // asked, 1 asking, 2 granted, 3 denied, 4 unavailable. notify_schedule(id, title, body, date yyyymmdd, hhmm)
+    // fires once at that local time (the same id replaces); notify_cancel drops pending ones whose id starts with prefix.
+    void (*notify_request)(void);
+    uint32_t (*notify_permission)(void);
+    void (*notify_schedule)(const char* id, const char* title, const char* body, int32_t date, int32_t hhmm);
+    void (*notify_cancel)(const char* id_prefix);
+    // A file an earlier version of the app left in its data folder (iOS: Application Support; Android: files):
+    // copies up to cap bytes, returns the size (0 = none). Save import; scenarios: services.app_files.
+    uint32_t (*read_app_file)(const char* name, void* out, uint32_t cap);
 } GamicEngineAPI;
 
 // ---- Game -> engine exports -------------------------------------------------------------------

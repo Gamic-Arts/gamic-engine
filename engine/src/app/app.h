@@ -30,6 +30,7 @@
 #include "voice/speech.h"
 #include "physics/physics.h"
 #include "platform/platform.h"
+#include "platform/services.h"
 #include "render/renderer.h"
 #include "scenario/scenario.h"
 #include "world/serialize.h"
@@ -81,6 +82,7 @@ public:
     const std::vector<std::string>& game_commands() const { return game_cmds_; }
     const GamicMouse& mouse_this_tick() const { return mouse_tick_; }
     Platform& platform() { return platform_; }
+    Services& services() { return services_; }
     WebSockets& websockets() { return websockets_; }
     Speech& speech() { return speech_; }
     MicMeter& mic() { return mic_; }
@@ -194,6 +196,8 @@ private:
     std::vector<std::string> fallback_fonts_;   // display.json "fallback_fonts" (CJK glyphs)
     UiSystem ui_;
     Platform platform_;
+    Services services_;          // ads, game services, cloud store, notifications (platform/services.h)
+    bool ad_hold_ = false;       // a full-screen ad is up: ticks and sound wait
     WebSockets websockets_; // game connections: survive hot reload, closed by init_game (reset)
     Speech speech_;         // speech recognition (simulated when headless)
     MicMeter mic_;          // microphone loudness (simulated when headless)

@@ -139,7 +139,12 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   translation; UI documents' static text is translated too; display.json `"fallback_fonts"` for CJK glyphs; scenario `"locale"`),
   `g.local_time()` (calendar date/clock for daily challenges: real local time windowed,
   scenario `"clock"` headless; advances with sim time, so deterministic). WebSockets: `g.ws_open(url)`, `ws_status`, `ws_send`, `ws_receive`
-  (text; Apple + browser backends; scenarios that use them set `"realtime": true`). Voice input: `g.speech_start(lang)`,
+  (text; Apple + browser backends; scenarios that use them set `"realtime": true`). Platform services (shipping apps;
+  all async, polled; simulated headless via scenario `"services"`): ads (`g.ads_start()`, `ads_state`, `ad_load/show`,
+  `ad_take_result`; AdMob on iOS with the game's SDK copy, GAMIC_ADMOB_SDK_DIR), game services (`g.gs_sign_in()`,
+  `gs_submit`, `gs_unlock`, `gs_show`: Game Center), the cloud store (`g.cloud_set/get`, `cloud_changes`: iCloud), reminders
+  (`g.notify_request()`, `notify_schedule(id, title, body, yyyymmdd, hhmm)`, `notify_cancel(prefix)`) and
+  `g.read_app_file(name)` (an earlier version's save, for import); `testbed_services`. Voice input: `g.speech_start(lang)`,
   `g.speech_results()` each tick (interim + final, up to 5 alternatives), `speech_status`, `speech_stop`
   (SFSpeechRecognizer / browser SpeechRecognition; headless simulates it: scenario `{"speech": [...]}`);
   loudness: `g.mic_open()`, `g.mic_level()` (0..1, -1 closed; scenario `{"mic_level": x}`). Generated audio

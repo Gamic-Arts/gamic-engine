@@ -26,6 +26,7 @@ public:
     const std::string& bgm_name() const { return bgm_name_; }
     float bgm_volume() const { return bgm_volume_; }
     void update(); // releases finished voices
+    void set_muted(bool muted);   // everything silent (a full-screen ad is up), positions kept
     uint32_t plays() const { return plays_; }
     std::string device_name() const;   // "" when disabled
     uint32_t active_voices() const;    // voices currently playing

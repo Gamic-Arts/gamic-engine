@@ -33,6 +33,7 @@ add_library(gamic_engine STATIC
     src/net/websocket.cpp
     src/physics/physics.cpp
     src/platform/platform.cpp
+    src/platform/services.cpp
     src/render/fonts.cpp
     src/render/renderer.cpp
     src/render/renderer_device.cpp
@@ -81,6 +82,24 @@ elseif(ANDROID)
     target_sources(gamic_engine PRIVATE src/platform/haptics_android.cpp)
 else()
     target_sources(gamic_engine PRIVATE src/platform/haptics_none.cpp)
+endif()
+# Platform services (platform/services.h): GameKit, iCloud key-value, UserNotifications on iOS; AdMob when the
+# game supplies Google's SDK (GAMIC_ADMOB_SDK_DIR: a folder holding GoogleMobileAds.xcframework and
+# UserMessagingPlatform.xcframework); JNI into GamicActivity on Android; nothing elsewhere.
+if(IOS)
+    target_sources(gamic_engine PRIVATE src/platform/services_apple.mm)
+    set_source_files_properties(src/platform/services_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+    target_link_libraries(gamic_engine PUBLIC "-framework GameKit" "-framework UserNotifications" "-framework AppTrackingTransparency")
+    if(GAMIC_ADMOB_SDK_DIR)
+        target_sources(gamic_engine PRIVATE src/platform/services_admob.mm)
+        set_source_files_properties(src/platform/services_admob.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc;-fmodules")
+        target_compile_definitions(gamic_engine PRIVATE GAMIC_HAS_ADMOB=1)
+        target_link_libraries(gamic_engine PUBLIC "${GAMIC_ADMOB_SDK_DIR}/GoogleMobileAds.xcframework" "${GAMIC_ADMOB_SDK_DIR}/UserMessagingPlatform.xcframework")
+    endif()
+elseif(ANDROID)
+    target_sources(gamic_engine PRIVATE src/platform/services_android.cpp)
+else()
+    target_sources(gamic_engine PRIVATE src/platform/services_none.cpp)
 endif()
 if(IOS)
     target_link_libraries(gamic_engine PUBLIC "-framework AVFoundation")

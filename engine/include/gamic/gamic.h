@@ -340,6 +340,46 @@ public:
     enum class Haptic : uint32_t { Light = 0, Medium = 1, Heavy = 2 };
     void haptic(Haptic kind) const { api_->haptic(static_cast<uint32_t>(kind)); }
 
+    // ---- platform services (game_api.h): ads, Game Center / Play Games, cloud store, reminders. All async: poll.
+    enum class AdsState : uint32_t { Idle, Consent, NeedsTracking, Ready, Unavailable };
+    enum class Ad : uint32_t { Interstitial = 0, Rewarded = 1 };
+    enum class AdStatus : uint32_t { None, Loading, Loaded, Showing, Failed };
+    enum class AdResult : uint32_t { None, Closed, Rewarded };
+    void ads_start() const { api_->ads_start(); }
+    AdsState ads_state() const { return static_cast<AdsState>(api_->ads_state()); }
+    void ads_request_tracking() const { api_->ads_request_tracking(); }
+    bool ads_privacy_required() const { return api_->ads_privacy_required(); }
+    void ads_privacy_show() const { api_->ads_privacy_show(); }
+    void ad_load(Ad kind, const char* unit) const { api_->ad_load(static_cast<uint32_t>(kind), unit); }
+    AdStatus ad_status(Ad kind) const { return static_cast<AdStatus>(api_->ad_status(static_cast<uint32_t>(kind))); }
+    bool ad_show(Ad kind) const { return api_->ad_show(static_cast<uint32_t>(kind)); }
+    AdResult ad_take_result(Ad kind) const { return static_cast<AdResult>(api_->ad_take_result(static_cast<uint32_t>(kind))); }
+    enum class GsState : uint32_t { SignedOut, SigningIn, SignedIn, Unavailable };
+    void gs_sign_in() const { api_->gs_sign_in(); }
+    GsState gs_state() const { return static_cast<GsState>(api_->gs_state()); }
+    void gs_submit(const char* board, int64_t score) const { api_->gs_submit(board, score); }
+    void gs_unlock(const char* achievement) const { api_->gs_unlock(achievement); }
+    void gs_show(const char* board = "", bool today = false) const { api_->gs_show(board, today ? 1u : 0u); }
+    bool cloud_set(const char* key, const void* data, uint32_t bytes) const { return api_->cloud_set(key, data, bytes); }
+    std::string cloud_get(const char* key) const {   // "" if none
+        std::string s(api_->cloud_get(key, nullptr, 0), '\0');
+        if (!s.empty()) api_->cloud_get(key, s.data(), static_cast<uint32_t>(s.size()));
+        return s;
+    }
+    uint32_t cloud_changes() const { return api_->cloud_changes(); }
+    enum class Notify : uint32_t { NotAsked, Asking, Granted, Denied, Unavailable };
+    void notify_request() const { api_->notify_request(); }
+    Notify notify_permission() const { return static_cast<Notify>(api_->notify_permission()); }
+    void notify_schedule(const char* id, const char* title, const char* body, int32_t date, int32_t hhmm) const {
+        api_->notify_schedule(id, title, body, date, hhmm);
+    }
+    void notify_cancel(const char* id_prefix) const { api_->notify_cancel(id_prefix); }
+    std::string read_app_file(const char* name) const {   // "" if none
+        std::string s(api_->read_app_file(name, nullptr, 0), '\0');
+        if (!s.empty()) api_->read_app_file(name, s.data(), static_cast<uint32_t>(s.size()));
+        return s;
+    }
+
     // ---- UI documents (RmlUi, assets/ui/*.rml): the game state is the data model "game".
     uint32_t ui_document(const char* path) const { return api_->ui_load(path); } // starts hidden
     void ui_show(uint32_t document, bool visible = true) const { api_->ui_show(document, visible); }

@@ -31,6 +31,7 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
         out.realtime = doc.value("realtime", false);
         out.clock = doc.value("clock", "");
         out.locale = doc.value("locale", "");
+        if (doc.contains("services")) out.services = doc["services"];
         if (!out.clock.empty()) {
             int y, mo, d, h = 0, mi = 0, s = 0;
             if (std::sscanf(out.clock.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) < 3 || mo < 1 || mo > 12 || d < 1 || d > 31) {

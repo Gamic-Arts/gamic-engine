@@ -10,8 +10,8 @@
     <key>CFBundleName</key><string>@GAMIC_APP_NAME@</string>
     <key>CFBundleDisplayName</key><string>@GAMIC_APP_NAME@</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>@GAMIC_APP_VERSION@</string>
+    <key>CFBundleVersion</key><string>@GAMIC_APP_BUILD@</string>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>UILaunchScreen</key><dict/>
@@ -23,6 +23,7 @@
     <key>NSSpeechRecognitionUsageDescription</key><string>@GAMIC_APP_NAME@ turns what you say into text for voice input.</string>
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
 @GAMIC_PLIST_ICONS@
+@GAMIC_PLIST_EXTRA@
     <key>UISupportedInterfaceOrientations</key>
     <array>@GAMIC_PLIST_ORIENTATIONS@</array>
     <key>UISupportedInterfaceOrientations~ipad</key>

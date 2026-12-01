@@ -304,6 +304,20 @@ bool App::setup(std::string* error) {
     if (static_game_ ? !game_.load_static(static_game_, error) : !game_.load(game_path, error)) return false;
     if (!register_game_types(false, error)) return false;
     platform_.init(game_.exports()->name, args_.headless);
+    {   // the platform services; headless: simulated as the scenario says
+        ServicesSim sim;
+        const nlohmann::json& sv = scenario_.services;
+        if (sv.is_object()) {
+            sim.ads = sv.value("ads", true), sim.tracking_prompt = sv.value("tracking_prompt", false);
+            sim.fill = sv.value("fill", true), sim.reward = sv.value("reward", true);
+            sim.signed_in = sv.value("signed_in", true), sim.notify = sv.value("notify", std::string("granted"));
+            if (sv.contains("cloud") && sv["cloud"].is_object())
+                for (const auto& [k, v] : sv["cloud"].items()) sim.cloud[k] = v.is_string() ? v.get<std::string>() : v.dump();
+            if (sv.contains("app_files") && sv["app_files"].is_object())
+                for (const auto& [k, v] : sv["app_files"].items()) sim.app_files[k] = v.is_string() ? v.get<std::string>() : v.dump();
+        }
+        services_.init(args_.headless, sim);
+    }
     speech_.set_simulated(args_.headless);   // scenarios and --serve: no microphone, injected results
     mic_.set_simulated(args_.headless);
     GAMIC_INFO("host", "loaded game \"%s\" from %s (state %u bytes, %u component types)", game_.exports()->name,
@@ -497,6 +511,7 @@ bool App::tick() {
     game_cmds_pending_.clear();
     speech_.begin_tick(static_cast<double>(tick_) * timestep_.step);
     mic_.poll();
+    services_.tick();
     record_tick();
     input_events_.begin_tick(tick_, timestep_.step, [&](double t) { return music_.time_at(t, timestep_.step); });
     GamicFrameInfo fi{tick_, timestep_.step, static_cast<double>(tick_) * timestep_.step, renderer_.width(),
@@ -523,6 +538,7 @@ nlohmann::json App::dump() {
     j["entities"] = serializer_->world_to_json();
     if (nlohmann::json m = music_.status(tick_, timestep_.step); !m.is_null()) j["music"] = m;
     j["bgm"] = {{"blob", audio_.bgm_name()}, {"volume", audio_.bgm_volume()}};   // blob "" = none playing
+    j["services"] = services_.dump();
     if (speech_.state() != SpeechState::Idle || !speech_.reason().empty())
         j["speech"] = {{"state", speech_.state() == SpeechState::Listening ? "listening" : speech_.state() == SpeechState::Idle ? "idle" : "unavailable"},
                        {"reason", speech_.reason()}};
@@ -852,6 +868,17 @@ bool App::windowed_frame() {
         if (was_background_) {
             loop_last_ = now_seconds(), was_background_ = false;   // no time jump on return
             renderer_.recreate_surface();
+        }
+        if (services_.ad_showing() != ad_hold_) {   // a full-screen ad: the game waits, silent; no time jump after
+            ad_hold_ = services_.ad_showing();
+            audio_.set_muted(ad_hold_);
+            loop_last_ = now_seconds();
+        }
+        if (ad_hold_) {
+            if (music_.playing()) music_.sync(music_.time(tick_, timestep_.step), true);
+            SDL_PumpEvents();
+            SDL_Delay(16);
+            return !quit_;
         }
 
         double now = now_seconds();

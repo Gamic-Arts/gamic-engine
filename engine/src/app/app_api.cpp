@@ -329,6 +329,33 @@ bool api_save_data(const char* name, const void* data, uint32_t bytes) {
 }
 uint32_t api_load_data(const char* name, void* out, uint32_t cap) { return name ? g_app->platform().load(name, out, cap) : 0; }
 void api_haptic(uint32_t kind) { g_app->platform().haptic(kind); }
+
+// platform services (platform/services.h)
+std::string str_or_empty(const char* s) { return s ? std::string(s) : std::string(); }
+void api_ads_start() { g_app->services().ads_start(); }
+uint32_t api_ads_state() { return static_cast<uint32_t>(g_app->services().ads_state()); }
+void api_ads_request_tracking() { g_app->services().ads_request_tracking(); }
+bool api_ads_privacy_required() { return g_app->services().ads_privacy_required(); }
+void api_ads_privacy_show() { g_app->services().ads_privacy_show(); }
+void api_ad_load(uint32_t kind, const char* unit) { g_app->services().ad_load(kind, str_or_empty(unit)); }
+uint32_t api_ad_status(uint32_t kind) { return static_cast<uint32_t>(g_app->services().ad_status(kind)); }
+bool api_ad_show(uint32_t kind) { return g_app->services().ad_show(kind); }
+uint32_t api_ad_take_result(uint32_t kind) { return static_cast<uint32_t>(g_app->services().ad_take_result(kind)); }
+void api_gs_sign_in() { g_app->services().gs_sign_in(); }
+uint32_t api_gs_state() { return static_cast<uint32_t>(g_app->services().gs_state()); }
+void api_gs_submit(const char* board, int64_t score) { g_app->services().gs_submit(str_or_empty(board), score); }
+void api_gs_unlock(const char* id) { g_app->services().gs_unlock(str_or_empty(id)); }
+void api_gs_show(const char* board, uint32_t scope) { g_app->services().gs_show(str_or_empty(board), scope); }
+bool api_cloud_set(const char* key, const void* data, uint32_t bytes) { return data && g_app->services().cloud_set(str_or_empty(key), data, bytes); }
+uint32_t api_cloud_get(const char* key, void* out, uint32_t cap) { return g_app->services().cloud_get(str_or_empty(key), out, cap); }
+uint32_t api_cloud_changes() { return g_app->services().cloud_changes(); }
+void api_notify_request() { g_app->services().notify_request(); }
+uint32_t api_notify_permission() { return static_cast<uint32_t>(g_app->services().notify_permission()); }
+void api_notify_schedule(const char* id, const char* title, const char* body, int32_t date, int32_t hhmm) {
+    g_app->services().notify_schedule(str_or_empty(id), str_or_empty(title), str_or_empty(body), date, hhmm);
+}
+void api_notify_cancel(const char* prefix) { g_app->services().notify_cancel(str_or_empty(prefix)); }
+uint32_t api_read_app_file(const char* name, void* out, uint32_t cap) { return g_app->services().read_app_file(str_or_empty(name), out, cap); }
 uint32_t api_get_input_events(GamicInputEvent* out, uint32_t cap) {
     const auto& ev = g_app->api_input_events();
     if (out)
@@ -450,6 +477,28 @@ void App::build_api() {
     api_.save_data = api_save_data;
     api_.load_data = api_load_data;
     api_.haptic = api_haptic;
+    api_.ads_start = api_ads_start;
+    api_.ads_state = api_ads_state;
+    api_.ads_request_tracking = api_ads_request_tracking;
+    api_.ads_privacy_required = api_ads_privacy_required;
+    api_.ads_privacy_show = api_ads_privacy_show;
+    api_.ad_load = api_ad_load;
+    api_.ad_status = api_ad_status;
+    api_.ad_show = api_ad_show;
+    api_.ad_take_result = api_ad_take_result;
+    api_.gs_sign_in = api_gs_sign_in;
+    api_.gs_state = api_gs_state;
+    api_.gs_submit = api_gs_submit;
+    api_.gs_unlock = api_gs_unlock;
+    api_.gs_show = api_gs_show;
+    api_.cloud_set = api_cloud_set;
+    api_.cloud_get = api_cloud_get;
+    api_.cloud_changes = api_cloud_changes;
+    api_.notify_request = api_notify_request;
+    api_.notify_permission = api_notify_permission;
+    api_.notify_schedule = api_notify_schedule;
+    api_.notify_cancel = api_notify_cancel;
+    api_.read_app_file = api_read_app_file;
 }
 
 } // namespace gamic

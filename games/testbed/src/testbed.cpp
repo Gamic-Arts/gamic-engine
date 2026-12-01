@@ -64,6 +64,8 @@ struct Testbed {
     int msaa = 0, shadows = -1;    // "graphics_high" / "graphics_low": the settings read back
     int plays = 0;                // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int backs = 0;                // the "back" action (Escape, Gesture:Back: the edge swipe)
+    int rewards = 0;              // rewarded ads watched ("services" scenario)
+    char cloud_value[16] = {}, legacy[32] = {};   // read back from the cloud store / an earlier version's file
     int volume = 5;               // bound two-way to the menu's slider
     int play_ticks[4] = {};       // tick of each of the first 4 plays (the menu lists them with data-for)
     uint32_t menu = 0;            // UI document id
@@ -84,6 +86,7 @@ struct Testbed {
     void update(Game& g) {
         if (!g.find("pixel_demo") && hud(g.ui())) clicks++;
         if (g.input.pressed("back")) backs++;
+        if (g.ad_take_result(Game::Ad::Rewarded) == Game::AdResult::Rewarded) rewards++;
         update_effects_demo(g);
         if (GamicMouse m = g.input.mouse(); m.buttons & 2u) mouse_x += m.delta.x;
         wheel += g.input.mouse().wheel;
@@ -99,6 +102,21 @@ struct Testbed {
                 }
             }
             else if (c == "listen") g.speech_start("en-US");
+            // platform services (scenario "services" simulates them): ads, game services, the cloud store, reminders
+            else if (c == "ads") g.ads_start();
+            else if (c == "ads_track") g.ads_request_tracking();
+            else if (c == "ad_load") g.ad_load(Game::Ad::Rewarded, "ca-app-pub-3940256099942544/1712485313");   // Google's test unit
+            else if (c == "ad_show") g.ad_show(Game::Ad::Rewarded);
+            else if (c == "gs") g.gs_sign_in();
+            else if (c == "gs_score") g.gs_submit("tb.best", 42), g.gs_submit("tb.best", 7);
+            else if (c == "gs_ach") g.gs_unlock("tb.first");
+            else if (c == "gs_show") g.gs_show("tb.best", true);
+            else if (c == "cloud_put") g.cloud_set("profile", "hello", 5);
+            else if (c == "cloud_get") std::snprintf(cloud_value, sizeof cloud_value, "%s", g.cloud_get("profile").c_str());
+            else if (c == "notify") g.notify_request();
+            else if (c == "remind") g.notify_schedule("daily-20261201", "Daily Challenge", "A new one is up", 20261201, 1800), g.notify_schedule("daily-20261202", "Daily Challenge", "Again", 20261202, 1800);
+            else if (c == "unremind") g.notify_cancel("daily-20261201");
+            else if (c == "legacy") std::snprintf(legacy, sizeof legacy, "%s", g.read_app_file("profile.json").c_str());
             else if (c == "mic") g.mic_open();
             else if (c == "labels") labels = true;
             else if (c == "bgm_a" || c == "bgm_b") {   // background music: a generated loop, crossfading from the other
@@ -305,6 +323,6 @@ struct Testbed {
     }
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick, last_beat,
-            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, backs, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday, device_lang, hello)
+            swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard, heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, backs, rewards, cloud_value, legacy, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm, day_number, weekday, device_lang, hello)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

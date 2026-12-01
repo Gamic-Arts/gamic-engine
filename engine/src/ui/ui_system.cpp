@@ -581,6 +581,7 @@ nlohmann::json UiSystem::visible_elements() {
 
 nlohmann::json UiSystem::dump() {
     nlohmann::json docs = nlohmann::json::object(), elements = nlohmann::json::object();
+    std::unordered_map<std::string, bool> from_shown;   // id -> its entry came from a shown document
     for (const Doc& d : docs_) {
         auto* doc = static_cast<Rml::ElementDocument*>(d.element);
         docs[d.path] = {{"visible", doc && doc->IsVisible()}, {"loaded", doc != nullptr}};
@@ -588,6 +589,9 @@ nlohmann::json UiSystem::dump() {
         Rml::ElementList all;
         doc->QuerySelectorAll(all, "[id]");
         for (Rml::Element* el : all) {
+            // an id used in several documents: the shown document's element wins over hidden ones
+            if (auto it = from_shown.find(el->GetId()); it != from_shown.end() && (!doc->IsVisible() || it->second)) continue;
+            from_shown[el->GetId()] = doc->IsVisible();
             std::string text = el->GetInnerRML();
             if (text.size() > 80) text = utf8_clean(text.substr(0, 77)) + "...";   // never mid-character
             auto& e = elements[el->GetId()] = {{"visible", el->IsVisible(true)}, {"text", text}, {"document", d.path}};

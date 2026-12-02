@@ -60,14 +60,19 @@ physics), Jolt single-threaded with `CROSS_PLATFORM_DETERMINISTIC`. Covered by c
 
 ## Rendering
 
-All passes use fixed-size offscreen targets (default 1280×720):
+Games lay out in virtual pixels (`g.width`/`g.height`, from `display.json`'s fit mode). The display image is
+that size times the window's pixel density (2x on a Retina Mac, 3x on most phones), so text and UI are
+sharp. The graphics resolution (`set_graphics({resolution})`, 0.5..1) shrinks only the 3D scene's targets
+(scene, depth, MSAA, bloom); the last post pass scales the scene up into the display image, and the UI
+draws at full density over it. Passes:
 1. **shadow**: depth-only, orthographic light frustum around the camera focus, texel-snapped
 2. **scene** (RGBA16F, HDR): meshes — built-in lit (Lambert + Blinn spec + hemispheric ambient +
    3×3 PCF + exp² fog) or game WGSL materials — sorted by `order` and batched into instanced draws
    (per-instance data in a storage buffer); world sprites; debug lines; particles and trails
-3. **post** into the display image (RGBA8): optional bloom (threshold prefilter, 13-tap downsample
+3. **post** into the display image (RGBA8, full size; the scene is upscaled here): optional bloom (threshold prefilter, 13-tap downsample
    chain, tent upsample), composite (+ optional sRGB encoding), optional game post shader
-4. **UI**: screen-space rects, text (debug font or FreeType TrueType atlas), additive quads
+4. **UI**: screen-space rects, text (debug font or FreeType TrueType atlas), additive quads, then
+   RmlUi documents
 5. readback of the display image to PNG (screenshots) and/or letterboxed blit to the swapchain;
    ImGui draws on the swapchain afterward so it never appears in screenshots.
 Materials and post shaders: docs/MATERIALS.md.
@@ -154,6 +159,28 @@ detected (compared with the last values written back) and applied as teleports/v
 applies gravity, the game sets horizontal velocity and jump velocity. `contacts()` returns
 contacts that began during the previous tick (user data = entity ids).
 
+## UI transitions and scrolling
+
+`ui_transitions.cpp` gives documents and `data-attr-show` pop-ups enter / leave animations from RCSS:
+shown, an element starts from its `.ui-enter` style and its `transition` animates it to its own; hidden,
+it gets `.ui-leave`, ignores the pointer and stays drawn until the transitions that class changes have
+run. `ui_scroll.cpp` does touch drag scrolling on both axes (slop in points, iOS deceleration, a
+critically damped rubber-band spring). Both run on simulation time. See docs/UI.md.
+
+## Platforms and shipping builds
+
+Development runs on macOS (`dev` preset): `gamic` loads the game dylib with hot reload, the crash
+guard, the debug server and the inspector. Shipping presets (`GAMIC_SHIPPING`: `ship-mac`, `ios`,
+`ios-sim`, `android`, `web`) link the game and the engine into one app (`gamic_add_shipping_app`,
+`engine/src/ship_main.cpp`) with the assets bundled: a `.app` on macOS/iOS, an `.apk` on Android
+(`cmake/GamicAndroid.cmake`), `.html` + `.wasm` + `.data` in the browser (Emscripten with the browser's
+own WebGPU via `emdawnwebgpu`). Shipping builds have no hot reload and no crash guard.
+
+`engine/src/platform/` holds per-platform code behind one interface each: haptics, file dialogs, saves,
+and the platform services (ads via AdMob, Game Center, iCloud key-value store, local notifications), with
+`_none` fallbacks; headless runs simulate the services from the scenario. `net/` (WebSockets: Apple and
+browser backends) and `voice/` (speech recognition, mic level) follow the same pattern.
+
 ## Hot reload
 
 1. `GameModule::poll_reload` checks the dylib mtime every 200 ms and waits until it's 300 ms old.
@@ -164,9 +191,10 @@ contacts that began during the previous tick (user data = entity ids).
 
 ## Known limits / next steps
 
-- Only macOS/Metal has been run. Dawn covers Vulkan/D3D12 (pin those packages in
+- Windows/Linux (Vulkan/D3D12) are not built yet. Dawn covers them (pin those packages in
   `cmake/Dependencies.cmake`); the platform-specific engine code is the POSIX debug socket, `dlopen`
-  hot reload, the signal crash guard and the Metal surface: port those for other platforms.
-- No transform hierarchy, animation blending, or texture tiling yet; add when a game needs them.
+  hot reload, the signal crash guard and the surface: port those for other platforms.
+- No transform hierarchy (`Attachment` covers meshes on joints) or texture tiling yet; add when a game needs them.
+- Android platform services (ads, game services, cloud store) are stubs: only Apple backends exist.
 - Planned work (transform hierarchy, threading) is tracked in [ROADMAP](ROADMAP.md).
 - glTF loader merges all triangle primitives into one mesh (materials ignored; use MeshRenderer).

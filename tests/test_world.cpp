@@ -104,8 +104,11 @@ TEST_CASE("components: add/get/remove/query")
 {
     Fixture f;
     World& w = f.world;
-    const GamicComponentId kH = component_id<Health>(), kT = component_id<GamicTransform>();
-    GamicEntity e1 = w.create("e1"), e2 = w.create("e2"), e3 = w.create("e3");
+    const GamicComponentId kH = component_id<Health>();
+    const GamicComponentId kT = component_id<GamicTransform>();
+    GamicEntity e1 = w.create("e1");
+    GamicEntity e2 = w.create("e2");
+    GamicEntity e3 = w.create("e3");
     auto* h = static_cast<Health*>(w.add(e1, kH));
     REQUIRE(h);
     CHECK(h->current == 100); // defaults from member initializers
@@ -262,7 +265,8 @@ TEST_CASE("skinned glTF: skeleton, clips, pose evaluation")
         CHECK(v.weights[0] + v.weights[1] + v.weights[2] + v.weights[3] == doctest::Approx(1.0f));
     }
 
-    std::vector<Mat4> rest, posed;
+    std::vector<Mat4> rest;
+    std::vector<Mat4> posed;
     evaluate_pose(sk, nullptr, 0, rest);
     for (const Mat4& m : rest) // rest pose: global * inverse_bind == identity
     {

@@ -289,7 +289,8 @@ inline void debug_circle(const GamicEngineAPI* api, Vec3 center, Vec3 axis_a, Ve
     const int n = 24;
     for (int i = 0; i < n; ++i)
     {
-        float a0 = static_cast<float>(i) / n * 2 * kPi, a1 = static_cast<float>(i + 1) / n * 2 * kPi;
+        float a0 = static_cast<float>(i) / n * 2 * kPi;
+        float a1 = static_cast<float>(i + 1) / n * 2 * kPi;
         api->debug_line(center + (axis_a * std::cos(a0) + axis_b * std::sin(a0)) * r,
                         center + (axis_a * std::cos(a1) + axis_b * std::sin(a1)) * r, color);
     }

@@ -1,3 +1,4 @@
+// TrueType text through FreeType: glyphs rasterized on demand into a shared atlas (see fonts.h).
 #include "render/fonts.h"
 
 #include "core/log.h"
@@ -19,30 +20,42 @@ struct Fonts::Face
 
 namespace {
 // Decodes one UTF-8 code point (invalid bytes -> U+FFFD) and advances `s`.
-uint32_t next_codepoint(const char*& s)
+uint32_t next_codepoint(const char*& cursor)
 {
-    const auto c = static_cast<unsigned char>(*s++);
-    if (c < 0x80)
+    const auto lead = static_cast<unsigned char>(*cursor++);
+    if (lead < 0x80)
     {
-        return c;
+        return lead;
     }
-    int extra = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+    int extra = 0; // continuation bytes the lead byte announces
+    if (lead >= 0xF0)
+    {
+        extra = 3;
+    }
+    else if (lead >= 0xE0)
+    {
+        extra = 2;
+    }
+    else if (lead >= 0xC0)
+    {
+        extra = 1;
+    }
     if (!extra)
     {
         return 0xFFFD;
     }
-    uint32_t cp = c & (0x3F >> extra);
+    uint32_t codepoint = lead & (0x3F >> extra);
     for (int i = 0; i < extra; ++i)
     {
-        const auto d = static_cast<unsigned char>(*s);
-        if ((d & 0xC0) != 0x80)
+        const auto byte = static_cast<unsigned char>(*cursor);
+        if ((byte & 0xC0) != 0x80)
         {
             return 0xFFFD;
         }
-        cp = (cp << 6) | (d & 0x3F);
-        ++s;
+        codepoint = (codepoint << 6) | (byte & 0x3F);
+        ++cursor;
     }
-    return cp;
+    return codepoint;
 }
 } // namespace
 
@@ -67,11 +80,11 @@ Fonts::Fonts()
 
 Fonts::~Fonts()
 {
-    for (auto& f : faces_)
+    for (auto& entry : faces_)
     {
-        if (f->face)
+        if (entry->face)
         {
-            FT_Done_Face(f->face);
+            FT_Done_Face(entry->face);
         }
     }
     if (library_)
@@ -114,10 +127,10 @@ uint32_t Fonts::load(const std::string& full_path, std::string* error)
         }
         return 0;
     }
-    auto f = std::make_unique<Face>();
-    f->face = face;
-    f->path = full_path;
-    faces_.push_back(std::move(f));
+    auto loaded = std::make_unique<Face>();
+    loaded->face = face;
+    loaded->path = full_path;
+    faces_.push_back(std::move(loaded));
     const auto id = static_cast<uint32_t>(faces_.size());
     by_path_[full_path] = id;
     GAMIC_INFO("fonts", "font %u: %s (%s %s)", id, full_path.c_str(),
@@ -128,10 +141,10 @@ uint32_t Fonts::load(const std::string& full_path, std::string* error)
 void Fonts::add_fallback(const std::string& full_path)
 {
     std::string error;
-    const uint32_t f = load(full_path, &error);
-    if (f)
+    const uint32_t fallback = load(full_path, &error);
+    if (fallback)
     {
-        fallbacks_.push_back(f);
+        fallbacks_.push_back(fallback);
     }
     else
     {
@@ -139,107 +152,142 @@ void Fonts::add_fallback(const std::string& full_path)
     }
 }
 
-const Fonts::Glyph* Fonts::glyph(uint32_t font, uint32_t px, uint32_t codepoint)
+const Fonts::Glyph* Fonts::glyph(uint32_t font, uint32_t size_px, uint32_t codepoint)
 {
-    const auto key = std::make_tuple(font, px, codepoint);
+    const auto key = std::make_tuple(font, size_px, codepoint);
     if (auto it = glyphs_.find(key); it != glyphs_.end())
     {
         return &it->second;
     }
     FT_Face face = faces_[font - 1]->face;
-    FT_Set_Pixel_Sizes(face, 0, px);
+    FT_Set_Pixel_Sizes(face, 0, size_px);
     if (FT_Load_Char(face, codepoint, crisp_ ? FT_LOAD_RENDER | FT_LOAD_TARGET_MONO : FT_LOAD_RENDER) != 0)
     {
         return nullptr;
     }
-    const FT_GlyphSlot g = face->glyph;
-    const int w = static_cast<int>(g->bitmap.width), h = static_cast<int>(g->bitmap.rows);
-    if (shelf_x_ + w + 1 > kAtlas)
+    const FT_GlyphSlot slot = face->glyph;
+    const int width = static_cast<int>(slot->bitmap.width);
+    const int height = static_cast<int>(slot->bitmap.rows);
+    int left = 0;
+    int top = 0;
+    if (!reserve(width, height, left, top))
     {
-        shelf_x_ = 1, shelf_y_ += shelf_h_ + 1, shelf_h_ = 0;
+        return nullptr;
     }
-    if (shelf_y_ + h + 1 > kAtlas)
+    copy_bitmap(slot->bitmap, left, top);
+    const float inv = 1.0f / kAtlas;
+    Glyph entry{static_cast<float>(left) * inv,
+                static_cast<float>(top) * inv,
+                static_cast<float>(left + width) * inv,
+                static_cast<float>(top + height) * inv,
+                static_cast<float>(width),
+                static_cast<float>(height),
+                static_cast<float>(slot->bitmap_left),
+                static_cast<float>(slot->bitmap_top),
+                static_cast<float>(slot->advance.x) / 64.0f};
+    return &glyphs_.emplace(key, entry).first->second;
+}
+
+bool Fonts::reserve(int width, int height, int& left, int& top)
+{
+    // shelf packing: glyphs fill a row left to right; a new row starts below the tallest one so far
+    if (shelf_x_ + width + 1 > kAtlas)
+    {
+        shelf_x_ = 1;
+        shelf_y_ += shelf_h_ + 1;
+        shelf_h_ = 0;
+    }
+    if (shelf_y_ + height + 1 > kAtlas)
     {
         if (!warned_full_)
         {
             GAMIC_WARN("fonts", "glyph atlas full (%dx%d); new glyphs are dropped", kAtlas, kAtlas);
         }
         warned_full_ = true;
-        return nullptr;
+        return false;
     }
-    const int x0 = shelf_x_, y0 = shelf_y_;
-    for (int y = 0; y < h; ++y)
-    {
-        for (int x = 0; x < w; ++x)
-        {
-            atlas_[(size_t(y0 + y) * kAtlas + size_t(x0 + x)) * 4 + 3] =
-                g->bitmap.pixel_mode == FT_PIXEL_MODE_MONO
-                    ? ((g->bitmap.buffer[y * g->bitmap.pitch + x / 8] >> (7 - x % 8)) & 1 ? 255 : 0)
-                    : g->bitmap.buffer[y * g->bitmap.pitch + x];
-        }
-    }
-    shelf_x_ += w + 1;
-    shelf_h_ = std::max(shelf_h_, h);
-    dirty_x0_ = std::min(dirty_x0_, x0), dirty_y0_ = std::min(dirty_y0_, y0);
-    dirty_x1_ = std::max(dirty_x1_, x0 + w), dirty_y1_ = std::max(dirty_y1_, y0 + h);
-    const float inv = 1.0f / kAtlas;
-    Glyph gl{static_cast<float>(x0) * inv,
-             static_cast<float>(y0) * inv,
-             static_cast<float>(x0 + w) * inv,
-             static_cast<float>(y0 + h) * inv,
-             static_cast<float>(w),
-             static_cast<float>(h),
-             static_cast<float>(g->bitmap_left),
-             static_cast<float>(g->bitmap_top),
-             static_cast<float>(g->advance.x) / 64.0f};
-    return &glyphs_.emplace(key, gl).first->second;
+    left = shelf_x_;
+    top = shelf_y_;
+    shelf_x_ += width + 1;
+    shelf_h_ = std::max(shelf_h_, height);
+    dirty_x0_ = std::min(dirty_x0_, left);
+    dirty_y0_ = std::min(dirty_y0_, top);
+    dirty_x1_ = std::max(dirty_x1_, left + width);
+    dirty_y1_ = std::max(dirty_y1_, top + height);
+    return true;
 }
 
-template <class Fn> Vec2 Fonts::layout(uint32_t font, float px, const char* text, Fn&& emit)
+void Fonts::copy_bitmap(const FT_Bitmap& bitmap, int left, int top)
 {
-    if (!valid(font) || !text || px <= 0)
+    const bool mono = bitmap.pixel_mode == FT_PIXEL_MODE_MONO; // one bit per pixel, most significant first
+    for (int y = 0; y < static_cast<int>(bitmap.rows); ++y)
+    {
+        for (int x = 0; x < static_cast<int>(bitmap.width); ++x)
+        {
+            uint8_t coverage = 0;
+            if (mono)
+            {
+                coverage = (bitmap.buffer[y * bitmap.pitch + x / 8] >> (7 - x % 8)) & 1 ? 255 : 0;
+            }
+            else
+            {
+                coverage = bitmap.buffer[y * bitmap.pitch + x];
+            }
+            atlas_[(size_t(top + y) * kAtlas + size_t(left + x)) * 4 + 3] = coverage;
+        }
+    }
+}
+
+template <class Fn> Vec2 Fonts::layout(uint32_t font, float size_px, const char* text, Fn&& emit)
+{
+    if (!valid(font) || !text || size_px <= 0)
     {
         return {0, 0};
     }
-    const auto ipx = static_cast<uint32_t>(std::lround(px));
+    const auto ipx = static_cast<uint32_t>(std::lround(size_px));
     FT_Face face = faces_[font - 1]->face;
     FT_Set_Pixel_Sizes(face, 0, ipx);
     const float ascender = static_cast<float>(face->size->metrics.ascender) / 64.0f;
     const float line_h = static_cast<float>(face->size->metrics.height) / 64.0f;
-    float x = 0, width = 0, y = ascender;
+    float x = 0;
+    float width = 0;
+    float y = ascender;
     uint32_t prev = 0;
     for (const char* s = text; *s;)
     {
-        const uint32_t cp = next_codepoint(s);
-        if (cp == '\n')
+        const uint32_t codepoint = next_codepoint(s);
+        if (codepoint == '\n')
         {
-            width = std::max(width, x), x = 0, y += line_h, prev = 0;
+            width = std::max(width, x);
+            x = 0;
+            y += line_h;
+            prev = 0;
             continue;
         }
-        FT_UInt index = FT_Get_Char_Index(face, cp);
+        FT_UInt index = FT_Get_Char_Index(face, codepoint);
         uint32_t from = font;
         if (index == 0 &&
-            cp > 0x7F) // not in this font: the first fallback that has it (no kerning across fonts)
+            codepoint > 0x7F) // not in this font: the first fallback that has it (no kerning across fonts)
         {
-            for (uint32_t f : fallbacks_)
+            for (uint32_t fallback : fallbacks_)
             {
-                if (valid(f) && FT_Get_Char_Index(faces_[f - 1]->face, cp) != 0)
+                if (valid(fallback) && FT_Get_Char_Index(faces_[fallback - 1]->face, codepoint) != 0)
                 {
-                    from = f;
+                    from = fallback;
                     break;
                 }
             }
         }
         if (from == font && prev && FT_HAS_KERNING(face))
         {
-            FT_Vector k;
-            if (FT_Get_Kerning(face, prev, index, FT_KERNING_DEFAULT, &k) == 0)
+            FT_Vector kerning;
+            if (FT_Get_Kerning(face, prev, index, FT_KERNING_DEFAULT, &kerning) == 0)
             {
-                x += static_cast<float>(k.x) / 64.0f;
+                x += static_cast<float>(kerning.x) / 64.0f;
             }
         }
         prev = from == font ? index : 0;
-        const Glyph* g = glyph(from, ipx, cp);
+        const Glyph* g = glyph(from, ipx, codepoint);
         if (!g)
         {
             continue;
@@ -251,28 +299,29 @@ template <class Fn> Vec2 Fonts::layout(uint32_t font, float px, const char* text
     return {width, y - ascender + line_h};
 }
 
-void Fonts::draw(uint32_t font, Vec2 pos, float px, GamicColor color, const char* text)
+void Fonts::draw(uint32_t font, Vec2 pos, float size_px, GamicColor color, const char* text)
 {
     if (!renderer_ || !atlas_texture_)
     {
         return;
     }
-    layout(font, px, text, [&](const Glyph& g, float x, float baseline)
+    layout(font, size_px, text, [&](const Glyph& g, float x, float baseline)
     {
         if (g.w <= 0 || g.h <= 0)
         {
             return;
         }
-        const float gx = std::round(pos.x + x + g.left), gy = std::round(pos.y + baseline - g.top);
-        const Vec2 p[4] = {{gx, gy}, {gx + g.w, gy}, {gx + g.w, gy + g.h}, {gx, gy + g.h}};
+        const float left = std::round(pos.x + x + g.left);
+        const float top = std::round(pos.y + baseline - g.top);
+        const Vec2 corners[4] = {{left, top}, {left + g.w, top}, {left + g.w, top + g.h}, {left, top + g.h}};
         const Vec2 uv[4] = {{g.u0, g.v0}, {g.u1, g.v0}, {g.u1, g.v1}, {g.u0, g.v1}};
-        renderer_->draw_screen_quad(p, uv, color, atlas_texture_, BlendMode::Alpha);
+        renderer_->draw_screen_quad(corners, uv, color, atlas_texture_, BlendMode::Alpha);
     });
 }
 
-Vec2 Fonts::measure(uint32_t font, float px, const char* text)
+Vec2 Fonts::measure(uint32_t font, float size_px, const char* text)
 {
-    return layout(font, px, text, [](const Glyph&, float, float) {});
+    return layout(font, size_px, text, [](const Glyph&, float, float) {});
 }
 
 void Fonts::flush()

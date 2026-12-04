@@ -29,7 +29,8 @@ constexpr float lerpf(float a, float b, float t)
 // ---- Vec2 -------------------------------------------------------------------------------------
 struct Vec2
 {
-    float x = 0, y = 0;
+    float x = 0;
+    float y = 0;
     constexpr Vec2() = default;
     constexpr Vec2(float x_, float y_) : x(x_), y(y_) {}
     constexpr Vec2(GamicVec2 v) : x(v.x), y(v.y) {}
@@ -62,7 +63,9 @@ constexpr Vec2 lerp(Vec2 a, Vec2 b, float t)
 // ---- Vec3 -------------------------------------------------------------------------------------
 struct Vec3
 {
-    float x = 0, y = 0, z = 0;
+    float x = 0;
+    float y = 0;
+    float z = 0;
     constexpr Vec3() = default;
     constexpr Vec3(float x_, float y_, float z_) : x(x_), y(y_), z(z_) {}
     constexpr Vec3(GamicVec3 v) : x(v.x), y(v.y), z(v.z) {}
@@ -101,7 +104,10 @@ constexpr Vec3 lerp(Vec3 a, Vec3 b, float t)
 // ---- Quat -------------------------------------------------------------------------------------
 struct Quat
 {
-    float x = 0, y = 0, z = 0, w = 1;
+    float x = 0;
+    float y = 0;
+    float z = 0;
+    float w = 1;
     constexpr Quat() = default;
     constexpr Quat(float x_, float y_, float z_, float w_) : x(x_), y(y_), z(z_), w(w_) {}
     constexpr Quat(GamicQuat q) : x(q.x), y(q.y), z(q.z), w(q.w) {}
@@ -185,8 +191,15 @@ inline Vec3 transform_dir(const Mat4& a, Vec3 d)
 inline Mat4 mat4_trs(Vec3 t, Quat q, Vec3 s)
 {
     Mat4 r;
-    float xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
-    float xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z, wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
+    float xx = q.x * q.x;
+    float yy = q.y * q.y;
+    float zz = q.z * q.z;
+    float xy = q.x * q.y;
+    float xz = q.x * q.z;
+    float yz = q.y * q.z;
+    float wx = q.w * q.x;
+    float wy = q.w * q.y;
+    float wz = q.w * q.z;
     r.at(0, 0) = (1 - 2 * (yy + zz)) * s.x;
     r.at(0, 1) = 2 * (xy - wz) * s.y;
     r.at(0, 2) = 2 * (xz + wy) * s.z;

@@ -66,17 +66,23 @@ struct Testbed
     int beeps = 0;           // generated sounds played ("beep": play_samples)
     bool labels = false;
     bool popup = false; // the transitions document's pop-up (data-attr-show; "popup_on" / "popup_off")
-    int date = 0, clock_hm = 0, day_number = 0, weekday = -1;
-    char device_lang[16] = {}, hello[16] = {}; // "lang": the device language, its table, tr("Hello")   //
-                                               // "clock": g.local_time() (date 20261130, clock_hm 2359)
+    int date = 0;
+    int clock_hm = 0;
+    int day_number = 0;
+    int weekday = -1;
+    char device_lang[16] = {}; // "lang": the device language, its table, tr("Hello")   //
+    char hello[16] = {};
+    // "clock": g.local_time() (date 20261130, clock_hm 2359)
     float tip_y = -1; // "jointpos": plant_ik's j3 height before its IK          // "labels": name tags over
                       // the crates (world_to_screen)
-    int msaa = 0, shadows = -1;                 // "graphics_high" / "graphics_low": the settings read back
-    int plays = 0;                              // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
-    int backs = 0;                              // the "back" action (Escape, Gesture:Back: the edge swipe)
-    int rewards = 0;                            // rewarded ads watched ("services" scenario)
-    char cloud_value[16] = {}, legacy[32] = {}; // read back from the cloud store / an earlier version's file
-    int volume = 5;                             // bound two-way to the menu's slider
+    int msaa = 0;     // "graphics_high" / "graphics_low": the settings read back
+    int shadows = -1;
+    int plays = 0;             // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
+    int backs = 0;             // the "back" action (Escape, Gesture:Back: the edge swipe)
+    int rewards = 0;           // rewarded ads watched ("services" scenario)
+    char cloud_value[16] = {}; // read back from the cloud store / an earlier version's file
+    char legacy[32] = {};
+    int volume = 5;         // bound two-way to the menu's slider
     int play_ticks[4] = {}; // tick of each of the first 4 plays (the menu lists them with data-for)
     uint32_t menu = 0;      // UI document id
     char typed[16] = {};    // the form's text field (scenes/testbed_form.json), bound two-way

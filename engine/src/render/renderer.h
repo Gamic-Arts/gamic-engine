@@ -33,9 +33,14 @@ namespace gamic {
 
 struct MeshVertex
 {
-    float px, py, pz;
-    float nx, ny, nz;
-    float u, v;
+    float px;
+    float py;
+    float pz;
+    float nx;
+    float ny;
+    float nz;
+    float u;
+    float v;
     uint8_t rgba[4] = {255, 255, 255, 255}; // vertex color (glTF COLOR_0), multiplied into the lit color
 };
 
@@ -126,17 +131,25 @@ struct PostSettings
 // Retained UI vertex (RmlUi layout: position, premultiplied RGBA8, uv).
 struct UiVertex
 {
-    float x, y;
+    float x;
+    float y;
     uint32_t rgba;
-    float u, v;
+    float u;
+    float v;
 };
 
 // World-space effect vertex (particles, trails): HDR color.
 struct FxVertex
 {
-    float x, y, z;
-    float u, v;
-    float r, g, b, a;
+    float x;
+    float y;
+    float z;
+    float u;
+    float v;
+    float r;
+    float g;
+    float b;
+    float a;
 };
 
 class Renderer
@@ -151,7 +164,8 @@ public:
     void set_resolution(int w, int h);
     // Pixels per virtual pixel of the render targets (the window's pixels over the virtual resolution, so a
     // Retina window is sharp); screen-space drawing stays in virtual pixels. 1 headless.
-    static constexpr float kMinRenderScale = 0.5f, kMaxRenderScale = 3.0f; // set_render_scale clamps to these
+    static constexpr float kMinRenderScale = 0.5f; // set_render_scale clamps to these
+    static constexpr float kMaxRenderScale = 3.0f;
     void set_render_scale(float s);
     float render_scale() const { return scale_; }
     // The share of the display image's pixels the 3D scene renders at (0.5..1; post scales it up). The UI is
@@ -173,7 +187,10 @@ public:
     bool pixel_perfect() const { return pixel_perfect_; }
     struct Rect
     {
-        float x, y, w, h;
+        float x;
+        float y;
+        float w;
+        float h;
     };
     // Where the display image lands in a w x h window (pixels).
     Rect display_rect(uint32_t w, uint32_t h) const;
@@ -235,19 +252,30 @@ public:
 
     struct Stats
     {
-        uint32_t meshes = 0, sprites = 0, lines = 0, fx_quads = 0, draw_calls = 0, mesh_batches = 0;
+        uint32_t meshes = 0;
+        uint32_t sprites = 0;
+        uint32_t lines = 0;
+        uint32_t fx_quads = 0;
+        uint32_t draw_calls = 0;
+        uint32_t mesh_batches = 0;
     };
     const Stats& last_stats() const { return stats_; }
 
 private:
     struct SpriteVertex
     {
-        float x, y, z, u, v;
+        float x;
+        float y;
+        float z;
+        float u;
+        float v;
         uint32_t rgba;
     };
     struct LineVertex
     {
-        float x, y, z;
+        float x;
+        float y;
+        float z;
         uint32_t rgba;
     };
     struct QuadBatch
@@ -273,17 +301,24 @@ private:
     };
     struct MeshBatch
     {
-        uint32_t mesh, material, texture;
-        bool skinned, cast_shadows;
+        uint32_t mesh;
+        uint32_t material;
+        uint32_t texture;
+        bool skinned;
+        bool cast_shadows;
         int32_t joint_slot;
-        uint32_t first_instance, instance_count;
+        uint32_t first_instance;
+        uint32_t instance_count;
     };
     struct GpuMesh
     {
-        wgpu::Buffer vb, ib;
+        wgpu::Buffer vb;
+        wgpu::Buffer ib;
         uint32_t index_count = 0;
         bool skinned = false;
-        uint32_t morph_base = 0, morph_vertices = 0, morph_targets = 0; // into morph_data_ (vec4s)
+        uint32_t morph_base = 0; // into morph_data_ (vec4s)
+        uint32_t morph_vertices = 0;
+        uint32_t morph_targets = 0;
     };
     struct GpuTexture
     {
@@ -305,13 +340,27 @@ private:
     };
     struct Pipelines
     {
-        wgpu::RenderPipeline mesh, mesh_skinned, shadow, shadow_skinned, sprite_world, line, fx_alpha, fx_add;
-        wgpu::RenderPipeline screen_alpha, screen_add, blit, ui;
-        wgpu::RenderPipeline prefilter, downsample, upsample, composite;
+        wgpu::RenderPipeline mesh;
+        wgpu::RenderPipeline mesh_skinned;
+        wgpu::RenderPipeline shadow;
+        wgpu::RenderPipeline shadow_skinned;
+        wgpu::RenderPipeline sprite_world;
+        wgpu::RenderPipeline line;
+        wgpu::RenderPipeline fx_alpha;
+        wgpu::RenderPipeline fx_add;
+        wgpu::RenderPipeline screen_alpha;
+        wgpu::RenderPipeline screen_add;
+        wgpu::RenderPipeline blit;
+        wgpu::RenderPipeline ui;
+        wgpu::RenderPipeline prefilter;
+        wgpu::RenderPipeline downsample;
+        wgpu::RenderPipeline upsample;
+        wgpu::RenderPipeline composite;
     };
     struct UiGeometry
     {
-        wgpu::Buffer vb, ib;
+        wgpu::Buffer vb;
+        wgpu::Buffer ib;
         uint32_t index_count = 0;
     };
     struct UiDraw
@@ -321,7 +370,10 @@ private:
         uint32_t texture;
         Mat4 transform;
         bool scissor;
-        int sx, sy, sw, sh;
+        int sx;
+        int sy;
+        int sw;
+        int sh;
     };
     struct ShaderFile
     {
@@ -371,14 +423,18 @@ private:
     void run_post(const wgpu::CommandEncoder& enc);
     void present(const wgpu::CommandEncoder& enc, const wgpu::TextureView& target, uint32_t w, uint32_t h);
 
-    int width_ = 1280, height_ = 720;
+    int width_ = 1280;
+    int height_ = 720;
     float scale_ = 1;
-    int msaa_ = 1, shadow_quality_ = 2;
+    int msaa_ = 1;
+    int shadow_quality_ = 2;
     uint32_t shadow_size_ = 2048;
     void create_shadow_map();
-    int pw_ = 1280, ph_ = 720; // display image size: the virtual size times scale_
+    int pw_ = 1280; // display image size: the virtual size times scale_
+    int ph_ = 720;
     float scene_frac_ = 1;
-    int sw_ = 1280, sh_ = 720; // scene target size: the display image times scene_frac_
+    int sw_ = 1280; // scene target size: the display image times scene_frac_
+    int sh_ = 720;
     std::string shader_dir_;
     SDL_Window* window_ = nullptr;
 
@@ -388,7 +444,8 @@ private:
     wgpu::Queue queue_;
     wgpu::Surface surface_;
     wgpu::TextureFormat surface_format_ = wgpu::TextureFormat::Undefined;
-    uint32_t surface_w_ = 0, surface_h_ = 0;
+    uint32_t surface_w_ = 0;
+    uint32_t surface_h_ = 0;
     void* metal_view_ = nullptr; // SDL_MetalView backing the surface (Apple)
 
     wgpu::BindGroupLayout bgl_frame_, bgl_object_, bgl_material_, bgl_camera_, bgl_texture_, bgl_post_,
@@ -400,26 +457,51 @@ private:
 
     wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_, sampler_repeat_,
         sampler_repeat_nearest_;
-    wgpu::Texture scene_msaa_, scene_target_, depth_target_, shadow_map_, output_, post_temp_;
-    wgpu::TextureView scene_msaa_view_, scene_view_, depth_view_, shadow_view_, output_view_, post_temp_view_;
+    wgpu::Texture scene_msaa_;
+    wgpu::Texture scene_target_;
+    wgpu::Texture depth_target_;
+    wgpu::Texture shadow_map_;
+    wgpu::Texture output_;
+    wgpu::Texture post_temp_;
+    wgpu::TextureView scene_msaa_view_;
+    wgpu::TextureView scene_view_;
+    wgpu::TextureView depth_view_;
+    wgpu::TextureView shadow_view_;
+    wgpu::TextureView output_view_;
+    wgpu::TextureView post_temp_view_;
     wgpu::Texture bloom_[kBloomLevels];
     wgpu::TextureView bloom_view_[kBloomLevels];
-    uint32_t bloom_w_[kBloomLevels] = {}, bloom_h_[kBloomLevels] = {};
-    wgpu::BindGroup output_blit_group_, output_blit_nearest_group_;
+    uint32_t bloom_w_[kBloomLevels] = {};
+    uint32_t bloom_h_[kBloomLevels] = {};
+    wgpu::BindGroup output_blit_group_;
+    wgpu::BindGroup output_blit_nearest_group_;
     bool pixel_perfect_ = false;
     bool ui_nearest_ = false;
     wgpu::Buffer quad_index_buffer_;
-    wgpu::Buffer frame_uniforms_, globals_uniforms_, post_uniforms_, post_mat_uniforms_;
+    wgpu::Buffer frame_uniforms_;
+    wgpu::Buffer globals_uniforms_;
+    wgpu::Buffer post_uniforms_;
+    wgpu::Buffer post_mat_uniforms_;
     std::vector<float> morph_data_{0, 0, 0, 0}; // every skinned mesh's morph deltas (vec4s; one dummy)
     wgpu::Buffer morph_buffer_;                 // morph_data_ on the GPU (object group binding 2)
     bool morphs_dirty_ = true;
-    wgpu::Buffer instance_buffer_, joint_uniforms_, camera_uniforms_, vertex_buffer_, ui_uniforms_;
-    uint64_t instance_capacity_ = 0, joint_capacity_ = 0, vertex_capacity_ = 0, ui_uniform_capacity_ = 0;
+    wgpu::Buffer instance_buffer_;
+    wgpu::Buffer joint_uniforms_;
+    wgpu::Buffer camera_uniforms_;
+    wgpu::Buffer vertex_buffer_;
+    wgpu::Buffer ui_uniforms_;
+    uint64_t instance_capacity_ = 0;
+    uint64_t joint_capacity_ = 0;
+    uint64_t vertex_capacity_ = 0;
+    uint64_t ui_uniform_capacity_ = 0;
     wgpu::BindGroup ui_group_;
     std::vector<UiGeometry> ui_geometry_{1}; // [0] unused
     std::vector<uint32_t> ui_free_;
     std::vector<UiDraw> ui_draws_;
-    wgpu::BindGroup frame_group_, object_group_, camera_group_, globals_group_;
+    wgpu::BindGroup frame_group_;
+    wgpu::BindGroup object_group_;
+    wgpu::BindGroup camera_group_;
+    wgpu::BindGroup globals_group_;
 
     std::vector<GpuTexture> textures_; // by asset id; [0] = white
     std::vector<GpuMesh> meshes_;      // by asset id; [0] = none
@@ -438,7 +520,8 @@ private:
     std::vector<QuadBatch> fx_batches_;
     std::vector<SpriteVertex> screen_vertices_;
     std::vector<QuadBatch> screen_batches_;
-    uint32_t sprite_seq_ = 0, mesh_seq_ = 0;
+    uint32_t sprite_seq_ = 0;
+    uint32_t mesh_seq_ = 0;
     Stats stats_;
     OverlayFn overlay_;
     std::string window_capture_path_;

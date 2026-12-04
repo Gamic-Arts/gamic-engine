@@ -14,8 +14,10 @@ using nlohmann::json;
 
 json App::observe(int max_entities)
 {
-    const GamicComponentId kT = component_id<GamicTransform>(), kCam = component_id<GamicCamera>();
-    const float w = static_cast<float>(renderer_.width()), h = static_cast<float>(renderer_.height());
+    const GamicComponentId kT = component_id<GamicTransform>();
+    const GamicComponentId kCam = component_id<GamicCamera>();
+    const float w = static_cast<float>(renderer_.width());
+    const float h = static_cast<float>(renderer_.height());
     Mat4 view = mat4_look_at({0, 8, 16}, {0, 0, 0}, {0, 1, 0}),
          proj = mat4_perspective(deg_to_rad(60), w / h, 0.1f, 500.0f);
     Vec3 eye{0, 8, 16};
@@ -62,7 +64,8 @@ json App::observe(int max_entities)
         {
             continue;
         }
-        const float sx = (cx / cw * .5f + .5f) * w, sy = (.5f - cy / cw * .5f) * h;
+        const float sx = (cx / cw * .5f + .5f) * w;
+        const float sy = (.5f - cy / cw * .5f) * h;
         if (sx < 0 || sy < 0 || sx > w || sy > h)
         {
             continue;

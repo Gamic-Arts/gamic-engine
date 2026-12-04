@@ -24,7 +24,12 @@ struct FrameUniforms
 {
     Mat4 view_proj;
     Mat4 light_view_proj;
-    float light_dir[4], light_color[4], ambient[4], camera_pos[4], fog[4], params[4];
+    float light_dir[4];
+    float light_color[4];
+    float ambient[4];
+    float camera_pos[4];
+    float fog[4];
+    float params[4];
 };
 struct InstanceData
 {
@@ -40,7 +45,12 @@ struct InstanceData
 struct PostUniforms
 {
     float texel[2];
-    float threshold, knee, strength, radius, srgb, pad;
+    float threshold;
+    float knee;
+    float strength;
+    float radius;
+    float srgb;
+    float pad;
 };
 struct PostMaterialUniforms
 {

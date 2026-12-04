@@ -111,7 +111,8 @@ void Renderer::run_post(const wgpu::CommandEncoder& enc)
     {
         const wgpu::RenderPipeline* pipe;
         wgpu::TextureView target;
-        wgpu::TextureView src, src2;
+        wgpu::TextureView src;
+        wgpu::TextureView src2;
         uint32_t offset;
         bool clear;
     };
@@ -471,7 +472,8 @@ bool Renderer::end_frame(const std::string& screenshot_path)
     // ---- window: letterboxed blit + overlay (and an offscreen copy when a window capture was requested)
     [[maybe_unused]] bool presented = false; // (the browser presents on its own)
     wgpu::Texture capture;
-    uint32_t cap_w = 0, cap_h = 0;
+    uint32_t cap_w = 0;
+    uint32_t cap_h = 0;
     if (surface_lost_)
     {
         recreate_surface();

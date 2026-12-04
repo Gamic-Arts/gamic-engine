@@ -131,7 +131,9 @@ TEST_CASE("command line parsing")
 
 TEST_CASE("rng is deterministic per seed")
 {
-    gamic::Rng a, b, c;
+    gamic::Rng a;
+    gamic::Rng b;
+    gamic::Rng c;
     a.seed(42);
     b.seed(42);
     c.seed(43);

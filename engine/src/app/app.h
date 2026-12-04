@@ -133,9 +133,11 @@ public:
 private:
     // spring bones (assets/skeleton.h): their state per drawn entity, and the sim time of the last render
     std::unordered_map<uint64_t, SpringState> springs_;
-    std::vector<std::string> game_cmds_pending_, game_cmds_;
-    GamicMouse mouse_acc_{}, mouse_tick_{}; // mouse motion/wheel accumulated since the last tick, and this
-                                            // tick's // game commands: queued, and this tick's
+    std::vector<std::string> game_cmds_pending_;
+    std::vector<std::string> game_cmds_;
+    GamicMouse mouse_acc_{}; // mouse motion/wheel accumulated since the last tick, and this
+    GamicMouse mouse_tick_{};
+    // tick's // game commands: queued, and this tick's
     double springs_time_ = -1;
     // app.cpp
     bool setup(std::string* error);
@@ -237,14 +239,18 @@ private:
 
     // timestamped events for the game (input_events); windowed timestamps map wall clock -> sim time
     InputEventQueue input_events_;
-    double frame_wall_ = 0, frame_sim_ = 0; // at the end of the last frame's ticks
+    double frame_wall_ = 0; // at the end of the last frame's ticks
+    double frame_sim_ = 0;
     double sim_time_at(double wall_seconds) const;
     void push_pointer_event(uint32_t kind, uint32_t id, Vec2 pos, double time,
                             uint64_t deliver = InputEventQueue::kByTime);
     void push_action_event(int action, bool down, double time, uint64_t deliver = InputEventQueue::kByTime);
     // pointer (virtual px): raw state from mouse/scenario/debug server, sampled per tick
     Vec2 pointer_pos_;
-    bool pointer_raw_ = false, pointer_latched_ = false, pointer_down_ = false, pointer_prev_ = false;
+    bool pointer_raw_ = false;
+    bool pointer_latched_ = false;
+    bool pointer_down_ = false;
+    bool pointer_prev_ = false;
     BackSwipe back_swipe_;   // "Gesture:Back" (input/back_swipe.h)
     bool back_fire_ = false; // a swipe completed: its actions are pressed next tick
 
@@ -281,7 +287,8 @@ private:
 
     bool fly_cam_ = false;
     Vec3 fly_pos_{0, 5, 12};
-    float fly_yaw_ = 0, fly_pitch_ = -0.3f;
+    float fly_yaw_ = 0;
+    float fly_pitch_ = -0.3f;
     Vec3 last_cam_pos_;
     Quat last_cam_rot_;
 

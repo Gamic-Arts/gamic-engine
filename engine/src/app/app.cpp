@@ -109,7 +109,8 @@ GamicPointer App::api_pointer() const
 
 Vec2 App::window_to_virtual(float x, float y) const
 {
-    int pw = 0, ph = 0;
+    int pw = 0;
+    int ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
     float density = SDL_GetWindowPixelDensity(window_);
     const Renderer::Rect r = renderer_.display_rect(static_cast<uint32_t>(pw), static_cast<uint32_t>(ph));
@@ -318,7 +319,8 @@ bool App::setup(std::string* error)
 #if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
         flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
 #endif
-        int ww = args_.width, wh = args_.height;
+        int ww = args_.width;
+        int wh = args_.height;
         if (fit_ ==
             Fit::Integer) // pixel art: open at the largest whole-number zoom that fits ~80% of the display
         {
@@ -851,7 +853,8 @@ void App::update_safe_area()
         return;
     }
     SDL_Rect r{};
-    int ww = 0, wh = 0;
+    int ww = 0;
+    int wh = 0;
     if (!SDL_GetWindowSafeArea(window_, &r) || !SDL_GetWindowSize(window_, &ww, &wh) || ww <= 0 || wh <= 0)
     {
         return;
@@ -869,7 +872,8 @@ void App::update_safe_area()
 #endif
     const Vec2 a = window_to_virtual(static_cast<float>(r.x), static_cast<float>(r.y));
     const Vec2 b = window_to_virtual(static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h));
-    const float W = static_cast<float>(renderer_.width()), H = static_cast<float>(renderer_.height());
+    const float W = static_cast<float>(renderer_.width());
+    const float H = static_cast<float>(renderer_.height());
     const float s[4] = {std::max(0.0f, a.x), std::max(0.0f, a.y), std::max(0.0f, W - b.x),
                         std::max(0.0f, H - b.y)};
     if (std::equal(s, s + 4, safe_))
@@ -988,7 +992,8 @@ void App::fit_to_window()
     {
         return;
     }
-    int pw = 0, ph = 0;
+    int pw = 0;
+    int ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
     if (pw <= 0 || ph <= 0)
     {
@@ -1165,7 +1170,8 @@ bool App::windowed_frame()
             if (e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION ||
                 e.type == SDL_EVENT_FINGER_UP)
             {
-                int ww = 0, wh = 0;
+                int ww = 0;
+                int wh = 0;
                 SDL_GetWindowSize(window_, &ww, &wh);
                 const Vec2 p = window_to_virtual(e.tfinger.x * static_cast<float>(ww),
                                                  e.tfinger.y * static_cast<float>(wh));

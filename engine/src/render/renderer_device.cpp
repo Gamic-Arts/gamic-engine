@@ -157,7 +157,8 @@ bool Renderer::create_device(const RendererDesc& desc, std::string* error)
 
 void Renderer::configure_surface()
 {
-    int w = 0, h = 0;
+    int w = 0;
+    int h = 0;
     SDL_GetWindowSizeInPixels(window_, &w, &h);
     if (w <= 0 || h <= 0)
     {
@@ -192,7 +193,8 @@ wgpu::Buffer Renderer::create_buffer(wgpu::BufferUsage usage, const void* data, 
     if (data && bytes)
     {
         // WriteBuffer sizes must be multiples of 4: pad a copy instead of reading past the caller's data.
-        const auto n = static_cast<size_t>(bytes), padded = static_cast<size_t>(bd.size);
+        const auto n = static_cast<size_t>(bytes);
+        const auto padded = static_cast<size_t>(bd.size);
         if (n == padded)
         {
             queue_.WriteBuffer(buf, 0, data, n);
@@ -330,7 +332,8 @@ void Renderer::set_render_scale(float s)
         return;
     }
     scale_ = s;
-    const int w = width_, h = height_;
+    const int w = width_;
+    const int h = height_;
     width_ = -1; // force the targets to be recreated at the new pixel size
     set_resolution(w, h);
 }
@@ -343,7 +346,8 @@ void Renderer::set_scene_fraction(float f)
         return;
     }
     scene_frac_ = f;
-    const int w = width_, h = height_;
+    const int w = width_;
+    const int h = height_;
     width_ = -1; // force the targets to be recreated
     set_resolution(w, h);
 }
@@ -351,8 +355,10 @@ void Renderer::set_scene_fraction(float f)
 // Render targets sized by the virtual resolution times the render scale (recreated by set_resolution).
 void Renderer::create_size_targets()
 {
-    const auto W = static_cast<uint32_t>(pw_), H = static_cast<uint32_t>(ph_);   // display image (+ UI)
-    const auto SW = static_cast<uint32_t>(sw_), SH = static_cast<uint32_t>(sh_); // scene and its post chain
+    const auto W = static_cast<uint32_t>(pw_); // display image (+ UI)
+    const auto H = static_cast<uint32_t>(ph_);
+    const auto SW = static_cast<uint32_t>(sw_); // scene and its post chain
+    const auto SH = static_cast<uint32_t>(sh_);
     using U = wgpu::TextureUsage;
     scene_target_ = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, SW, SH, "scene (HDR)");
     depth_target_ = make_target(kDepthFormat, U::RenderAttachment, SW, SH, "scene depth", msaa_);
@@ -525,7 +531,8 @@ bool Renderer::create_static_resources(std::string* error)
     std::vector<uint32_t> indices(kMaxQuads * 6);
     for (uint32_t q = 0; q < kMaxQuads; ++q)
     {
-        uint32_t b = q * 4, *i = &indices[q * 6];
+        uint32_t b = q * 4;
+        uint32_t* i = &indices[q * 6];
         i[0] = b, i[1] = b + 1, i[2] = b + 2, i[3] = b, i[4] = b + 2, i[5] = b + 3;
     }
     quad_index_buffer_ = create_buffer(wgpu::BufferUsage::Index, indices.data(),

@@ -18,7 +18,10 @@ namespace gamic::ui {
 
 struct Rect
 {
-    float x = 0, y = 0, w = 0, h = 0;
+    float x = 0;
+    float y = 0;
+    float w = 0;
+    float h = 0;
     bool contains(Vec2 p) const { return p.x >= x && p.y >= y && p.x < x + w && p.y < y + h; }
     Vec2 pos() const { return {x, y}; }
     Vec2 size() const { return {w, h}; }
@@ -94,7 +97,8 @@ public:
     // A rect of `size` placed at an anchor of the screen with `margin` from the edges.
     Rect anchor(Anchor a, Vec2 size, Vec2 margin = {16, 16}) const
     {
-        int col = static_cast<int>(a) % 3, row = static_cast<int>(a) / 3;
+        int col = static_cast<int>(a) % 3;
+        int row = static_cast<int>(a) / 3;
         float x = col == 0   ? safe_[0] + margin.x
                   : col == 1 ? (w_ - size.x) * 0.5f
                              : w_ - safe_[2] - size.x - margin.x;
@@ -202,7 +206,8 @@ public:
 
 private:
     const GamicEngineAPI* api_;
-    float w_, h_;
+    float w_;
+    float h_;
     Mode mode_;
     Style style_;
     float safe_[4] = {};

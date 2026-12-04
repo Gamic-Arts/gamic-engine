@@ -201,7 +201,10 @@ protected:
 // Safe-area insets in virtual px (see GamicFrameInfo).
 struct Insets
 {
-    float left = 0, top = 0, right = 0, bottom = 0;
+    float left = 0;
+    float top = 0;
+    float right = 0;
+    float bottom = 0;
 };
 
 // Passed to init / update / on_reload: simulate, change the world, play sounds.
@@ -218,10 +221,11 @@ public:
     {}
 
     Input input;
-    uint64_t tick;         // index of the tick being simulated
-    float dt;              // fixed timestep, seconds
-    double time;           // tick * dt
-    int32_t width, height; // virtual resolution (UI space)
+    uint64_t tick; // index of the tick being simulated
+    float dt;      // fixed timestep, seconds
+    double time;   // tick * dt
+    int32_t width; // virtual resolution (UI space)
+    int32_t height;
     Insets
         safe; // virtual px covered by the notch / home indicator (0 on desktop); UI documents: safe_top etc.
 
@@ -674,11 +678,12 @@ public:
           tick(info->tick)
     {}
 
-    float alpha;           // interpolation factor between the last two ticks
-    int32_t width, height; // virtual resolution (UI space)
-    Insets safe;           // see Game::safe
-    double dt;             // fixed timestep, seconds
-    uint64_t tick;         // ticks simulated so far
+    float alpha;   // interpolation factor between the last two ticks
+    int32_t width; // virtual resolution (UI space)
+    int32_t height;
+    Insets safe;   // see Game::safe
+    double dt;     // fixed timestep, seconds
+    uint64_t tick; // ticks simulated so far
 
     // Song position matching what this frame shows (interpolated like transforms).
     double music_time() const

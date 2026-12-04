@@ -246,7 +246,8 @@ void Renderer::draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint3
     {
         uv0 = {0, 0}, uv1 = {1, 1};
     }
-    const float hw = size.x * 0.5f, hh = size.y * 0.5f;
+    const float hw = size.x * 0.5f;
+    const float hh = size.y * 0.5f;
     const Vec3 local[4] = {{-hw, hh, 0}, {hw, hh, 0}, {hw, -hh, 0}, {-hw, -hh, 0}};
     const float us[4] = {uv0.x, uv1.x, uv1.x, uv0.x};
     const float vs[4] = {uv0.y, uv0.y, uv1.y, uv1.y};

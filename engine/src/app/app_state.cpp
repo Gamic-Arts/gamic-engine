@@ -40,7 +40,8 @@ bool from_hex(const std::string& s, std::vector<uint8_t>& out)
     out.resize(s.size() / 2);
     for (size_t i = 0; i < out.size(); ++i)
     {
-        int hi = v(s[i * 2]), lo = v(s[i * 2 + 1]);
+        int hi = v(s[i * 2]);
+        int lo = v(s[i * 2 + 1]);
         if (hi < 0 || lo < 0)
         {
             return false;

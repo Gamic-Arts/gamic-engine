@@ -131,13 +131,16 @@ int App::run_headless()
         uint32_t finger = 0; // pointer id (0 = mouse)
         std::string command; // a game command
         bool has_mouse = false;
-        float mdx = 0, mdy = 0, wheel = 0;
+        float mdx = 0;
+        float mdy = 0;
+        float wheel = 0;
         int right = -1;
         std::vector<std::string> speech; // heard (a speech result)
         bool speech_final = true;
         float mic_level = -1;
         int pad_stick = -1;
-        float pad_x = 0, pad_y = 0;
+        float pad_x = 0;
+        float pad_y = 0;
         std::string text;
         int ui_key = -1;
     };
@@ -201,7 +204,12 @@ int App::run_headless()
 
     if (!sc.clock.empty())
     {
-        int y, mo, d, h = 0, mi = 0, s = 0;
+        int y;
+        int mo;
+        int d;
+        int h = 0;
+        int mi = 0;
+        int s = 0;
         std::sscanf(sc.clock.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s);
         std::tm tm{};
         tm.tm_year = y - 1900, tm.tm_mon = mo - 1, tm.tm_mday = d, tm.tm_hour = h, tm.tm_min = mi,

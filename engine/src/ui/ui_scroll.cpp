@@ -73,12 +73,21 @@ struct DragScroll::State
     Rml::ObserverPtr<Rml::Element>
         cand[2]; // on a press: the nearest vertical and horizontal containers under it
     Axis ax;     // el's axis
-    Vec2 start{}, last{};
-    float scroll0 = 0, velocity = 0;
-    bool pressed = false, dragging = false, swallow = false;
+    Vec2 start{};
+    Vec2 last{};
+    float scroll0 = 0;
+    float velocity = 0;
+    bool pressed = false;
+    bool dragging = false;
+    bool swallow = false;
     // the stretch past an end: + past the start (the content pulled down / right), - past the end; its spring
     // velocity, and the padding shown for it (added to the container's own, as an inline style)
-    float over = 0, over_v = 0, shown_start = 0, shown_end = 0, base_start = 0, base_end = 0;
+    float over = 0;
+    float over_v = 0;
+    float shown_start = 0;
+    float shown_end = 0;
+    float base_start = 0;
+    float base_end = 0;
     bool springing = false;
     // while stretched its length is pinned (a list sized by its content up to a max-height would grow with
     // the padding instead of moving its content), and its own inline values come back afterwards
@@ -121,7 +130,8 @@ struct DragScroll::State
         }
         if (now)
         {
-            const float ps = base_start + lo, pe = base_end + hi;
+            const float ps = base_start + lo;
+            const float pe = base_end + hi;
             const float borders = e->GetBox().GetEdge(Rml::BoxArea::Border, ax.start()) +
                                   e->GetBox().GetEdge(Rml::BoxArea::Border, ax.end());
             e->SetProperty(ids[0], Rml::Property(ps, Rml::Unit::PX));
@@ -275,7 +285,9 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
     if (down && el && s.dragging)
     {
         const float dd = s.ax.along(pointer) - s.ax.along(s.start);
-        const float want = s.scroll0 - dd, max = s.max_scroll(el), len = s.ax.client(el);
+        const float want = s.scroll0 - dd;
+        const float max = s.max_scroll(el);
+        const float len = s.ax.client(el);
         if (want < 0)
         {
             s.over = rubber(-want, len), s.ax.set_scroll(el, 0);
@@ -317,7 +329,8 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
     if (el && !s.springing && std::fabs(s.velocity) > kStop)
     {
         // coasting
-        const float max = s.max_scroll(el), next = s.ax.scroll(el) + s.velocity;
+        const float max = s.max_scroll(el);
+        const float next = s.ax.scroll(el) + s.velocity;
         if (next < 0 || next > max)
         {
             // ran into an end: the rest of its speed stretches it, then it springs back

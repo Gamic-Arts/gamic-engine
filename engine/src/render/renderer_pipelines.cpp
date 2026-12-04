@@ -326,7 +326,8 @@ bool Renderer::build_pipelines(std::string* error)
     using T = wgpu::PrimitiveTopology;
     using C = wgpu::CompareFunction;
     using B = BlendMode;
-    const auto hdr = kSceneFormat, ldr = kOutputFormat;
+    const auto hdr = kSceneFormat;
+    const auto ldr = kOutputFormat;
     device_.PushErrorScope(wgpu::ErrorFilter::Validation);
     Pipelines p;
     auto mk = [&](const PipeSpec& s)

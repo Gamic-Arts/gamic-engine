@@ -40,7 +40,8 @@ GamicTransform App::interpolated(GamicEntity e, const GamicTransform& cur, float
         return cur;
     }
     const GamicTransform& p = prev_transforms_[i];
-    Vec3 a = p.position, b = cur.position;
+    Vec3 a = p.position;
+    Vec3 b = cur.position;
     if (length(b - a) > 4.0f)
     {
         return cur; // teleport: don't smear
@@ -112,7 +113,8 @@ bool App::render_frame(float alpha, const std::string& screenshot_path)
         fp.fog_density = cam.fog_density;
         if (cam.ortho_height > 0)
         {
-            float hh = cam.ortho_height * 0.5f, hw = hh * aspect;
+            float hh = cam.ortho_height * 0.5f;
+            float hw = hh * aspect;
             fp.proj = mat4_ortho(-hw, hw, -hh, hh, cam.near_plane, cam.far_plane);
         }
         else
@@ -356,7 +358,8 @@ bool App::render_frame(float alpha, const std::string& screenshot_path)
                 for (int i = 0; i < 4; ++i)
                 {
                     // axis-aligned highlight box
-                    float sx = (i & 1) ? 1.f : -1.f, sz = (i & 2) ? 1.f : -1.f;
+                    float sx = (i & 1) ? 1.f : -1.f;
+                    float sz = (i & 2) ? 1.f : -1.f;
                     renderer_.debug_line(c + Vec3{h.x * sx, -h.y, h.z * sz},
                                          c + Vec3{h.x * sx, h.y, h.z * sz}, rgba(1, 1, 0));
                 }

@@ -31,19 +31,28 @@ extern "C"
     // ---- Basic types ------------------------------------------------------------------------------
     typedef struct GamicVec2
     {
-        float x, y;
+        float x;
+        float y;
     } GamicVec2;
     typedef struct GamicVec3
     {
-        float x, y, z;
+        float x;
+        float y;
+        float z;
     } GamicVec3;
     typedef struct GamicQuat
     {
-        float x, y, z, w;
+        float x;
+        float y;
+        float z;
+        float w;
     } GamicQuat;
     typedef struct GamicColor
     {
-        float r, g, b, a;
+        float r;
+        float g;
+        float b;
+        float a;
     } GamicColor;
 
     // Entity handle: (generation << 32) | (index + 1). 0 is the null entity.
@@ -140,8 +149,9 @@ extern "C"
         GamicTexture texture;
         GamicVec2 size;
         GamicColor color;
-        GamicVec2 uv_min, uv_max; // equal => full texture
-        int32_t order;            // draw order among sprites (low first)
+        GamicVec2 uv_min; // equal => full texture
+        GamicVec2 uv_max;
+        int32_t order; // draw order among sprites (low first)
     } GamicSprite;
 
     // Flipbook animation of this entity's Sprite from a sheet (pixel art walk cycles, animated props). Sheet
@@ -345,8 +355,10 @@ extern "C"
     typedef struct GamicGamepad
     {
         bool connected;
-        GamicVec2 left, right;
-        float left_trigger, right_trigger;
+        GamicVec2 left;
+        GamicVec2 right;
+        float left_trigger;
+        float right_trigger;
     } GamicGamepad;
 
     // ---- Graphics quality ---------------------------------------------------------------------------
@@ -383,7 +395,8 @@ extern "C"
 
     typedef struct GamicContact
     {
-        GamicEntity a, b;
+        GamicEntity a;
+        GamicEntity b;
         GamicVec3 point;
         GamicVec3 normal; // from a to b
     } GamicContact;
@@ -439,13 +452,17 @@ extern "C"
 
     typedef struct GamicFrameInfo
     {
-        uint64_t tick;         // index of the tick being simulated (0-based)
-        double dt;             // fixed timestep in seconds
-        double time;           // tick * dt
-        int32_t width, height; // virtual resolution (for UI hit-testing in update)
+        uint64_t tick; // index of the tick being simulated (0-based)
+        double dt;     // fixed timestep in seconds
+        double time;   // tick * dt
+        int32_t width; // virtual resolution (for UI hit-testing in update)
+        int32_t height;
         // Insets (virtual px) the device covers: notch / Dynamic Island, home indicator, rounded corners.
         // Keep HUD and buttons inside them. 0 on desktop.
-        float safe_left, safe_top, safe_right, safe_bottom;
+        float safe_left;
+        float safe_top;
+        float safe_right;
+        float safe_bottom;
     } GamicFrameInfo;
 
     // The player's calendar date and clock (daily challenges, streaks, "next in 5h"): local time when the
@@ -453,11 +470,15 @@ extern "C"
     // with "clock" (default 2026-01-01T12:00:00); the clock reads as local time there too.
     typedef struct GamicLocalTime
     {
-        int32_t year, month, day;     // 2026, 1..12, 1..31
-        int32_t hour, minute, second; // 0..23, 0..59, 0..59
-        int32_t weekday;              // 0 Sunday .. 6 Saturday
-        int32_t day_number;           // days since 1970-01-01 in local time (consecutive days differ by 1)
-        double seconds_to_midnight;   // until the next local day starts
+        int32_t year;               // 2026
+        int32_t month;              // 1..12
+        int32_t day;                // 1..31
+        int32_t hour;               // 0..23
+        int32_t minute;             // 0..59
+        int32_t second;             // 0..59
+        int32_t weekday;            // 0 Sunday .. 6 Saturday
+        int32_t day_number;         // days since 1970-01-01 in local time (consecutive days differ by 1)
+        double seconds_to_midnight; // until the next local day starts
         double unix_time;   // the same moment as UTC seconds since 1970 (a UTC day: gmtime / floor(/86400))
         int32_t utc_offset; // local time minus UTC, seconds (0 in scenarios)
     } GamicLocalTime;
@@ -465,10 +486,14 @@ extern "C"
     typedef struct GamicRenderInfo
     {
         uint64_t tick;
-        float alpha;           // interpolation factor between previous and current tick
-        int32_t width, height; // virtual resolution
-        double dt;             // fixed timestep in seconds
-        float safe_left, safe_top, safe_right, safe_bottom; // see GamicFrameInfo
+        float alpha;   // interpolation factor between previous and current tick
+        int32_t width; // virtual resolution
+        int32_t height;
+        double dt;       // fixed timestep in seconds
+        float safe_left; // see GamicFrameInfo
+        float safe_top;
+        float safe_right;
+        float safe_bottom;
     } GamicRenderInfo;
 
     typedef struct GamicAudioInfo

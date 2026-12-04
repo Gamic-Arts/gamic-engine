@@ -21,7 +21,8 @@ struct TypeInfo;
 struct BoundField
 {
     std::string name;
-    uint32_t offset = 0, size = 0;
+    uint32_t offset = 0;
+    uint32_t size = 0;
 };
 
 // `defs` owns the variable definitions; keep it alive (and unchanged) as long as the model exists.

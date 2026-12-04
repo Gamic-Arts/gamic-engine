@@ -70,8 +70,10 @@ EM_JS(int, gamic_js_mic_open, (), {
     var gen = m.gen;
     navigator.mediaDevices.getUserMedia({audio: true}).then(function (stream) {
         if (m.gen !== gen) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-        var C = window.AudioContext || window.webkitAudioContext, ctx = new C();
-        var src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser();
+        var C = window.AudioContext || window.webkitAudioContext;
+        var ctx = new C();
+        var src = ctx.createMediaStreamSource(stream);
+        var an = ctx.createAnalyser();
         an.fftSize = 512; src.connect(an);
         m.stream = stream; m.ctx = ctx; m.an = an; m.buf = new Uint8Array(an.fftSize); m.state = "on";
     }).catch(function () { if (m.gen === gen) m.state = "off"; });

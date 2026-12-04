@@ -159,7 +159,9 @@ public:
 
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dims, const Rml::String& source) override
     {
-        int w = 0, h = 0, n = 0;
+        int w = 0;
+        int h = 0;
+        int n = 0;
         stbi_uc* px = stbi_load(source.c_str(), &w, &h, &n, 4);
         if (!px)
         {
@@ -604,7 +606,8 @@ void UiSystem::set_back_swipe(float shown, float progress, Vec2 at)
         return;
     }
     const float dp = ctx->GetDensityIndependentPixelRatio();
-    const float size = 52 * dp, py = at.y * scale_;
+    const float size = 52 * dp;
+    const float py = at.y * scale_;
     // it slides out of the edge with the drag (fully out at a third of the way), then creeps along
     const float x =
         safe_[0] * scale_ - size + std::min(1.0f, progress * 3.0f) * (size + 14 * dp) + progress * 36 * dp;
@@ -961,7 +964,8 @@ nlohmann::json UiSystem::visible_elements()
 
 nlohmann::json UiSystem::dump()
 {
-    nlohmann::json docs = nlohmann::json::object(), elements = nlohmann::json::object();
+    nlohmann::json docs = nlohmann::json::object();
+    nlohmann::json elements = nlohmann::json::object();
     std::unordered_map<std::string, bool> from_shown; // id -> its entry came from a shown document
     for (const Doc& d : docs_)
     {

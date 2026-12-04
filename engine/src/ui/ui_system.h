@@ -136,7 +136,8 @@ private:
     void apply_nav(int n);
     float scale_ = 1;
     void* back_doc_ = nullptr; // the indicator's own document (Rml::ElementDocument*), made on first use
-    int vw_ = 1280, vh_ = 720;
+    int vw_ = 1280;
+    int vh_ = 720;
     DragScroll drag_scroll_;    // touch-style drag scrolling of overflow containers (ui_scroll.h)
     UiTransitions transitions_; // enter / leave transitions of documents and pop-ups (ui_transitions.h)
     std::filesystem::file_time_type ui_mtime_{};

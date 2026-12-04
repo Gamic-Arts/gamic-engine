@@ -161,7 +161,8 @@ EM_JS(int, gamic_js_speech_start, (const char* lang), {
     var r = new R();
     r.lang = UTF8ToString(lang); r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
     r.onresult = function (ev) {
-        var res = ev.results[ev.results.length - 1], alts = [];
+        var res = ev.results[ev.results.length - 1];
+        var alts = [];
         for (var i = 0; i < res.length; i++) alts.push(res[i].transcript);
         g.q.push(JSON.stringify({final: !!res.isFinal, alternatives: alts}));
     };
@@ -181,7 +182,8 @@ EM_JS(void, gamic_js_speech_stop, (int finish), {
 // clang-format off
 EM_JS(int, gamic_js_speech_take, (char* out, int cap), {
     var g = Module.gamicSpeech; if (!g || !g.q.length) return 0;
-    var s = g.q[0], n = lengthBytesUTF8(s) + 1;
+    var s = g.q[0];
+    var n = lengthBytesUTF8(s) + 1;
     if (n > cap) { g.q.shift(); return -1; }
     g.q.shift(); stringToUTF8(s, out, cap); return n;
 });

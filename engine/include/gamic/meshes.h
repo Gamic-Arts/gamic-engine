@@ -64,7 +64,8 @@ inline Mesh cone(float r = 0.5f, float h = 1, int segments = 12)
     {
         const float a0 = static_cast<float>(i) / static_cast<float>(segments) * 2 * kPi,
                     a1 = static_cast<float>(i + 1) / static_cast<float>(segments) * 2 * kPi;
-        const Vec3 p0{std::cos(a0) * r, 0, std::sin(a0) * r}, p1{std::cos(a1) * r, 0, std::sin(a1) * r};
+        const Vec3 p0{std::cos(a0) * r, 0, std::sin(a0) * r};
+        const Vec3 p1{std::cos(a1) * r, 0, std::sin(a1) * r};
         m.flat_tri(p0, Vec3{0, h, 0}, p1);
         m.flat_tri(p1, Vec3{0, 0, 0}, p0);
     }
@@ -78,11 +79,14 @@ inline Mesh torus(float R = 1, float r = 0.25f, int segments = 32, int sides = 8
     Mesh m;
     for (int i = 0; i <= segments; ++i)
     {
-        const float u = static_cast<float>(i) / static_cast<float>(segments), a = u * arc;
-        const Vec3 c{std::cos(a) * R, std::sin(a) * R, 0}, out{std::cos(a), std::sin(a), 0};
+        const float u = static_cast<float>(i) / static_cast<float>(segments);
+        const float a = u * arc;
+        const Vec3 c{std::cos(a) * R, std::sin(a) * R, 0};
+        const Vec3 out{std::cos(a), std::sin(a), 0};
         for (int j = 0; j <= sides; ++j)
         {
-            const float v = static_cast<float>(j) / static_cast<float>(sides), b = v * 2 * kPi;
+            const float v = static_cast<float>(j) / static_cast<float>(sides);
+            const float b = v * 2 * kPi;
             const Vec3 n = out * std::cos(b) + Vec3{0, 0, 1} * std::sin(b);
             m.add(c + n * r, n, {u, v});
         }
@@ -92,7 +96,8 @@ inline Mesh torus(float R = 1, float r = 0.25f, int segments = 32, int sides = 8
     {
         for (int j = 0; j < sides; ++j)
         {
-            const auto a = static_cast<uint32_t>(i) * ring + static_cast<uint32_t>(j), b = a + ring;
+            const auto a = static_cast<uint32_t>(i) * ring + static_cast<uint32_t>(j);
+            const auto b = a + ring;
             m.tri(a, b, a + 1);
             m.tri(a + 1, b, b + 1);
         }
@@ -106,10 +111,12 @@ inline Mesh sphere(float r = 0.5f, int segments = 24, int rings = 12)
     Mesh m;
     for (int y = 0; y <= rings; ++y)
     {
-        const float v = static_cast<float>(y) / static_cast<float>(rings), th = v * kPi;
+        const float v = static_cast<float>(y) / static_cast<float>(rings);
+        const float th = v * kPi;
         for (int x = 0; x <= segments; ++x)
         {
-            const float u = static_cast<float>(x) / static_cast<float>(segments), ph = u * 2 * kPi;
+            const float u = static_cast<float>(x) / static_cast<float>(segments);
+            const float ph = u * 2 * kPi;
             const Vec3 n{std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph)};
             m.add(n * r, n, {u, v});
         }
@@ -119,7 +126,8 @@ inline Mesh sphere(float r = 0.5f, int segments = 24, int rings = 12)
     {
         for (int x = 0; x < segments; ++x)
         {
-            const auto a = static_cast<uint32_t>(y) * row + static_cast<uint32_t>(x), b = a + row;
+            const auto a = static_cast<uint32_t>(y) * row + static_cast<uint32_t>(x);
+            const auto b = a + row;
             m.tri(a, a + 1, b);
             m.tri(a + 1, b + 1, b);
         }
@@ -136,8 +144,11 @@ inline Mesh box(Vec3 h = {0.5f, 0.5f, 0.5f})
     {
         for (float s : {-1.0f, 1.0f})
         {
-            const Vec3 n = axes[a] * s, u = axes[(a + 1) % 3], v = axes[(a + 2) % 3];
-            const Vec3 hu{u.x * h.x, u.y * h.y, u.z * h.z}, hv{v.x * h.x, v.y * h.y, v.z * h.z};
+            const Vec3 n = axes[a] * s;
+            const Vec3 u = axes[(a + 1) % 3];
+            const Vec3 v = axes[(a + 2) % 3];
+            const Vec3 hu{u.x * h.x, u.y * h.y, u.z * h.z};
+            const Vec3 hv{v.x * h.x, v.y * h.y, v.z * h.z};
             const Vec3 c{n.x * h.x, n.y * h.y, n.z * h.z};
             const uint32_t i0 = m.add(c - hu - hv, n, {0, 0}), i1 = m.add(c + hu - hv, n, {1, 0});
             const uint32_t i2 = m.add(c + hu + hv, n, {1, 1}), i3 = m.add(c - hu + hv, n, {0, 1});
@@ -185,7 +196,8 @@ inline Mesh tetrahedron(float r = 0.5f)
 inline Mesh icosahedron(float r = 0.5f)
 {
     Mesh m;
-    const float t = (1 + std::sqrt(5.0f)) / 2, s = r / std::sqrt(1 + t * t);
+    const float t = (1 + std::sqrt(5.0f)) / 2;
+    const float s = r / std::sqrt(1 + t * t);
     const Vec3 p[12] = {{-1, t, 0},  {1, t, 0},  {-1, -t, 0}, {1, -t, 0}, {0, -1, t},  {0, 1, t},
                         {0, -1, -t}, {0, 1, -t}, {t, 0, -1},  {t, 0, 1},  {-t, 0, -1}, {-t, 0, 1}};
     const int f[20][3] = {{0, 11, 5},  {0, 5, 1},  {0, 1, 7},  {0, 7, 10}, {0, 10, 11}, {1, 5, 9}, {5, 11, 4},

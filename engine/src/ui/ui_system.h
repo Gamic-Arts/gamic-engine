@@ -110,8 +110,9 @@ public:
     void navigate(UiNav nav) { nav_in_.push_back(static_cast<int>(nav)); }
 
     // ---- tick and draw
-    // The back swipe's indicator (input/back_swipe.h): a disc with a chevron at the left edge by the finger    // (finger: virtual px), sliding in with the drag (progress 0..1) and turning solid once letting go would go
-    // back. shown: its opacity, 0 hides it.
+    // The back swipe's indicator (input/back_swipe.h): a disc with a chevron at the left edge by the finger
+    // (virtual px), sliding in with the drag (progress 0..1) and turning solid once letting go would go back.
+    // shown: its opacity, 0 hides it.
     void set_back_swipe(float shown, float progress, Vec2 finger);
     // Feeds this tick's pointer (virtual px) and queued input and updates the documents; clicks become
     // actions(). time: the UI clock (simulation seconds).

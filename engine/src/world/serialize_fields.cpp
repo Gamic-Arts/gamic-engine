@@ -87,11 +87,11 @@ int hex_value(char digit)
     return -1;
 }
 
-// The byte written as two hex digits at text[at], or -1 if they are not hex digits.
-int hex_byte(const std::string& text, size_t at)
+// The byte written as two hex digits at text[offset], or -1 if they are not hex digits.
+int hex_byte(const std::string& text, size_t offset)
 {
-    const int high = hex_value(text[at]);
-    const int low = hex_value(text[at + 1]);
+    const int high = hex_value(text[offset]);
+    const int low = hex_value(text[offset + 1]);
     return high < 0 || low < 0 ? -1 : high * 16 + low;
 }
 
@@ -119,7 +119,7 @@ template <class T> json enum_or_number(const FieldInfo& field, T value)
 
 json hex_string(const uint8_t* bytes, uint32_t size)
 {
-    static const char* kDigits = "0123456789abcdef";
+    static constexpr char kDigits[] = "0123456789abcdef";
     std::string text;
     for (uint32_t i = 0; i < size; ++i)
     {
@@ -509,8 +509,8 @@ bool Serializer::element_from_json(const FieldInfo& field, const json& value, ui
         }
         else if (!value.is_null() && !value.is_string())
         {
-            return fail(error, std::string("expected a ") + field_type_name(field.type) + " path string, got " +
-                                   value.dump());
+            return fail(error, std::string("expected a ") + field_type_name(field.type) +
+                                   " path string, got " + value.dump());
         }
         write_raw(out, id);
         return true;
@@ -523,7 +523,8 @@ bool Serializer::element_from_json(const FieldInfo& field, const json& value, ui
     return fail(error, "unsupported field type");
 }
 
-bool Serializer::field_from_json(const FieldInfo& field, const json& value, uint8_t* base, std::string* error) const
+bool Serializer::field_from_json(const FieldInfo& field, const json& value, uint8_t* base,
+                                 std::string* error) const
 {
     uint8_t* bytes = base + field.offset;
     if (field.count <= 1 || field.type == GAMIC_FIELD_BYTES)

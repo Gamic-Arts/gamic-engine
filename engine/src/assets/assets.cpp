@@ -1,12 +1,12 @@
+// The asset registry: asset paths <-> stable handles, loading each asset once (see assets.h). Mesh geometry:
+// assets_meshes.cpp.
 #include "assets/assets.h"
 
 #include "core/log.h"
 
-#include <cgltf.h>
 #include <nlohmann/json.hpp>
 #include <stb_image.h>
 
-#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -15,238 +15,69 @@ namespace fs = std::filesystem;
 
 namespace {
 
-void add_quad(MeshData& m, Vec3 o, Vec3 u, Vec3 v, Vec3 n)
+// "opaque|alpha|additive" -> BlendMode; false for another name.
+bool parse_blend(const std::string& name, BlendMode& out)
 {
-    auto base = static_cast<uint32_t>(m.vertices.size());
-    const Vec3 p[4] = {o, o + u, o + u + v, o + v};
-    const float uv[4][2] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
-    for (int i = 0; i < 4; ++i)
+    if (name == "opaque")
     {
-        m.vertices.push_back({p[i].x, p[i].y, p[i].z, n.x, n.y, n.z, uv[i][0], uv[i][1]});
+        out = BlendMode::Opaque;
     }
-    for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+    else if (name == "alpha")
     {
-        m.indices.push_back(base + i);
+        out = BlendMode::Alpha;
     }
+    else if (name == "additive")
+    {
+        out = BlendMode::Additive;
+    }
+    else
+    {
+        return false;
+    }
+    return true;
 }
 
-// Latitude/longitude sphere; for a capsule the two hemispheres are pushed apart by half_height.
-void make_rounded(MeshData& m, float radius, float half_height)
+// "none|back|front" -> CullMode; false for another name.
+bool parse_cull(const std::string& name, CullMode& out)
 {
-    const int lon = 32, lat = 16; // lat must be even so the equator duplicates cleanly
-    for (int y = 0; y <= lat + (half_height > 0 ? 1 : 0); ++y)
+    if (name == "none")
     {
-        int ring = y > lat / 2 && half_height > 0 ? y - 1 : y; // duplicate the equator ring for capsules
-        float theta = static_cast<float>(ring) / static_cast<float>(lat) * kPi;
-        float offset = half_height > 0 ? (y <= lat / 2 ? half_height : -half_height) : 0.0f;
-        for (int x = 0; x <= lon; ++x)
-        {
-            float phi = static_cast<float>(x) / static_cast<float>(lon) * 2 * kPi;
-            Vec3 n{std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi)};
-            Vec3 p = n * radius + Vec3{0, offset, 0};
-            float v = 0.5f - p.y / (2 * (radius + half_height));
-            m.vertices.push_back({p.x, p.y, p.z, n.x, n.y, n.z, static_cast<float>(x) / lon, v});
-        }
+        out = CullMode::None;
     }
-    int rows = lat + (half_height > 0 ? 1 : 0);
-    for (int y = 0; y < rows; ++y)
+    else if (name == "back")
     {
-        for (int x = 0; x < lon; ++x)
-        {
-            uint32_t a = static_cast<uint32_t>(y * (lon + 1) + x), b = a + lon + 1;
-            for (uint32_t i : {a, a + 1, b, a + 1, b + 1, b})
-            {
-                m.indices.push_back(i);
-            }
-        }
+        out = CullMode::Back;
     }
-}
-
-void compute_flat_normals(MeshData& m)
-{
-    MeshData out;
-    for (size_t i = 0; i + 2 < m.indices.size(); i += 3)
+    else if (name == "front")
     {
-        const MeshVertex& a = m.vertices[m.indices[i]];
-        const MeshVertex& b = m.vertices[m.indices[i + 1]];
-        const MeshVertex& c = m.vertices[m.indices[i + 2]];
-        Vec3 n = normalize_or_zero(
-            cross(Vec3{b.px - a.px, b.py - a.py, b.pz - a.pz}, Vec3{c.px - a.px, c.py - a.py, c.pz - a.pz}));
-        for (const MeshVertex* v : {&a, &b, &c})
-        {
-            MeshVertex nv = *v;
-            nv.nx = n.x, nv.ny = n.y, nv.nz = n.z;
-            out.indices.push_back(static_cast<uint32_t>(out.vertices.size()));
-            out.vertices.push_back(nv);
-        }
+        out = CullMode::Front;
     }
-    m = std::move(out);
+    else
+    {
+        return false;
+    }
+    return true;
 }
 
 } // namespace
 
-bool Assets::builtin_mesh(const std::string& name, MeshData& m)
+uint32_t Assets::Table::add(const std::string& path)
 {
-    m = {};
-    if (name == "cube")
-    {
-        const float h = 0.5f;
-        add_quad(m, {-h, -h, h}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1});   // +Z
-        add_quad(m, {h, -h, -h}, {-1, 0, 0}, {0, 1, 0}, {0, 0, -1}); // -Z
-        add_quad(m, {h, -h, h}, {0, 0, -1}, {0, 1, 0}, {1, 0, 0});   // +X
-        add_quad(m, {-h, -h, -h}, {0, 0, 1}, {0, 1, 0}, {-1, 0, 0}); // -X
-        add_quad(m, {-h, h, h}, {1, 0, 0}, {0, 0, -1}, {0, 1, 0});   // +Y
-        add_quad(m, {-h, -h, -h}, {1, 0, 0}, {0, 0, 1}, {0, -1, 0}); // -Y
-        return true;
-    }
-    if (name == "plane")
-    {
-        add_quad(m, {-0.5f, 0, 0.5f}, {1, 0, 0}, {0, 0, -1}, {0, 1, 0});
-        return true;
-    }
-    if (name == "sphere")
-    {
-        make_rounded(m, 0.5f, 0.0f);
-        return true;
-    }
-    if (name == "capsule")
-    {
-        make_rounded(m, 0.5f, 0.5f);
-        return true;
-    }
-    return false;
+    const auto id = static_cast<uint32_t>(paths.size());
+    paths.push_back(path);
+    ids[path] = id;
+    return id;
 }
 
-bool Assets::load_gltf(const std::string& path, MeshData& out, std::string* error)
+uint32_t Assets::Table::fail(const std::string& path, const std::string& message, std::string* error)
 {
-    out = {};
-    cgltf_options options{};
-    cgltf_data* data = nullptr;
-    if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success)
+    GAMIC_ERROR("assets", "%s", message.c_str());
+    failures[path] = message;
+    if (error)
     {
-        if (error)
-        {
-            *error = "cannot parse glTF " + path;
-        }
-        return false;
+        *error = message;
     }
-    if (cgltf_load_buffers(&options, data, path.c_str()) != cgltf_result_success)
-    {
-        cgltf_free(data);
-        if (error)
-        {
-            *error = "cannot load glTF buffers for " + path;
-        }
-        return false;
-    }
-    bool need_normals = false;
-    for (cgltf_size ni = 0; ni < data->nodes_count; ++ni)
-    {
-        const cgltf_node& node = data->nodes[ni];
-        if (!node.mesh)
-        {
-            continue;
-        }
-        float world[16];
-        cgltf_node_transform_world(&node, world);
-        Mat4 M;
-        for (int i = 0; i < 16; ++i)
-        {
-            M.m[i] = world[i];
-        }
-        for (cgltf_size pi = 0; pi < node.mesh->primitives_count; ++pi)
-        {
-            const cgltf_primitive& prim = node.mesh->primitives[pi];
-            if (prim.type != cgltf_primitive_type_triangles)
-            {
-                continue;
-            }
-            const cgltf_accessor *pos = nullptr, *nrm = nullptr, *uv = nullptr, *col = nullptr;
-            for (cgltf_size a = 0; a < prim.attributes_count; ++a)
-            {
-                const cgltf_attribute& attr = prim.attributes[a];
-                if (attr.type == cgltf_attribute_type_color && attr.index == 0)
-                {
-                    col = attr.data;
-                }
-                if (attr.type == cgltf_attribute_type_position)
-                {
-                    pos = attr.data;
-                }
-                else if (attr.type == cgltf_attribute_type_normal)
-                {
-                    nrm = attr.data;
-                }
-                else if (attr.type == cgltf_attribute_type_texcoord && attr.index == 0)
-                {
-                    uv = attr.data;
-                }
-            }
-            if (!pos)
-            {
-                continue;
-            }
-            need_normals = need_normals || !nrm;
-            auto base = static_cast<uint32_t>(out.vertices.size());
-            for (cgltf_size v = 0; v < pos->count; ++v)
-            {
-                float p[3] = {0, 0, 0}, n[3] = {0, 1, 0}, t[2] = {0, 0};
-                cgltf_accessor_read_float(pos, v, p, 3);
-                if (nrm)
-                {
-                    cgltf_accessor_read_float(nrm, v, n, 3);
-                }
-                if (uv)
-                {
-                    cgltf_accessor_read_float(uv, v, t, 2);
-                }
-                Vec3 wp = transform_point(M, {p[0], p[1], p[2]});
-                Vec3 wn = normalize_or_zero(Vec3{M.at(0, 0) * n[0] + M.at(0, 1) * n[1] + M.at(0, 2) * n[2],
-                                                 M.at(1, 0) * n[0] + M.at(1, 1) * n[1] + M.at(1, 2) * n[2],
-                                                 M.at(2, 0) * n[0] + M.at(2, 1) * n[1] + M.at(2, 2) * n[2]});
-                MeshVertex mv{wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, t[0], t[1]};
-                if (col)
-                {
-                    float c[4] = {1, 1, 1, 1};
-                    cgltf_accessor_read_float(col, v, c, col->type == cgltf_type_vec3 ? 3 : 4);
-                    for (int k = 0; k < 4; ++k)
-                    {
-                        mv.rgba[k] = static_cast<uint8_t>(std::clamp(c[k], 0.0f, 1.0f) * 255.0f + 0.5f);
-                    }
-                }
-                out.vertices.push_back(mv);
-            }
-            if (prim.indices)
-            {
-                for (cgltf_size i = 0; i < prim.indices->count; ++i)
-                {
-                    out.indices.push_back(base +
-                                          static_cast<uint32_t>(cgltf_accessor_read_index(prim.indices, i)));
-                }
-            }
-            else
-            {
-                for (cgltf_size i = 0; i < pos->count; ++i)
-                {
-                    out.indices.push_back(base + static_cast<uint32_t>(i));
-                }
-            }
-        }
-    }
-    cgltf_free(data);
-    if (out.vertices.empty())
-    {
-        if (error)
-        {
-            *error = "glTF " + path + " contains no triangle meshes";
-        }
-        return false;
-    }
-    if (need_normals)
-    {
-        compute_flat_normals(out);
-    }
-    return true;
+    return 0;
 }
 
 std::string Assets::full_path(const std::string& rel) const
@@ -254,65 +85,100 @@ std::string Assets::full_path(const std::string& rel) const
     return (fs::path(assets_dir_) / rel).string();
 }
 
-uint32_t Assets::lookup(Table& t, const std::string& path, std::string* error, bool& found)
+uint32_t Assets::lookup(Table& table, const std::string& path, std::string* error, bool& found)
 {
     found = false;
-    if (auto it = t.ids.find(path); it != t.ids.end())
+    if (auto it = table.ids.find(path); it != table.ids.end())
     {
         found = true;
         return it->second;
     }
-    if (auto it = t.failures.find(path); it != t.failures.end())
+    if (auto it = table.failures.find(path); it != table.failures.end())
     {
         found = true;
         if (error)
         {
             *error = it->second;
         }
-        return 0;
     }
     return 0;
 }
 
 uint32_t Assets::texture(const std::string& path, std::string* error)
 {
-    bool found;
+    bool found = false;
     uint32_t id = lookup(textures_, path, error, found);
     if (found)
     {
         return id;
     }
-    int w = 0, h = 0, n = 0;
-    stbi_uc* pixels = stbi_load(full_path(path).c_str(), &w, &h, &n, 4);
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    stbi_uc* pixels = stbi_load(full_path(path).c_str(), &width, &height, &channels, 4);
     if (!pixels)
     {
-        std::string msg =
-            "texture \"" + path + "\": " + stbi_failure_reason() + " (looked at " + full_path(path) + ")";
-        GAMIC_ERROR("assets", "%s", msg.c_str());
-        textures_.failures[path] = msg;
-        if (error)
-        {
-            *error = msg;
-        }
-        return 0;
+        return textures_.fail(path,
+                              "texture \"" + path + "\": " + stbi_failure_reason() + " (looked at " +
+                                  full_path(path) + ")",
+                              error);
     }
-    id = static_cast<uint32_t>(textures_.paths.size());
-    textures_.paths.push_back(path);
-    textures_.ids[path] = id;
-    renderer_.set_texture(id, pixels, w, h);
+    id = textures_.add(path);
+    renderer_.set_texture(id, pixels, width, height);
     if (texture_sizes_.size() <= id)
     {
         texture_sizes_.resize(id + 1, Vec2{0, 0});
     }
-    texture_sizes_[id] = Vec2{static_cast<float>(w), static_cast<float>(h)};
+    texture_sizes_[id] = Vec2{static_cast<float>(width), static_cast<float>(height)};
     stbi_image_free(pixels);
-    GAMIC_DEBUG("assets", "texture %u = %s (%dx%d)", id, path.c_str(), w, h);
+    GAMIC_DEBUG("assets", "texture %u = %s (%dx%d)", id, path.c_str(), width, height);
+    return id;
+}
+
+// A "gen:" mesh nobody created yet: an error, except under --validate (the game would create it at runtime).
+uint32_t Assets::missing_generated_mesh(const std::string& path, std::string* error)
+{
+    if (placeholder_gen_)
+    {
+        return meshes_.add(path);
+    }
+    if (error)
+    {
+        *error = "generated mesh \"" + path + "\" doesn't exist yet: the game must call create_mesh(\"" +
+                 path.substr(4) + "\", ...) before anything refers to it";
+    }
+    return 0;
+}
+
+// Loads a glTF file that has a skin. Sets handled when it was skinned (or failed); otherwise the caller loads
+// it as a static mesh.
+uint32_t Assets::load_skinned_mesh(const std::string& path, std::string* error, bool& handled)
+{
+    SkinnedMeshData skinned;
+    auto skeleton = std::make_unique<Skeleton>();
+    bool is_skinned = false;
+    std::string load_error;
+    handled = true;
+    if (!load_gltf_skinned(full_path(path), skinned, *skeleton, &is_skinned, &load_error))
+    {
+        return meshes_.fail(path, load_error, error);
+    }
+    if (!is_skinned)
+    {
+        handled = false;
+        return 0;
+    }
+    const uint32_t id = meshes_.add(path);
+    renderer_.set_skinned_mesh(id, skinned);
+    GAMIC_DEBUG("assets", "skinned mesh %u = %s (%zu verts, %zu joints, clips: %s)", id, path.c_str(),
+                skinned.vertices.size(), skeleton->joints.size(), skeleton->clip_names().c_str());
+    skeletons_[id] = std::move(skeleton);
     return id;
 }
 
 uint32_t Assets::mesh(const std::string& path, std::string* error)
 {
-    bool found;
+    bool found = false;
     uint32_t id = lookup(meshes_, path, error, found);
     if (found)
     {
@@ -320,78 +186,33 @@ uint32_t Assets::mesh(const std::string& path, std::string* error)
     }
     if (path.rfind("gen:", 0) == 0)
     {
-        if (placeholder_gen_)
+        return missing_generated_mesh(path, error);
+    }
+    const bool builtin = path.rfind("builtin:", 0) == 0;
+    if (!builtin)
+    {
+        bool handled = false;
+        id = load_skinned_mesh(path, error, handled);
+        if (handled)
         {
-            // --validate: the game would create it at runtime
-            id = static_cast<uint32_t>(meshes_.paths.size());
-            meshes_.paths.push_back(path);
-            meshes_.ids[path] = id;
             return id;
         }
-        std::string err = "generated mesh \"" + path +
-                          "\" doesn't exist yet: the game must call create_mesh(\"" + path.substr(4) +
-                          "\", ...) before anything refers to it";
-        if (error)
-        {
-            *error = err;
-        }
-        return 0;
     }
     MeshData data;
-    std::string err;
-    bool ok;
-    if (path.rfind("builtin:", 0) != 0)
+    std::string load_error;
+    if (builtin && !builtin_mesh(path.substr(8), data))
     {
-        SkinnedMeshData skinned;
-        auto sk = std::make_unique<Skeleton>();
-        bool is_skinned = false;
-        if (!load_gltf_skinned(full_path(path), skinned, *sk, &is_skinned, &err))
-        {
-            GAMIC_ERROR("assets", "mesh: %s", err.c_str());
-            meshes_.failures[path] = err;
-            if (error)
-            {
-                *error = err;
-            }
-            return 0;
-        }
-        if (is_skinned)
-        {
-            id = static_cast<uint32_t>(meshes_.paths.size());
-            meshes_.paths.push_back(path);
-            meshes_.ids[path] = id;
-            renderer_.set_skinned_mesh(id, skinned);
-            GAMIC_DEBUG("assets", "skinned mesh %u = %s (%zu verts, %zu joints, clips: %s)", id, path.c_str(),
-                        skinned.vertices.size(), sk->joints.size(), sk->clip_names().c_str());
-            skeletons_[id] = std::move(sk);
-            return id;
-        }
+        load_error = "unknown builtin mesh \"" + path + "\" (builtin:cube|plane|sphere|capsule)";
     }
-    if (path.rfind("builtin:", 0) == 0)
+    if (!builtin)
     {
-        ok = builtin_mesh(path.substr(8), data);
-        if (!ok)
-        {
-            err = "unknown builtin mesh \"" + path + "\" (builtin:cube|plane|sphere|capsule)";
-        }
+        load_gltf(full_path(path), data, &load_error);
     }
-    else
+    if (!load_error.empty())
     {
-        ok = load_gltf(full_path(path), data, &err);
+        return meshes_.fail(path, load_error, error);
     }
-    if (!ok)
-    {
-        GAMIC_ERROR("assets", "mesh: %s", err.c_str());
-        meshes_.failures[path] = err;
-        if (error)
-        {
-            *error = err;
-        }
-        return 0;
-    }
-    id = static_cast<uint32_t>(meshes_.paths.size());
-    meshes_.paths.push_back(path);
-    meshes_.ids[path] = id;
+    id = meshes_.add(path);
     renderer_.set_mesh(id, data);
     GAMIC_DEBUG("assets", "mesh %u = %s (%zu verts, %zu tris)", id, path.c_str(), data.vertices.size(),
                 data.indices.size() / 3);
@@ -400,27 +221,19 @@ uint32_t Assets::mesh(const std::string& path, std::string* error)
 
 uint32_t Assets::sound(const std::string& path, std::string* error)
 {
-    bool found;
+    bool found = false;
     uint32_t id = lookup(sounds_, path, error, found);
     if (found)
     {
         return id;
     }
-    std::error_code ec;
-    if (!fs::exists(full_path(path), ec))
+    std::error_code exists_error;
+    if (!fs::exists(full_path(path), exists_error))
     {
-        std::string msg = "sound \"" + path + "\" not found (looked at " + full_path(path) + ")";
-        GAMIC_ERROR("assets", "%s", msg.c_str());
-        sounds_.failures[path] = msg;
-        if (error)
-        {
-            *error = msg;
-        }
-        return 0;
+        return sounds_.fail(path, "sound \"" + path + "\" not found (looked at " + full_path(path) + ")",
+                            error);
     }
-    id = static_cast<uint32_t>(sounds_.paths.size());
-    sounds_.paths.push_back(path);
-    sounds_.ids[path] = id;
+    id = sounds_.add(path);
     sound_full_paths_.push_back(full_path(path));
     return id;
 }
@@ -433,40 +246,41 @@ const Skeleton* Assets::skeleton(uint32_t mesh_id) const
 
 const Skeleton* Assets::clip_source(uint32_t mesh_id, uint32_t library_id)
 {
-    const Skeleton* sk = skeleton(mesh_id);
-    if (!sk || !library_id || library_id == mesh_id)
+    const Skeleton* own = skeleton(mesh_id);
+    if (!own || !library_id || library_id == mesh_id)
     {
-        return sk;
+        return own;
     }
     const uint64_t key = (uint64_t(mesh_id) << 32) | library_id;
     if (auto it = retargeted_.find(key); it != retargeted_.end())
     {
         return it->second.get();
     }
-    const Skeleton* lib = skeleton(library_id);
-    if (!lib)
+    const Skeleton* library = skeleton(library_id);
+    if (!library)
     {
         GAMIC_WARN("assets", "Animator.library %s is not a skinned glTF: playing %s's own clips",
                    path_of(GAMIC_FIELD_MESH, library_id).c_str(), path_of(GAMIC_FIELD_MESH, mesh_id).c_str());
-        return sk;
+        return own;
     }
-    auto out = std::make_unique<Skeleton>();
+    // the library's clips, with each channel pointed at the joint of the same name on this mesh
+    auto retargeted = std::make_unique<Skeleton>();
     size_t dropped = 0;
-    for (const AnimClip& c : lib->clips)
+    for (const AnimClip& clip : library->clips)
     {
-        AnimClip rc{c.name, c.duration, {}};
-        for (const AnimChannel& ch : c.channels)
+        AnimClip copy{clip.name, clip.duration, {}};
+        for (const AnimChannel& channel : clip.channels)
         {
-            const int j = sk->joint(lib->joints[ch.joint].name.c_str());
-            if (j < 0)
+            const int joint = own->joint(library->joints[channel.joint].name.c_str());
+            if (joint < 0)
             {
                 ++dropped;
                 continue;
             }
-            rc.channels.push_back(ch);
-            rc.channels.back().joint = j;
+            copy.channels.push_back(channel);
+            copy.channels.back().joint = joint;
         }
-        out->clips.push_back(std::move(rc));
+        retargeted->clips.push_back(std::move(copy));
     }
     if (dropped)
     {
@@ -474,7 +288,7 @@ const Skeleton* Assets::clip_source(uint32_t mesh_id, uint32_t library_id)
                    path_of(GAMIC_FIELD_MESH, library_id).c_str(), path_of(GAMIC_FIELD_MESH, mesh_id).c_str(),
                    dropped);
     }
-    return (retargeted_[key] = std::move(out)).get();
+    return (retargeted_[key] = std::move(retargeted)).get();
 }
 
 const std::string& Assets::sound_full_path(uint32_t id) const
@@ -488,144 +302,100 @@ uint32_t Assets::reserve_texture(const std::string& name)
     {
         return it->second;
     }
-    const auto id = static_cast<uint32_t>(textures_.paths.size());
-    textures_.paths.push_back(name);
-    textures_.ids[name] = id;
-    return id;
+    return textures_.add(name);
 }
 
 uint32_t Assets::create_mesh(const std::string& name, const MeshData& data, std::string* error)
 {
     const std::string path = "gen:" + name;
+    std::string problem;
     if (name.empty() || data.vertices.empty() || data.indices.empty() || data.indices.size() % 3 != 0)
     {
-        std::string err = "create_mesh(\"" + name +
-                          "\"): need a name, vertices and a multiple of 3 indices (got " +
-                          std::to_string(data.vertices.size()) + " vertices, " +
-                          std::to_string(data.indices.size()) + " indices)";
-        GAMIC_ERROR("assets", "%s", err.c_str());
+        problem = "need a name, vertices and a multiple of 3 indices (got " +
+                  std::to_string(data.vertices.size()) + " vertices, " + std::to_string(data.indices.size()) +
+                  " indices)";
+    }
+    for (uint32_t index : data.indices)
+    {
+        if (problem.empty() && index >= data.vertices.size())
+        {
+            problem = "index " + std::to_string(index) + " is out of range (" +
+                      std::to_string(data.vertices.size()) + " vertices)";
+        }
+    }
+    if (!problem.empty())
+    {
+        const std::string message = "create_mesh(\"" + name + "\"): " + problem;
+        GAMIC_ERROR("assets", "%s", message.c_str());
         if (error)
         {
-            *error = err;
+            *error = message;
         }
         return 0;
     }
-    for (uint32_t i : data.indices)
-    {
-        if (i >= data.vertices.size())
-        {
-            std::string err = "create_mesh(\"" + name + "\"): index " + std::to_string(i) +
-                              " is out of range (" + std::to_string(data.vertices.size()) + " vertices)";
-            GAMIC_ERROR("assets", "%s", err.c_str());
-            if (error)
-            {
-                *error = err;
-            }
-            return 0;
-        }
-    }
-    uint32_t id;
-    if (auto it = meshes_.ids.find(path); it != meshes_.ids.end())
-    {
-        id = it->second;
-    }
-    else
-    {
-        id = static_cast<uint32_t>(meshes_.paths.size());
-        meshes_.paths.push_back(path);
-        meshes_.ids[path] = id;
-    }
+    auto it = meshes_.ids.find(path);
+    const uint32_t id = it != meshes_.ids.end() ? it->second : meshes_.add(path);
     renderer_.set_mesh(id, data);
     return id;
 }
 
 uint32_t Assets::material(const std::string& path, std::string* error)
 {
-    bool found;
+    bool found = false;
     uint32_t id = lookup(materials_, path, error, found);
     if (found)
     {
         return id;
     }
-    auto fail = [&](const std::string& msg) -> uint32_t
+    const std::string label = "material \"" + path + "\"";
+    std::ifstream file(full_path(path));
+    if (!file)
     {
-        GAMIC_ERROR("assets", "%s", msg.c_str());
-        materials_.failures[path] = msg;
-        if (error)
-        {
-            *error = msg;
-        }
-        return 0;
-    };
-    std::ifstream in(full_path(path));
-    if (!in)
-    {
-        return fail("material \"" + path + "\" not found (looked at " + full_path(path) + ")");
+        return materials_.fail(path, label + " not found (looked at " + full_path(path) + ")", error);
     }
-    nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
-    if (j.is_discarded() || !j.is_object())
+    const nlohmann::json doc = nlohmann::json::parse(file, nullptr, false);
+    if (doc.is_discarded() || !doc.is_object())
     {
-        return fail("material \"" + path + "\": invalid JSON");
+        return materials_.fail(path, label + ": invalid JSON", error);
     }
-    MaterialDesc d;
-    d.name = path;
-    const std::string shader = j.value("shader", "");
-    if (shader.empty())
+    for (const auto& item : doc.items())
     {
-        return fail("material \"" + path + "\": missing \"shader\" (path to a .wgsl file under assets/)");
-    }
-    d.shader_path = full_path(shader);
-    d.post = j.value("post", false);
-    const std::string blend = j.value("blend", "opaque");
-    if (blend == "opaque")
-    {
-        d.blend = BlendMode::Opaque;
-    }
-    else if (blend == "alpha")
-    {
-        d.blend = BlendMode::Alpha;
-    }
-    else if (blend == "additive")
-    {
-        d.blend = BlendMode::Additive;
-    }
-    else
-    {
-        return fail("material \"" + path + "\": unknown blend \"" + blend + "\" (opaque|alpha|additive)");
-    }
-    const std::string cull = j.value("cull", "none");
-    if (cull == "none")
-    {
-        d.cull = CullMode::None;
-    }
-    else if (cull == "back")
-    {
-        d.cull = CullMode::Back;
-    }
-    else if (cull == "front")
-    {
-        d.cull = CullMode::Front;
-    }
-    else
-    {
-        return fail("material \"" + path + "\": unknown cull \"" + cull + "\" (none|back|front)");
-    }
-    d.depth_test = j.value("depth_test", true);
-    d.depth_write = j.value("depth_write", d.blend == BlendMode::Opaque);
-    for (const auto& [key, _] : j.items())
-    {
+        const std::string& key = item.key();
         if (key != "shader" && key != "post" && key != "blend" && key != "cull" && key != "depth_test" &&
             key != "depth_write")
         {
-            return fail("material \"" + path + "\": unknown key \"" + key +
-                        "\" (shader, post, blend, cull, depth_test, depth_write)");
+            return materials_.fail(path,
+                                   label + ": unknown key \"" + key +
+                                       "\" (shader, post, blend, cull, depth_test, depth_write)",
+                                   error);
         }
     }
-    id = static_cast<uint32_t>(materials_.paths.size());
-    materials_.paths.push_back(path);
-    materials_.ids[path] = id;
-    renderer_.set_material(id, d,
-                           nullptr); // compile errors are logged; the id stays valid (hot reload can fix it)
+    MaterialDesc desc;
+    desc.name = path;
+    const std::string shader = doc.value("shader", "");
+    if (shader.empty())
+    {
+        return materials_.fail(path, label + ": missing \"shader\" (path to a .wgsl file under assets/)",
+                               error);
+    }
+    desc.shader_path = full_path(shader);
+    desc.post = doc.value("post", false);
+    const std::string blend = doc.value("blend", "opaque");
+    if (!parse_blend(blend, desc.blend))
+    {
+        return materials_.fail(path, label + ": unknown blend \"" + blend + "\" (opaque|alpha|additive)",
+                               error);
+    }
+    const std::string cull = doc.value("cull", "none");
+    if (!parse_cull(cull, desc.cull))
+    {
+        return materials_.fail(path, label + ": unknown cull \"" + cull + "\" (none|back|front)", error);
+    }
+    desc.depth_test = doc.value("depth_test", true);
+    desc.depth_write = doc.value("depth_write", desc.blend == BlendMode::Opaque);
+    id = materials_.add(path);
+    // shader compile errors are logged; the id stays valid so hot reload can fix the shader
+    renderer_.set_material(id, desc, nullptr);
     return id;
 }
 
@@ -650,13 +420,25 @@ uint32_t Assets::resolve(GamicFieldType kind, const std::string& path, std::stri
     }
 }
 
+const Assets::Table& Assets::table(GamicFieldType kind) const
+{
+    switch (kind)
+    {
+    case GAMIC_FIELD_TEXTURE:
+        return textures_;
+    case GAMIC_FIELD_MESH:
+        return meshes_;
+    case GAMIC_FIELD_MATERIAL:
+        return materials_;
+    default:
+        return sounds_;
+    }
+}
+
 std::string Assets::path_of(GamicFieldType kind, uint32_t id) const
 {
-    const Table* t = kind == GAMIC_FIELD_TEXTURE    ? &textures_
-                     : kind == GAMIC_FIELD_MESH     ? &meshes_
-                     : kind == GAMIC_FIELD_MATERIAL ? &materials_
-                                                    : &sounds_;
-    return id < t->paths.size() ? t->paths[id] : "<invalid " + std::to_string(id) + ">";
+    const Table& paths = table(kind);
+    return id < paths.paths.size() ? paths.paths[id] : "<invalid " + std::to_string(id) + ">";
 }
 
 } // namespace gamic

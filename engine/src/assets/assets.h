@@ -26,6 +26,9 @@ public:
         : renderer_(renderer), assets_dir_(std::move(assets_dir))
     {}
 
+    // The handle for an asset path (relative to assets/), loading it on first use. Returns 0 and sets error
+    // (optional) when it can't be loaded; a failure is logged once and remembered. texture: PNG/JPG; mesh:
+    // see above; sound: any file the audio backend decodes (checked to exist); material: a JSON material.
     uint32_t texture(const std::string& path, std::string* error = nullptr);
     uint32_t mesh(const std::string& path, std::string* error = nullptr);
     uint32_t sound(const std::string& path, std::string* error = nullptr);
@@ -38,7 +41,7 @@ public:
         return id < texture_sizes_.size() ? texture_sizes_[id] : Vec2{0, 0};
     }
     // --validate loads scenes without running the game, so "gen:" meshes are accepted as placeholders.
-    void set_placeholder_generated_meshes(bool on) { placeholder_gen_ = on; }
+    void set_placeholder_generated_meshes(bool enabled) { placeholder_gen_ = enabled; }
     // Registers (or replaces) "gen:<name>" with runtime geometry; returns its id or 0 with an error.
     uint32_t create_mesh(const std::string& name, const MeshData& data, std::string* error = nullptr);
 
@@ -49,28 +52,45 @@ public:
     // Null when the mesh is not skinned.
     const Skeleton* clip_source(uint32_t mesh_id, uint32_t library_id);
 
+    // The absolute path of a path relative to assets/.
     std::string full_path(const std::string& rel) const;
+    // The absolute path of a loaded sound ("" for an unknown id).
     const std::string& sound_full_path(uint32_t id) const;
 
     uint32_t resolve(GamicFieldType kind, const std::string& path, std::string* error) override;
     std::string path_of(GamicFieldType kind, uint32_t id) const override;
 
-    // Generates the CPU data for a builtin mesh (exposed for tests).
+    // Generates the CPU data for a builtin mesh ("cube", "plane", "sphere", "capsule"); false for another
+    // name.
     static bool builtin_mesh(const std::string& name, MeshData& out);
+    // Loads every triangle primitive of a glTF file into one mesh, in world space (node transforms applied).
     static bool load_gltf(const std::string& full_path, MeshData& out, std::string* error);
 
 private:
+    // One kind of asset: id -> path, path -> id, and the paths that failed (with why).
     struct Table
     {
         std::vector<std::string> paths{""}; // index = id; [0] = none
         std::unordered_map<std::string, uint32_t> ids;
-        std::unordered_map<std::string, std::string> failures; // path -> error (logged once)
+        std::unordered_map<std::string, std::string> failures;
+
+        // Assigns the next id to path.
+        uint32_t add(const std::string& path);
+        // Logs message, remembers it for path, copies it into error and returns 0.
+        uint32_t fail(const std::string& path, const std::string& message, std::string* error);
     };
-    uint32_t lookup(Table& t, const std::string& path, std::string* error, bool& found);
+    // The id of a path already loaded (found = true) or already failed (found = true, returns 0 with error).
+    uint32_t lookup(Table& table, const std::string& path, std::string* error, bool& found);
+    const Table& table(GamicFieldType kind) const;
+    uint32_t missing_generated_mesh(const std::string& path, std::string* error);
+    uint32_t load_skinned_mesh(const std::string& path, std::string* error, bool& handled);
 
     Renderer& renderer_;
     std::string assets_dir_;
-    Table textures_, meshes_, sounds_, materials_;
+    Table textures_;
+    Table meshes_;
+    Table sounds_;
+    Table materials_;
     std::vector<Vec2> texture_sizes_{Vec2{0, 0}};
     bool placeholder_gen_ = false;
     std::vector<std::string> sound_full_paths_{""};

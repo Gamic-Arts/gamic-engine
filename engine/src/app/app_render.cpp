@@ -246,8 +246,8 @@ bool App::render_frame(float alpha, const std::string& screenshot_path)
             }
             if (sk->has_springs)
             {
-                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f, model, spring_dt, springs_[e], pose,
-                                      globals, fade, ik);
+                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f,
+                                      SpringFrame{model, spring_dt, &springs_[e]}, pose, globals, fade, ik);
             }
             else
             {

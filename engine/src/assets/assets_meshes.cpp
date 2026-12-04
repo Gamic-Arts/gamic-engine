@@ -74,12 +74,13 @@ void compute_flat_normals(MeshData& mesh)
     MeshData out;
     for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
     {
-        const MeshVertex& a = mesh.vertices[mesh.indices[i]];
-        const MeshVertex& b = mesh.vertices[mesh.indices[i + 1]];
-        const MeshVertex& c = mesh.vertices[mesh.indices[i + 2]];
-        const Vec3 normal = normalize_or_zero(
-            cross(Vec3{b.px - a.px, b.py - a.py, b.pz - a.pz}, Vec3{c.px - a.px, c.py - a.py, c.pz - a.pz}));
-        for (const MeshVertex* corner : {&a, &b, &c})
+        const MeshVertex& first = mesh.vertices[mesh.indices[i]];
+        const MeshVertex& second = mesh.vertices[mesh.indices[i + 1]];
+        const MeshVertex& third = mesh.vertices[mesh.indices[i + 2]];
+        const Vec3 normal =
+            normalize_or_zero(cross(Vec3{second.px - first.px, second.py - first.py, second.pz - first.pz},
+                                    Vec3{third.px - first.px, third.py - first.py, third.pz - first.pz}));
+        for (const MeshVertex* corner : {&first, &second, &third})
         {
             MeshVertex vertex = *corner;
             vertex.nx = normal.x;

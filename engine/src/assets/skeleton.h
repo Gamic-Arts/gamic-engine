@@ -140,10 +140,18 @@ struct SpringState
     std::vector<Vec3> previous; // and where it was the frame before (its velocity)
     bool ready = false;
 };
-// evaluate_pose plus the skeleton's spring joints, simulated for `dt` seconds in world space (`model` is the
-// entity's matrix, so walking swings them). Render-only: never feeds back into the simulation.
-void evaluate_pose_springs(const Skeleton& skeleton, const AnimClip* clip, float time, const Mat4& model,
-                           float dt, SpringState& state, std::vector<Mat4>& out,
+// The frame's input to the springs: the entity's matrix (so walking swings them), the time since the last
+// frame in seconds, and the entity's spring state.
+struct SpringFrame
+{
+    Mat4 model;
+    float dt = 0;
+    SpringState* state = nullptr;
+};
+// evaluate_pose plus the skeleton's spring joints, simulated for frame.dt seconds in world space.
+// Render-only: never feeds back into the simulation.
+void evaluate_pose_springs(const Skeleton& skeleton, const AnimClip* clip, float time,
+                           const SpringFrame& frame, std::vector<Mat4>& out,
                            std::vector<Mat4>* globals = nullptr, const PoseFade& fade = {},
                            const PoseIk& ik = {});
 

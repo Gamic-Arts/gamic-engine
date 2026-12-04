@@ -69,13 +69,14 @@ void sample(const AnimChannel& channel, float time, Joint& joint)
         fraction = 0;
     }
     const float* from = &channel.values[key * stride + offset];
-    const float* to = key + 1 < channel.times.size() ? &channel.values[(key + 1) * stride + offset] : from;
+    const float* next = key + 1 < channel.times.size() ? &channel.values[(key + 1) * stride + offset] : from;
     if (channel.path == AnimChannel::Rotation)
     {
-        joint.rotation = slerp({from[0], from[1], from[2], from[3]}, {to[0], to[1], to[2], to[3]}, fraction);
+        joint.rotation =
+            slerp({from[0], from[1], from[2], from[3]}, {next[0], next[1], next[2], next[3]}, fraction);
         return;
     }
-    const Vec3 value = lerp(Vec3{from[0], from[1], from[2]}, Vec3{to[0], to[1], to[2]}, fraction);
+    const Vec3 value = lerp(Vec3{from[0], from[1], from[2]}, Vec3{next[0], next[1], next[2]}, fraction);
     (channel.path == AnimChannel::Translation ? joint.translation : joint.scale) = value;
 }
 
@@ -348,17 +349,18 @@ int Skeleton::joint(const char* name) const
     return -1;
 }
 
-void evaluate_pose_springs(const Skeleton& skeleton, const AnimClip* clip, float time, const Mat4& model,
-                           float dt, SpringState& state, std::vector<Mat4>& out, std::vector<Mat4>* globals,
+void evaluate_pose_springs(const Skeleton& skeleton, const AnimClip* clip, float time,
+                           const SpringFrame& frame, std::vector<Mat4>& out, std::vector<Mat4>* globals,
                            const PoseFade& fade, const PoseIk& ik)
 {
+    SpringState& state = *frame.state;
     std::vector<Joint> pose = sample_pose(skeleton, clip, time, fade);
     const size_t count = pose.size();
     if (state.tail.size() != count)
     {
         state = SpringState{std::vector<Vec3>(count), std::vector<Vec3>(count), false};
     }
-    dt = std::clamp(dt, 0.0f, kMaxSpringStep);
+    const float dt = std::clamp(frame.dt, 0.0f, kMaxSpringStep);
     std::vector<Mat4> global(count);
     for (int i : skeleton.order)
     {
@@ -366,7 +368,7 @@ void evaluate_pose_springs(const Skeleton& skeleton, const AnimClip* clip, float
         const Mat4 parent = joint.parent >= 0 ? global[joint.parent] : joint.base;
         if (joint.spring)
         {
-            step_spring(pose, i, model * parent, dt, state, joint);
+            step_spring(pose, i, frame.model * parent, dt, state, joint);
         }
         global[i] = parent * local_matrix(joint);
     }

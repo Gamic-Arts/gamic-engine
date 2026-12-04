@@ -100,7 +100,8 @@ bool read_spring(const cgltf_skin& skin, cgltf_size index, Skeleton& skeleton, c
     }
     catch (const std::exception& exception)
     {
-        return fail(error, path + ": joint " + joint.name + ": bad gamic_spring extras (" + exception.what() + ")");
+        return fail(error,
+                    path + ": joint " + joint.name + ": bad gamic_spring extras (" + exception.what() + ")");
     }
     return true;
 }
@@ -258,7 +259,8 @@ SkinnedVertex read_vertex(const SkinAttributes& attributes, cgltf_size index)
     float rgba[4] = {1, 1, 1, 1};
     if (attributes.color)
     {
-        cgltf_accessor_read_float(attributes.color, index, rgba, attributes.color->type == cgltf_type_vec3 ? 3 : 4);
+        cgltf_accessor_read_float(attributes.color, index, rgba,
+                                  attributes.color->type == cgltf_type_vec3 ? 3 : 4);
     }
     const float weight_sum = weights[0] + weights[1] + weights[2] + weights[3];
     for (int k = 0; k < 4; ++k)
@@ -305,13 +307,14 @@ void read_primitive(const cgltf_primitive& primitive, SkinnedMeshData& mesh, std
     {
         mesh.vertices.push_back(read_vertex(attributes, i));
     }
-    for (cgltf_size target = 0; target < primitive.targets_count && target < static_cast<cgltf_size>(kMaxMorphs);
-         ++target)
+    for (cgltf_size target = 0;
+         target < primitive.targets_count && target < static_cast<cgltf_size>(kMaxMorphs); ++target)
     {
         for (cgltf_size i = 0; i < primitive.targets[target].attributes_count; ++i)
         {
             const cgltf_attribute& attribute = primitive.targets[target].attributes[i];
-            if (attribute.type != cgltf_attribute_type_position || attribute.data->count != attributes.position->count)
+            if (attribute.type != cgltf_attribute_type_position ||
+                attribute.data->count != attributes.position->count)
             {
                 continue;
             }
@@ -323,7 +326,8 @@ void read_primitive(const cgltf_primitive& primitive, SkinnedMeshData& mesh, std
     {
         for (cgltf_size i = 0; i < primitive.indices->count; ++i)
         {
-            mesh.indices.push_back(base + static_cast<uint32_t>(cgltf_accessor_read_index(primitive.indices, i)));
+            mesh.indices.push_back(base +
+                                   static_cast<uint32_t>(cgltf_accessor_read_index(primitive.indices, i)));
         }
     }
     else

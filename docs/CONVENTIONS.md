@@ -50,7 +50,7 @@ Names say what a thing is, in plain words, and are as short as that allows: `ent
   - coordinates and math: `x`, `y`, `z`, `w`, `uv`, `a`/`b` for the two operands of `min`, `lerp`, `dot`, and
     `t` for an interpolation fraction;
   - `dx`, `dy`, `dz` for a change in x, y, z;
-  - `dt` (tick length), `id`, `ui`, `ok`, `fd` (a file descriptor), `io` (ImGui's IO), `ad` (an advert), `up` (a direction, beside `right` and `forward`);
+  - `dt` (tick length), `id`, `ui`, `ok`, `fd` (a file descriptor), `io` (ImGui's IO), `ad` (an advert), `up` (a direction, beside `right` and `forward`), `ik` (inverse kinematics);
   - `g` and `v`: the `Game&` and `View&` a game's callbacks receive (every game uses them, everywhere).
 
   Use them only in those meanings: an `Rml::Element*` is `element`, not `x`; a `Track&` is `track`, not `t`.

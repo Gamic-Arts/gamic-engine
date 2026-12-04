@@ -20,7 +20,8 @@ constexpr size_t kMaxText = 80; // characters of an element's text in dumps
 
 std::string shorten(const std::string& text)
 {
-    return text.size() > kMaxText ? utf8_clean(text.substr(0, kMaxText - 3)) + "..." : text; // never mid-character
+    return text.size() > kMaxText ? utf8_clean(text.substr(0, kMaxText - 3)) + "..."
+                                  : text; // never mid-character
 }
 
 // The visible text under an element, in document order, separated by spaces.
@@ -103,7 +104,8 @@ bool UiSystem::element_center(const std::string& id, Vec2& out, std::string* err
         }
         const Rml::Vector2f offset = element->GetAbsoluteOffset(Rml::BoxArea::Border);
         const Rml::Vector2f size = element->GetBox().GetSize(Rml::BoxArea::Border);
-        const Vec2 center{offset.x + size.x * 0.5f, offset.y + size.y * 0.5f}; // render pixels; out is virtual px
+        const Vec2 center{offset.x + size.x * 0.5f,
+                          offset.y + size.y * 0.5f}; // render pixels; out is virtual px
         out = {center.x / scale_, center.y / scale_};
         const std::string cover = covering(element, center);
         if (!cover.empty())
@@ -114,7 +116,8 @@ bool UiSystem::element_center(const std::string& id, Vec2& out, std::string* err
         return true;
     }
     const std::string ids = known_ids();
-    return fail("no element #" + id + " in any loaded UI document (ids: " + (ids.empty() ? "none" : ids) + ")");
+    return fail("no element #" + id + " in any loaded UI document (ids: " + (ids.empty() ? "none" : ids) +
+                ")");
 }
 
 // What a real pointer would hit at point (render px) instead of element: another document's full-screen body
@@ -230,8 +233,9 @@ nlohmann::json UiSystem::dump()
     for (const Doc& doc : docs_)
     {
         auto* document = static_cast<Rml::ElementDocument*>(doc.element);
-        documents[doc.path] = {{"visible", document && document->IsVisible() && !transitions_.leaving(document)},
-                               {"loaded", document != nullptr}};
+        documents[doc.path] = {
+            {"visible", document && document->IsVisible() && !transitions_.leaving(document)},
+            {"loaded", document != nullptr}};
         if (!document)
         {
             continue;
@@ -262,7 +266,8 @@ nlohmann::json UiSystem::dump_element(Rml::Element* element, const std::string& 
     {
         shown = !transitions_.leaving(node);
     }
-    nlohmann::json entry = {{"visible", shown}, {"text", shorten(element->GetInnerRML())}, {"document", path}};
+    nlohmann::json entry = {
+        {"visible", shown}, {"text", shorten(element->GetInnerRML())}, {"document", path}};
     float pulled = 0;
     const bool stretched = drag_scroll_.stretched(&pulled) == element;
     const float overscroll = stretched ? pulled : 0.0f;

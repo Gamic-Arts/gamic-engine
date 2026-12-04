@@ -18,35 +18,43 @@ using nlohmann::json;
 namespace {
 std::string to_hex(const std::vector<uint8_t>& b)
 {
-    static const char* h = "0123456789abcdef";
-    std::string s;
-    s.reserve(b.size() * 2);
-    for (uint8_t c : b)
+    static const char* digits = "0123456789abcdef";
+    std::string text;
+    text.reserve(b.size() * 2);
+    for (uint8_t byte : b)
     {
-        s += h[c >> 4], s += h[c & 15];
+        text += digits[byte >> 4], text += digits[byte & 15];
     }
-    return s;
+    return text;
 }
-bool from_hex(const std::string& s, std::vector<uint8_t>& out)
+bool from_hex(const std::string& text, std::vector<uint8_t>& out)
 {
-    auto v = [](char c)
+    auto digit = [](char letter)
     {
-        return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (letter >= '0' && letter <= '9')
+        {
+            return letter - '0';
+        }
+        if (letter >= 'a' && letter <= 'f')
+        {
+            return letter - 'a' + 10;
+        }
+        return -1;
     };
-    if (s.size() % 2)
+    if (text.size() % 2)
     {
         return false;
     }
-    out.resize(s.size() / 2);
+    out.resize(text.size() / 2);
     for (size_t i = 0; i < out.size(); ++i)
     {
-        int hi = v(s[i * 2]);
-        int lo = v(s[i * 2 + 1]);
-        if (hi < 0 || lo < 0)
+        int high = digit(text[i * 2]);
+        int low = digit(text[i * 2 + 1]);
+        if (high < 0 || low < 0)
         {
             return false;
         }
-        out[i] = static_cast<uint8_t>(hi * 16 + lo);
+        out[i] = static_cast<uint8_t>(high * 16 + low);
     }
     return true;
 }
@@ -61,13 +69,13 @@ bool App::save_state(const std::string& path, std::string* error, const std::vec
     j["seed"] = seed_;
     j["state"] = serializer_->instance_to_json(state_type_, state_.data());
     json ents = json::array();
-    for (GamicEntity e : world_.entities())
+    for (GamicEntity entity : world_.entities())
     {
         // unnamed entities keep their dump key as a name, so references resolve
-        json c = serializer_->entity_to_json(e);
-        c.erase("id");
-        c.erase("name");
-        ents.push_back({{"name", serializer_->entity_key(e)}, {"components", c}});
+        json entity_json = serializer_->entity_to_json(entity);
+        entity_json.erase("id");
+        entity_json.erase("name");
+        ents.push_back({{"name", serializer_->entity_key(entity)}, {"components", entity_json}});
     }
     j["entities"] = std::move(ents);
     json b = json::object();
@@ -80,10 +88,10 @@ bool App::save_state(const std::string& path, std::string* error, const std::vec
         }
     }
     j["blobs"] = std::move(b);
-    std::error_code ec;
+    std::error_code fs_error;
     if (fs::path(path).has_parent_path())
     {
-        fs::create_directories(fs::path(path).parent_path(), ec);
+        fs::create_directories(fs::path(path).parent_path(), fs_error);
     }
     std::ofstream out(path);
     if (!out)
@@ -101,8 +109,8 @@ bool App::save_state(const std::string& path, std::string* error, const std::vec
 
 bool App::load_state(const std::string& path, std::string* error)
 {
-    std::ifstream in(path);
-    if (!in)
+    std::ifstream file(path);
+    if (!file)
     {
         if (error)
         {
@@ -113,13 +121,13 @@ bool App::load_state(const std::string& path, std::string* error)
     json j;
     try
     {
-        j = json::parse(in);
+        j = json::parse(file);
     }
-    catch (const std::exception& e)
+    catch (const std::exception& failure)
     {
         if (error)
         {
-            *error = path + ": " + e.what();
+            *error = path + ": " + failure.what();
         }
         return false;
     }
@@ -145,11 +153,11 @@ bool App::load_state(const std::string& path, std::string* error)
     // since the save keeps its default (logged) instead of rejecting the whole state
     for (const auto& [key, value] : j["state"].items())
     {
-        std::string e;
-        if (!serializer_->instance_from_json(state_type_, json{{key, value}}, state_.data(), &e))
+        std::string load_error;
+        if (!serializer_->instance_from_json(state_type_, json{{key, value}}, state_.data(), &load_error))
         {
             GAMIC_WARN("state", "%s: state field %s not restored (%s); it keeps its default", path.c_str(),
-                       key.c_str(), e.c_str());
+                       key.c_str(), load_error.c_str());
         }
     }
     // blobs in the file replace init's; a blob the file lacks (saved without blobs, or one init makes
@@ -169,8 +177,8 @@ bool App::load_state(const std::string& path, std::string* error)
     }
     tick_ = j.value("tick", uint64_t{0});
     log_set_tick(tick_);
-    const GamicGameExports* ex = game_.exports();
-    game_.guarded("on_reload", [&] { ex->on_reload(state_.data(), &api_); });
+    const GamicGameExports* exports = game_.exports();
+    game_.guarded("on_reload", [&] { exports->on_reload(state_.data(), &api_); });
     GAMIC_INFO("state", "loaded %s (tick %llu)", path.c_str(), static_cast<unsigned long long>(tick_));
     return true;
 }

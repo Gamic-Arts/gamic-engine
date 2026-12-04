@@ -26,8 +26,9 @@ uint16_t read_u16(const std::vector<uint8_t>& font, size_t offset)
 
 uint32_t read_u32(const std::vector<uint8_t>& font, size_t offset)
 {
-    return offset + 4 <= font.size() ? static_cast<uint32_t>(read_u16(font, offset)) << 16 | read_u16(font, offset + 2)
-                                     : 0;
+    return offset + 4 <= font.size()
+               ? static_cast<uint32_t>(read_u16(font, offset)) << 16 | read_u16(font, offset + 2)
+               : 0;
 }
 
 // The 'name' table's strings by name id (0..16); Unicode and Windows ones are UTF-16BE, of which this keeps
@@ -61,8 +62,9 @@ void read_names(const std::vector<uint8_t>& font, size_t table, std::string (&na
 // "Orbitron Black" -> "Orbitron": files whose family name includes the weight join their typeface.
 void strip_weight(std::string& family)
 {
-    for (const char* weight : {" ExtraLight", " UltraLight", " SemiBold", " DemiBold", " ExtraBold", " UltraBold",
-                               " Thin", " Light", " Regular", " Medium", " Bold", " Black", " Heavy"})
+    for (const char* weight :
+         {" ExtraLight", " UltraLight", " SemiBold", " DemiBold", " ExtraBold", " UltraBold", " Thin",
+          " Light", " Regular", " Medium", " Bold", " Black", " Heavy"})
     {
         const size_t length = std::strlen(weight);
         if (family.size() > length && family.compare(family.size() - length, length, weight) == 0)
@@ -107,9 +109,9 @@ Rml::CompiledGeometryHandle RenderBridge::CompileGeometry(Rml::Span<const Rml::V
                                                           Rml::Span<const int> indices)
 {
     static_assert(sizeof(Rml::Vertex) == sizeof(UiVertex));
-    const uint32_t handle = renderer->ui_create_geometry(reinterpret_cast<const UiVertex*>(vertices.data()),
-                                                         static_cast<uint32_t>(vertices.size()), indices.data(),
-                                                         static_cast<uint32_t>(indices.size()));
+    const uint32_t handle = renderer->ui_create_geometry(
+        reinterpret_cast<const UiVertex*>(vertices.data()), static_cast<uint32_t>(vertices.size()),
+        indices.data(), static_cast<uint32_t>(indices.size()));
     // No GPU (--no-gpu) or empty geometry: hand RmlUi a non-zero handle that draws nothing.
     return handle ? handle : kNoGeometry;
 }

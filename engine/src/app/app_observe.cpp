@@ -12,87 +12,108 @@
 namespace gamic {
 using nlohmann::json;
 
-json App::observe(int max_entities)
+namespace {
+
+// The view-projection of the first active camera, as render_frame picks it (without interpolation or the
+// fly camera); with none, the default view from above and behind the origin. eye: the camera's position.
+Mat4 camera_view_proj(World& world, float aspect, Vec3& eye)
 {
-    const GamicComponentId kT = component_id<GamicTransform>();
-    const GamicComponentId kCam = component_id<GamicCamera>();
-    const float w = static_cast<float>(renderer_.width());
-    const float h = static_cast<float>(renderer_.height());
-    Mat4 view = mat4_look_at({0, 8, 16}, {0, 0, 0}, {0, 1, 0}),
-         proj = mat4_perspective(deg_to_rad(60), w / h, 0.1f, 500.0f);
-    Vec3 eye{0, 8, 16};
-    const GamicComponentId cam_ids[] = {kT, kCam};
-    for (GamicEntity e : world_.query(cam_ids, 2))
+    const GamicComponentId transform_id = component_id<GamicTransform>();
+    const GamicComponentId camera_id = component_id<GamicCamera>();
+    eye = {0, 8, 16};
+    Mat4 view = mat4_look_at(eye, {0, 0, 0}, {0, 1, 0});
+    Mat4 proj = mat4_perspective(deg_to_rad(60), aspect, 0.1f, 500.0f);
+    const GamicComponentId camera_ids[] = {transform_id, camera_id};
+    for (GamicEntity entity : world.query(camera_ids, 2))
     {
-        // as render_frame: the first active camera
-        auto& cam = *static_cast<GamicCamera*>(world_.get(e, kCam));
-        if (!cam.active)
+        const auto& camera = *static_cast<GamicCamera*>(world.get(entity, camera_id));
+        if (!camera.active)
         {
             continue;
         }
-        auto& t = *static_cast<GamicTransform*>(world_.get(e, kT));
-        const Quat rot = normalize(Quat(t.rotation));
-        eye = t.position;
-        view = mat4_view_from_transform(t.position, rot);
-        proj =
-            cam.ortho_height > 0
-                ? mat4_ortho(-cam.ortho_height * .5f * w / h, cam.ortho_height * .5f * w / h,
-                             -cam.ortho_height * .5f, cam.ortho_height * .5f, cam.near_plane, cam.far_plane)
-                : mat4_perspective(deg_to_rad(cam.fov_y_deg), w / h, cam.near_plane, cam.far_plane);
+        const auto& transform = *static_cast<GamicTransform*>(world.get(entity, transform_id));
+        eye = transform.position;
+        view = mat4_view_from_transform(transform.position, normalize(Quat(transform.rotation)));
+        if (camera.ortho_height > 0)
+        {
+            const float half_height = camera.ortho_height * .5f;
+            const float half_width = half_height * aspect;
+            proj = mat4_ortho(-half_width, half_width, -half_height, half_height, camera.near_plane,
+                              camera.far_plane);
+        }
+        else
+        {
+            proj =
+                mat4_perspective(deg_to_rad(camera.fov_y_deg), aspect, camera.near_plane, camera.far_plane);
+        }
         break;
     }
-    const Mat4 vp = proj * view;
+    return proj * view;
+}
+
+// A world point on a screen of size (virtual px); false behind the camera or off screen.
+bool project(const Mat4& view_proj, Vec3 point, Vec2 size, Vec2& out)
+{
+    const float* matrix = view_proj.m;
+    const float clip_x = matrix[0] * point.x + matrix[4] * point.y + matrix[8] * point.z + matrix[12];
+    const float clip_y = matrix[1] * point.x + matrix[5] * point.y + matrix[9] * point.z + matrix[13];
+    const float clip_w = matrix[3] * point.x + matrix[7] * point.y + matrix[11] * point.z + matrix[15];
+    if (clip_w <= 1e-4f)
+    {
+        return false;
+    }
+    out = {(clip_x / clip_w * .5f + .5f) * size.x, (.5f - clip_y / clip_w * .5f) * size.y};
+    return out.x >= 0 && out.y >= 0 && out.x <= size.x && out.y <= size.y;
+}
+
+} // namespace
+
+json App::observe(int max_entities)
+{
+    const GamicComponentId transform_id = component_id<GamicTransform>();
+    const GamicComponentId camera_id = component_id<GamicCamera>();
+    const Vec2 size{static_cast<float>(renderer_.width()), static_cast<float>(renderer_.height())};
+    Vec3 eye;
+    const Mat4 view_proj = camera_view_proj(world_, size.x / size.y, eye);
     struct Seen
     {
-        float dist;
-        json j;
+        float distance;
+        json entity;
     };
     std::vector<Seen> seen;
-    for (GamicEntity e : world_.entities())
+    for (GamicEntity entity : world_.entities())
     {
-        auto* t = static_cast<GamicTransform*>(world_.get(e, kT));
-        if (!t || world_.get(e, kCam))
+        const auto* transform = static_cast<GamicTransform*>(world_.get(entity, transform_id));
+        Vec2 screen;
+        if (!transform || world_.get(entity, camera_id) ||
+            !project(view_proj, transform->position, size, screen))
         {
             continue;
         }
-        const float* m = vp.m;
-        const Vec3 p = t->position;
-        const float cx = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12],
-                    cy = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
-                    cw = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
-        if (cw <= 1e-4f)
+        json components = json::array();
+        for (GamicComponentId id : world_.components_of(entity))
         {
-            continue;
+            components.push_back(world_.type(id)->name);
         }
-        const float sx = (cx / cw * .5f + .5f) * w;
-        const float sy = (.5f - cy / cw * .5f) * h;
-        if (sx < 0 || sy < 0 || sx > w || sy > h)
-        {
-            continue;
-        }
-        json comps = json::array();
-        for (GamicComponentId id : world_.components_of(e))
-        {
-            comps.push_back(world_.type(id)->name);
-        }
-        const float d = length(p - eye);
-        seen.push_back({d,
-                        {{"key", serializer_->entity_key(e)},
-                         {"screen", {std::lround(sx), std::lround(sy)}},
-                         {"position", {p.x, p.y, p.z}},
-                         {"distance", std::round(d * 10) / 10},
-                         {"components", comps}}});
+        const Vec3 pos = transform->position;
+        const float distance = length(pos - eye);
+        seen.push_back({distance,
+                        {{"key", serializer_->entity_key(entity)},
+                         {"screen", {std::lround(screen.x), std::lround(screen.y)}},
+                         {"position", {pos.x, pos.y, pos.z}},
+                         {"distance", std::round(distance * 10) / 10},
+                         {"components", components}}});
     }
-    std::sort(seen.begin(), seen.end(), [](const Seen& a, const Seen& b) { return a.dist < b.dist; });
-    json ents = json::array();
+    std::sort(seen.begin(), seen.end(), [](const Seen& a, const Seen& b) { return a.distance < b.distance; });
+    json entities = json::array();
     for (size_t i = 0; i < seen.size() && static_cast<int>(i) < max_entities; ++i)
     {
-        ents.push_back(std::move(seen[i].j));
+        entities.push_back(std::move(seen[i].entity));
     }
     return {{"tick", tick_},
-            {"screen", {w, h}},
+            {"screen", {size.x, size.y}},
             {"camera", {eye.x, eye.y, eye.z}},
-            {"entities", ents},
+            {"entities", entities},
             {"in_view", seen.size()},
             {"ui", ui_.ready() ? ui_.visible_elements() : json::array()}};
 }

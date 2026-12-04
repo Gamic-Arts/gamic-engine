@@ -14,10 +14,10 @@ namespace gamic {
 
 void App::snapshot_transforms()
 {
-    const GamicComponentId kT = component_id<GamicTransform>();
-    world_.each(kT, [&](GamicEntity e, void* data)
+    const GamicComponentId transform_id = component_id<GamicTransform>();
+    world_.each(transform_id, [&](GamicEntity entity, void* data)
     {
-        uint32_t i = entity_index(e);
+        uint32_t i = entity_index(entity);
         if (prev_transforms_.size() <= i)
         {
             prev_transforms_.resize(i + 1);
@@ -28,19 +28,19 @@ void App::snapshot_transforms()
             prev_owner_.resize(i + 1, 0);
         }
         prev_transforms_[i] = *static_cast<GamicTransform*>(data);
-        prev_owner_[i] = e;
+        prev_owner_[i] = entity;
     });
 }
 
-GamicTransform App::interpolated(GamicEntity e, const GamicTransform& cur, float alpha) const
+GamicTransform App::interpolated(GamicEntity entity, const GamicTransform& cur, float alpha) const
 {
-    uint32_t i = entity_index(e);
-    if (i >= prev_owner_.size() || prev_owner_[i] != e || alpha >= 1.0f)
+    uint32_t i = entity_index(entity);
+    if (i >= prev_owner_.size() || prev_owner_[i] != entity || alpha >= 1.0f)
     {
         return cur;
     }
-    const GamicTransform& p = prev_transforms_[i];
-    Vec3 a = p.position;
+    const GamicTransform& previous = prev_transforms_[i];
+    Vec3 a = previous.position;
     Vec3 b = cur.position;
     if (length(b - a) > 4.0f)
     {
@@ -48,16 +48,17 @@ GamicTransform App::interpolated(GamicEntity e, const GamicTransform& cur, float
     }
     GamicTransform t;
     t.position = lerp(a, b, alpha);
-    t.rotation = nlerp(p.rotation, cur.rotation, alpha);
-    t.scale = lerp(Vec3(p.scale), Vec3(cur.scale), alpha);
+    t.rotation = nlerp(previous.rotation, cur.rotation, alpha);
+    t.scale = lerp(Vec3(previous.scale), Vec3(cur.scale), alpha);
     return t;
 }
 
 void App::update_fly_camera(float dt)
 {
     const bool* keys = SDL_GetKeyboardState(nullptr);
-    Quat rot = quat_euler(fly_pitch_, fly_yaw_, 0);
-    Vec3 fwd = rotate(rot, {0, 0, -1}), right = rotate(rot, {1, 0, 0});
+    const Quat rotation = quat_euler(fly_pitch_, fly_yaw_, 0);
+    const Vec3 fwd = rotate(rotation, {0, 0, -1});
+    const Vec3 right = rotate(rotation, {1, 0, 0});
     float speed = (keys[SDL_SCANCODE_LSHIFT] ? 30.0f : 10.0f) * dt;
     if (keys[SDL_SCANCODE_W])
     {
@@ -87,244 +88,303 @@ void App::update_fly_camera(float dt)
 
 bool App::render_frame(float alpha, const std::string& screenshot_path)
 {
-    const GamicComponentId kT = component_id<GamicTransform>();
-    const GamicComponentId kCam = component_id<GamicCamera>();
-    const GamicComponentId kLight = component_id<GamicDirectionalLight>();
-    const GamicComponentId kMesh = component_id<GamicMeshRenderer>();
-    const GamicComponentId kSprite = component_id<GamicSprite>();
-    const float aspect = static_cast<float>(renderer_.width()) / static_cast<float>(renderer_.height());
-
-    FrameParams fp;
-    // Camera: first active Camera with a Transform (lowest entity index).
-    bool have_cam = false;
-    const GamicComponentId cam_ids[] = {kT, kCam};
-    for (GamicEntity e : world_.query(cam_ids, 2))
+    FrameParams frame;
+    setup_camera(frame, alpha);
+    view_proj_ = frame.proj * frame.view; // world_to_screen (game_api.h)
+    view_proj_set_ = true;
+    find_light(frame);
+    frame.time = static_cast<float>((static_cast<double>(tick_) - (1.0 - alpha)) * timestep_.step);
+    renderer_.begin_frame(frame);
+    apply_post_process();
+    draw_meshes(alpha);
+    draw_sprites(alpha);
+    // Particles and trails: billboards face the camera (view matrix rows are its right/up axes).
+    effects_.render(world_, renderer_, frame.camera_pos,
+                    Vec3{frame.view.at(0, 0), frame.view.at(0, 1), frame.view.at(0, 2)},
+                    Vec3{frame.view.at(1, 0), frame.view.at(1, 1), frame.view.at(1, 2)}, frame.time);
+    sync_music(alpha);
+    render_game(alpha, frame.time);
+    if (physics_debug_)
     {
-        auto& cam = *static_cast<GamicCamera*>(world_.get(e, kCam));
-        if (!cam.active)
+        physics_->debug_draw(world_,
+                             [&](Vec3 a, Vec3 b, GamicColor color) { renderer_.debug_line(a, b, color); });
+    }
+    if (window_)
+    {
+        draw_selection_box();
+        draw_engine_overlay();
+        InspectorContext context = inspector_context();
+        inspector_.build(context);
+    }
+    fonts_.flush();
+    return renderer_.end_frame(screenshot_path);
+}
+
+void App::setup_camera(FrameParams& frame, float alpha)
+{
+    const GamicComponentId transform_id = component_id<GamicTransform>();
+    const GamicComponentId camera_id = component_id<GamicCamera>();
+    const float aspect = static_cast<float>(renderer_.width()) / static_cast<float>(renderer_.height());
+    // The first active Camera with a Transform (lowest entity index).
+    bool found = false;
+    const GamicComponentId camera_ids[] = {transform_id, camera_id};
+    for (GamicEntity entity : world_.query(camera_ids, 2))
+    {
+        const auto& camera = *static_cast<GamicCamera*>(world_.get(entity, camera_id));
+        if (!camera.active)
         {
             continue;
         }
-        GamicTransform t = interpolated(e, *static_cast<GamicTransform*>(world_.get(e, kT)), alpha);
-        Quat rot = normalize(Quat(t.rotation));
-        fp.camera_pos = t.position;
-        fp.camera_forward = rotate(rot, {0, 0, -1});
-        fp.view = mat4_view_from_transform(t.position, rot);
-        fp.fog_density = cam.fog_density;
-        if (cam.ortho_height > 0)
+        GamicTransform transform =
+            interpolated(entity, *static_cast<GamicTransform*>(world_.get(entity, transform_id)), alpha);
+        Quat rotation = normalize(Quat(transform.rotation));
+        frame.camera_pos = transform.position;
+        frame.camera_forward = rotate(rotation, {0, 0, -1});
+        frame.view = mat4_view_from_transform(transform.position, rotation);
+        frame.fog_density = camera.fog_density;
+        if (camera.ortho_height > 0)
         {
-            float hh = cam.ortho_height * 0.5f;
-            float hw = hh * aspect;
-            fp.proj = mat4_ortho(-hw, hw, -hh, hh, cam.near_plane, cam.far_plane);
+            const float half_height = camera.ortho_height * 0.5f;
+            const float half_width = half_height * aspect;
+            frame.proj = mat4_ortho(-half_width, half_width, -half_height, half_height, camera.near_plane,
+                                    camera.far_plane);
         }
         else
         {
-            fp.proj = mat4_perspective(deg_to_rad(cam.fov_y_deg), aspect, cam.near_plane, cam.far_plane);
+            frame.proj =
+                mat4_perspective(deg_to_rad(camera.fov_y_deg), aspect, camera.near_plane, camera.far_plane);
         }
-        last_cam_pos_ = t.position;
-        last_cam_rot_ = rot;
-        have_cam = true;
+        last_cam_pos_ = transform.position;
+        last_cam_rot_ = rotation;
+        found = true;
         break;
     }
-    if (!have_cam)
+    if (!found)
     {
-        fp.camera_pos = {0, 8, 16};
-        fp.view = mat4_look_at(fp.camera_pos, {0, 0, 0}, {0, 1, 0});
-        fp.proj = mat4_perspective(deg_to_rad(60), aspect, 0.1f, 500.0f);
-        fp.camera_forward = normalize_or_zero(Vec3{0, -8, -16});
-        last_cam_pos_ = fp.camera_pos;
+        // No camera: look at the origin from above and behind.
+        frame.camera_pos = {0, 8, 16};
+        frame.view = mat4_look_at(frame.camera_pos, {0, 0, 0}, {0, 1, 0});
+        frame.proj = mat4_perspective(deg_to_rad(60), aspect, 0.1f, 500.0f);
+        frame.camera_forward = normalize_or_zero(Vec3{0, -8, -16});
+        last_cam_pos_ = frame.camera_pos;
         last_cam_rot_ = quat_euler(-0.46f, 0, 0);
     }
     if (fly_cam_)
     {
-        Quat rot = quat_euler(fly_pitch_, fly_yaw_, 0);
-        fp.camera_pos = fly_pos_;
-        fp.camera_forward = rotate(rot, {0, 0, -1});
-        fp.view = mat4_view_from_transform(fly_pos_, rot);
-        fp.proj = mat4_perspective(deg_to_rad(60), aspect, 0.1f, 1000.0f);
+        Quat rotation = quat_euler(fly_pitch_, fly_yaw_, 0);
+        frame.camera_pos = fly_pos_;
+        frame.camera_forward = rotate(rotation, {0, 0, -1});
+        frame.view = mat4_view_from_transform(fly_pos_, rotation);
+        frame.proj = mat4_perspective(deg_to_rad(60), aspect, 0.1f, 1000.0f);
     }
+}
 
-    view_proj_ = fp.proj * fp.view; // world_to_screen (game_api.h)
-    view_proj_set_ = true;
-
-    // Light: first DirectionalLight (shadows only come from an explicit light).
-    world_.each(kLight, [&](GamicEntity, void* data)
+void App::find_light(FrameParams& frame)
+{
+    // The first DirectionalLight (shadows only come from an explicit light).
+    world_.each(component_id<GamicDirectionalLight>(), [&](GamicEntity, void* data)
     {
-        if (fp.has_light)
+        if (frame.has_light)
         {
             return;
         }
-        auto& l = *static_cast<GamicDirectionalLight*>(data);
-        fp.has_light = true;
-        fp.light_dir = l.direction;
-        fp.light_color = l.color;
-        fp.light_intensity = l.intensity;
-        fp.ambient = l.ambient;
-        fp.shadow_extent = l.shadow_extent;
+        const auto& light = *static_cast<GamicDirectionalLight*>(data);
+        frame.has_light = true;
+        frame.light_dir = light.direction;
+        frame.light_color = light.color;
+        frame.light_intensity = light.intensity;
+        frame.ambient = light.ambient;
+        frame.shadow_extent = light.shadow_extent;
     });
+}
 
-    fp.time = static_cast<float>((static_cast<double>(tick_) - (1.0 - alpha)) * timestep_.step);
-    renderer_.begin_frame(fp);
+void App::apply_post_process()
+{
+    // The first PostProcess component.
+    bool found = false;
+    world_.each(component_id<GamicPostProcess>(), [&](GamicEntity, void* data)
     {
-        bool found = false;
-        world_.each(component_id<GamicPostProcess>(), [&](GamicEntity, void* data)
-        {
-            if (found)
-            {
-                return;
-            }
-            found = true;
-            const auto& pp = *static_cast<GamicPostProcess*>(data);
-            PostSettings ps;
-            ps.bloom_strength = pp.bloom_strength;
-            ps.bloom_threshold = pp.bloom_threshold;
-            ps.bloom_radius = pp.bloom_radius;
-            ps.output_srgb = pp.output_srgb;
-            ps.material = pp.material.id;
-            std::copy(std::begin(pp.params), std::end(pp.params), ps.params);
-            renderer_.set_post(ps);
-        });
-    }
-    const GamicComponentId mesh_ids[] = {kT, kMesh};
-    const GamicComponentId kAnim = component_id<GamicAnimator>();
-    const GamicComponentId kIk = component_id<GamicLimbIK>();
-    std::vector<Mat4> pose;
-    const double now = (static_cast<double>(tick_) + alpha) * timestep_.step;
-    const float spring_dt = springs_time_ < 0 ? 0.0f : static_cast<float>(std::max(0.0, now - springs_time_));
-    springs_time_ = now;
-    // attachments draw after their targets, at the target joint's pose this frame
-    const GamicComponentId kAttach = component_id<GamicAttachment>();
-    const GamicComponentId attach_ids[] = {kT, kMesh, kAttach};
-    const auto attached = world_.query(attach_ids, 3);
-    struct Posed
-    {
-        Mat4 model;
-        const Skeleton* sk;
-        std::vector<Mat4> globals;
-    };
-    std::unordered_map<GamicEntity, Posed> posed;
-    for (GamicEntity a : attached)
-    {
-        posed.try_emplace(static_cast<GamicAttachment*>(world_.get(a, kAttach))->target);
-    }
-    auto draw = [&](GamicEntity e, const Mat4* place)
-    {
-        auto& mr = *static_cast<GamicMeshRenderer*>(world_.get(e, kMesh));
-        if (!mr.visible || mr.mesh.id == 0)
+        if (found)
         {
             return;
         }
-        GamicTransform t = interpolated(e, *static_cast<GamicTransform*>(world_.get(e, kT)), alpha);
-        auto it = posed.find(e);
-        std::vector<Mat4>* globals = it != posed.end() ? &it->second.globals : nullptr;
-        const std::vector<Mat4>* joints = nullptr;
-        if (const Skeleton* sk = assets_->skeleton(mr.mesh.id))
-        {
-            auto* an = static_cast<GamicAnimator*>(world_.get(e, kAnim));
-            const Skeleton* src = an ? assets_->clip_source(mr.mesh.id, an->library.id) : sk;
-            const AnimClip* clip = an && an->clip[0] ? src->clip(an->clip) : nullptr;
-            const Mat4 model = mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
-            PoseFade fade;
-            if (an && an->fading[0])
-            {
-                fade = {src->clip(an->fading), an->fading_time, an->blend};
-            }
-            IkChain chains[4];
-            PoseIk ik;
-            if (const auto* li = static_cast<GamicLimbIK*>(world_.get(e, kIk)))
-            {
-                for (int c = 0; c < 4 && li->joint[c][0]; ++c)
-                {
-                    chains[ik.count++] = {sk->joint(li->joint[c]),
-                                          {li->target[c].x, li->target[c].y, li->target[c].z},
-                                          {li->hint[c].x, li->hint[c].y, li->hint[c].z},
-                                          li->weight[c]};
-                }
-            }
-            ik.chains = chains;
-            if (world_.get(e, kIk))
-            {
-                ik.animated = &animated_[e]; // joint_position (game_api.h) reads it
-            }
-            if (sk->has_springs)
-            {
-                evaluate_pose_springs(*sk, clip, an ? an->time : 0.0f,
-                                      SpringFrame{model, spring_dt, &springs_[e]}, pose, globals, fade, ik);
-            }
-            else
-            {
-                evaluate_pose(*sk, clip, an ? an->time : 0.0f, pose, globals, fade, ik);
-            }
-            joints = &pose;
-            if (it != posed.end())
-            {
-                it->second.model = model, it->second.sk = sk;
-            }
-        }
-        MeshDraw d;
-        d.mesh = mr.mesh.id;
-        d.model = place ? *place * mat4_trs({0, 0, 0}, Quat{}, t.scale)
-                        : mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale);
-        d.color = mr.color;
-        d.texture = mr.texture.id;
-        d.emissive = mr.emissive;
-        d.cast_shadows = mr.cast_shadows;
-        d.material = mr.material.id;
-        d.order = mr.order;
-        std::copy(std::begin(mr.params), std::end(mr.params), d.params);
-        std::copy(std::begin(mr.morph), std::end(mr.morph), d.morph);
-        d.joints = joints;
-        renderer_.draw_mesh(d);
-    };
-    for (GamicEntity e : world_.query(mesh_ids, 2))
-    {
-        if (!world_.get(e, kAttach))
-        {
-            draw(e, nullptr);
-        }
-    }
-    for (GamicEntity a : attached)
-    {
-        const auto& at = *static_cast<GamicAttachment*>(world_.get(a, kAttach));
-        auto it = posed.find(at.target);
-        if (it == posed.end() || !it->second.sk)
-        {
-            draw(a, nullptr);
-            continue;
-        } // target not drawn: own Transform
-        const int j = it->second.sk->joint(at.joint);
-        if (j < 0 || j >= static_cast<int>(it->second.globals.size()))
-        {
-            draw(a, nullptr);
-            continue;
-        }
-        const Mat4 place = it->second.model * it->second.globals[j] *
-                           mat4_trs(at.offset, normalize(Quat(at.rotation)), {1, 1, 1});
-        draw(a, &place);
-    }
-    if (springs_.size() > 64)
-    {
-        std::erase_if(springs_,
-                      [&](const auto& kv) { return !world_.alive(kv.first); }); // destroyed entities
-    }
-    if (animated_.size() > 64)
-    {
-        std::erase_if(animated_, [&](const auto& kv) { return !world_.alive(kv.first); });
-    }
-    const GamicComponentId sprite_ids[] = {kT, kSprite};
-    for (GamicEntity e : world_.query(sprite_ids, 2))
-    {
-        auto& s = *static_cast<GamicSprite*>(world_.get(e, kSprite));
-        GamicTransform t = interpolated(e, *static_cast<GamicTransform*>(world_.get(e, kT)), alpha);
-        renderer_.draw_sprite(mat4_trs(t.position, normalize(Quat(t.rotation)), t.scale), s.size, s.color,
-                              s.texture.id, s.uv_min, s.uv_max, s.order);
-    }
+        found = true;
+        const auto& post = *static_cast<GamicPostProcess*>(data);
+        PostSettings settings;
+        settings.bloom_strength = post.bloom_strength;
+        settings.bloom_threshold = post.bloom_threshold;
+        settings.bloom_radius = post.bloom_radius;
+        settings.output_srgb = post.output_srgb;
+        settings.material = post.material.id;
+        std::copy(std::begin(post.params), std::end(post.params), settings.params);
+        renderer_.set_post(settings);
+    });
+}
 
-    // Particles and trails: billboards face the camera (view matrix rows are its right/up axes).
-    effects_.render(world_, renderer_, fp.camera_pos,
-                    Vec3{fp.view.at(0, 0), fp.view.at(0, 1), fp.view.at(0, 2)},
-                    Vec3{fp.view.at(1, 0), fp.view.at(1, 1), fp.view.at(1, 2)}, fp.time);
+void App::draw_meshes(float alpha)
+{
+    const GamicComponentId transform_id = component_id<GamicTransform>();
+    const GamicComponentId mesh_id = component_id<GamicMeshRenderer>();
+    const GamicComponentId attachment_id = component_id<GamicAttachment>();
+    MeshFrame frame;
+    frame.alpha = alpha;
+    const double now = (static_cast<double>(tick_) + alpha) * timestep_.step;
+    frame.spring_dt = springs_time_ < 0 ? 0.0f : static_cast<float>(std::max(0.0, now - springs_time_));
+    springs_time_ = now;
+    // Attachments draw after their targets, at the target joint's pose this frame: remember those poses.
+    const GamicComponentId attachment_ids[] = {transform_id, mesh_id, attachment_id};
+    const auto attached = world_.query(attachment_ids, 3);
+    for (GamicEntity entity : attached)
+    {
+        frame.posed.try_emplace(static_cast<GamicAttachment*>(world_.get(entity, attachment_id))->target);
+    }
+    const GamicComponentId mesh_ids[] = {transform_id, mesh_id};
+    for (GamicEntity entity : world_.query(mesh_ids, 2))
+    {
+        if (!world_.get(entity, attachment_id))
+        {
+            draw_mesh(entity, nullptr, frame);
+        }
+    }
+    for (GamicEntity entity : attached)
+    {
+        draw_attachment(entity, frame);
+    }
+    prune_pose_caches();
+}
 
+void App::draw_mesh(GamicEntity entity, const Mat4* place, MeshFrame& frame)
+{
+    const auto& mesh =
+        *static_cast<GamicMeshRenderer*>(world_.get(entity, component_id<GamicMeshRenderer>()));
+    if (!mesh.visible || mesh.mesh.id == 0)
+    {
+        return;
+    }
+    const GamicTransform transform = interpolated(
+        entity, *static_cast<GamicTransform*>(world_.get(entity, component_id<GamicTransform>())),
+        frame.alpha);
+    MeshDraw draw;
+    draw.mesh = mesh.mesh.id;
+    draw.model = place ? *place * mat4_trs({0, 0, 0}, Quat{}, transform.scale)
+                       : mat4_trs(transform.position, normalize(Quat(transform.rotation)), transform.scale);
+    draw.color = mesh.color;
+    draw.texture = mesh.texture.id;
+    draw.emissive = mesh.emissive;
+    draw.cast_shadows = mesh.cast_shadows;
+    draw.material = mesh.material.id;
+    draw.order = mesh.order;
+    std::copy(std::begin(mesh.params), std::end(mesh.params), draw.params);
+    std::copy(std::begin(mesh.morph), std::end(mesh.morph), draw.morph);
+    draw.joints = pose_mesh(entity, mesh, transform, frame);
+    renderer_.draw_mesh(draw);
+}
+
+const std::vector<Mat4>* App::pose_mesh(GamicEntity entity, const GamicMeshRenderer& mesh,
+                                        const GamicTransform& transform, MeshFrame& frame)
+{
+    const Skeleton* skeleton = assets_->skeleton(mesh.mesh.id);
+    if (!skeleton)
+    {
+        return nullptr;
+    }
+    auto* animator = static_cast<GamicAnimator*>(world_.get(entity, component_id<GamicAnimator>()));
+    const Skeleton* source = animator ? assets_->clip_source(mesh.mesh.id, animator->library.id) : skeleton;
+    const AnimClip* clip = animator && animator->clip[0] ? source->clip(animator->clip) : nullptr;
+    const float clip_time = animator ? animator->time : 0.0f;
+    const Mat4 model = mat4_trs(transform.position, normalize(Quat(transform.rotation)), transform.scale);
+    PoseFade fade;
+    if (animator && animator->fading[0])
+    {
+        fade = {source->clip(animator->fading), animator->fading_time, animator->blend};
+    }
+    IkChain chains[4];
+    PoseIk ik;
+    ik.chains = chains;
+    if (const auto* limbs = static_cast<GamicLimbIK*>(world_.get(entity, component_id<GamicLimbIK>())))
+    {
+        for (int chain = 0; chain < 4 && limbs->joint[chain][0]; ++chain)
+        {
+            chains[ik.count++] = {skeleton->joint(limbs->joint[chain]),
+                                  {limbs->target[chain].x, limbs->target[chain].y, limbs->target[chain].z},
+                                  {limbs->hint[chain].x, limbs->hint[chain].y, limbs->hint[chain].z},
+                                  limbs->weight[chain]};
+        }
+        ik.animated = &animated_[entity]; // joint_position (game_api.h) reads it
+    }
+    auto posed = frame.posed.find(entity);
+    std::vector<Mat4>* globals = posed != frame.posed.end() ? &posed->second.globals : nullptr;
+    if (skeleton->has_springs)
+    {
+        evaluate_pose_springs(*skeleton, clip, clip_time,
+                              SpringFrame{model, frame.spring_dt, &springs_[entity]}, frame.pose, globals,
+                              fade, ik);
+    }
+    else
+    {
+        evaluate_pose(*skeleton, clip, clip_time, frame.pose, globals, fade, ik);
+    }
+    if (posed != frame.posed.end())
+    {
+        posed->second.model = model;
+        posed->second.skeleton = skeleton;
+    }
+    return &frame.pose;
+}
+
+void App::draw_attachment(GamicEntity entity, MeshFrame& frame)
+{
+    const auto& attachment =
+        *static_cast<GamicAttachment*>(world_.get(entity, component_id<GamicAttachment>()));
+    auto posed = frame.posed.find(attachment.target);
+    if (posed == frame.posed.end() || !posed->second.skeleton)
+    {
+        draw_mesh(entity, nullptr, frame); // the target wasn't drawn: the attachment's own Transform
+        return;
+    }
+    const int joint = posed->second.skeleton->joint(attachment.joint);
+    if (joint < 0 || joint >= static_cast<int>(posed->second.globals.size()))
+    {
+        draw_mesh(entity, nullptr, frame);
+        return;
+    }
+    const Mat4 place = posed->second.model * posed->second.globals[joint] *
+                       mat4_trs(attachment.offset, normalize(Quat(attachment.rotation)), {1, 1, 1});
+    draw_mesh(entity, &place, frame);
+}
+
+void App::prune_pose_caches()
+{
+    // Destroyed entities leave their spring and IK state behind; sweep it once the maps grow.
+    constexpr size_t kSweepSize = 64;
+    if (springs_.size() > kSweepSize)
+    {
+        std::erase_if(springs_, [&](const auto& entry) { return !world_.alive(entry.first); });
+    }
+    if (animated_.size() > kSweepSize)
+    {
+        std::erase_if(animated_, [&](const auto& entry) { return !world_.alive(entry.first); });
+    }
+}
+
+void App::draw_sprites(float alpha)
+{
+    const GamicComponentId transform_id = component_id<GamicTransform>();
+    const GamicComponentId sprite_id = component_id<GamicSprite>();
+    const GamicComponentId sprite_ids[] = {transform_id, sprite_id};
+    for (GamicEntity entity : world_.query(sprite_ids, 2))
+    {
+        const auto& sprite = *static_cast<GamicSprite*>(world_.get(entity, sprite_id));
+        GamicTransform transform =
+            interpolated(entity, *static_cast<GamicTransform*>(world_.get(entity, transform_id)), alpha);
+        renderer_.draw_sprite(
+            mat4_trs(transform.position, normalize(Quat(transform.rotation)), transform.scale), sprite.size,
+            sprite.color, sprite.texture.id, sprite.uv_min, sprite.uv_max, sprite.order);
+    }
+}
+
+void App::sync_music(float alpha)
+{
     // Keep the audible song aligned with the tick clock (interpolated to this frame).
     if (music_.playing())
     {
@@ -334,68 +394,73 @@ bool App::render_frame(float alpha, const std::string& screenshot_path)
     {
         music_.sync(0, true);
     }
+}
 
+void App::render_game(float alpha, float time)
+{
     in_render_ = true;
-    GamicRenderInfo ri{tick_,    alpha,    renderer_.width(), renderer_.height(), timestep_.step, safe_[0],
-                       safe_[1], safe_[2], safe_[3]};
-    const GamicGameExports* ex = game_.exports();
-    game_.guarded("render", [&] { ex->render(state_.data(), &api_, &ri); });
-    ui_.render(fp.time);
+    GamicRenderInfo info{tick_,    alpha,    renderer_.width(), renderer_.height(), timestep_.step, safe_[0],
+                         safe_[1], safe_[2], safe_[3]};
+    const GamicGameExports* exports = game_.exports();
+    game_.guarded("render", [&] { exports->render(state_.data(), &api_, &info); });
+    ui_.render(time);
     in_render_ = false;
+}
 
-    if (physics_debug_)
+void App::draw_selection_box()
+{
+    const GamicEntity selected = inspector_.selected();
+    if (!inspector_.visible() || !world_.alive(selected))
     {
-        physics_->debug_draw(world_, [&](Vec3 a, Vec3 b, GamicColor c) { renderer_.debug_line(a, b, c); });
+        return;
     }
-    if (window_)
+    const auto* transform =
+        static_cast<GamicTransform*>(world_.get(selected, component_id<GamicTransform>()));
+    if (!transform)
     {
-        GamicEntity sel = inspector_.selected();
-        if (inspector_.visible() && world_.alive(sel))
+        return;
+    }
+    // The four vertical edges of a box around the entity, a little larger than its scale.
+    const Vec3 center = transform->position;
+    const Vec3 half = Vec3(transform->scale) * 0.55f;
+    for (int i = 0; i < 4; ++i)
+    {
+        const float side_x = (i & 1) ? 1.f : -1.f;
+        const float side_z = (i & 2) ? 1.f : -1.f;
+        renderer_.debug_line(center + Vec3{half.x * side_x, -half.y, half.z * side_z},
+                             center + Vec3{half.x * side_x, half.y, half.z * side_z}, rgba(1, 1, 0));
+    }
+}
+
+InspectorContext App::inspector_context()
+{
+    InspectorContext context;
+    context.world = &world_;
+    context.serializer = serializer_.get();
+    context.state_type = &state_type_;
+    context.state = state_.data();
+    context.tick = tick_;
+    context.paused = &paused_;
+    context.step_once = &step_once_;
+    context.physics_debug = &physics_debug_;
+    context.fps = fps_;
+    const auto& stats = renderer_.last_stats();
+    context.stats = std::to_string(stats.meshes) + " meshes, " + std::to_string(stats.sprites) +
+                    " sprites, " + std::to_string(stats.draw_calls) + " draws, " +
+                    std::to_string(physics_->body_count()) + " bodies";
+    context.reset = [this]
+    {
+        init_game(seed_);
+    };
+    context.reload = [this]
+    {
+        std::string error;
+        if (!reload_game(&error))
         {
-            if (auto* t = static_cast<GamicTransform*>(world_.get(sel, kT)))
-            {
-                Vec3 c = t->position, h = Vec3(t->scale) * 0.55f;
-                for (int i = 0; i < 4; ++i)
-                {
-                    // axis-aligned highlight box
-                    float sx = (i & 1) ? 1.f : -1.f;
-                    float sz = (i & 2) ? 1.f : -1.f;
-                    renderer_.debug_line(c + Vec3{h.x * sx, -h.y, h.z * sz},
-                                         c + Vec3{h.x * sx, h.y, h.z * sz}, rgba(1, 1, 0));
-                }
-            }
+            GAMIC_ERROR("host", "reload failed: %s", error.c_str());
         }
-        draw_engine_overlay();
-        InspectorContext ictx;
-        ictx.world = &world_;
-        ictx.serializer = serializer_.get();
-        ictx.state_type = &state_type_;
-        ictx.state = state_.data();
-        ictx.tick = tick_;
-        ictx.paused = &paused_;
-        ictx.step_once = &step_once_;
-        ictx.physics_debug = &physics_debug_;
-        ictx.fps = fps_;
-        const auto& st = renderer_.last_stats();
-        ictx.stats = std::to_string(st.meshes) + " meshes, " + std::to_string(st.sprites) + " sprites, " +
-                     std::to_string(st.draw_calls) + " draws, " + std::to_string(physics_->body_count()) +
-                     " bodies";
-        ictx.reset = [this]
-        {
-            init_game(seed_);
-        };
-        ictx.reload = [this]
-        {
-            std::string err;
-            if (!reload_game(&err))
-            {
-                GAMIC_ERROR("host", "reload failed: %s", err.c_str());
-            }
-        };
-        inspector_.build(ictx);
-    }
-    fonts_.flush();
-    return renderer_.end_frame(screenshot_path);
+    };
+    return context;
 }
 
 void App::draw_engine_overlay()
@@ -429,25 +494,22 @@ void App::draw_engine_overlay()
     }
 }
 
-} // namespace gamic
-
-namespace gamic {
-bool App::joint_position(GamicEntity e, const char* joint, Vec3& out)
+bool App::joint_position(GamicEntity entity, const char* joint, Vec3& out)
 {
-    auto it = animated_.find(e);
-    const auto* mr = static_cast<GamicMeshRenderer*>(world_.get(e, component_id<GamicMeshRenderer>()));
-    if (it == animated_.end() || !mr)
+    auto it = animated_.find(entity);
+    const auto* mesh = static_cast<GamicMeshRenderer*>(world_.get(entity, component_id<GamicMeshRenderer>()));
+    if (it == animated_.end() || !mesh)
     {
         return false;
     }
-    const Skeleton* sk = assets_->skeleton(mr->mesh.id);
-    const int j = sk ? sk->joint(joint) : -1;
+    const Skeleton* skeleton = assets_->skeleton(mesh->mesh.id);
+    const int j = skeleton ? skeleton->joint(joint) : -1;
     if (j < 0 || j >= static_cast<int>(it->second.size()))
     {
         return false;
     }
-    const Mat4& m = it->second[static_cast<size_t>(j)];
-    out = {m.at(0, 3), m.at(1, 3), m.at(2, 3)};
+    const Mat4& matrix = it->second[static_cast<size_t>(j)];
+    out = {matrix.at(0, 3), matrix.at(1, 3), matrix.at(2, 3)};
     return true;
 }
 
@@ -470,6 +532,28 @@ void App::set_graphics(const GamicGraphics& g)
 GamicGraphics App::graphics() const
 {
     return {renderer_.msaa(), resolution_, renderer_.shadow_quality()};
+}
+
+bool App::world_to_screen(Vec3 point, Vec2& out) const
+{
+    if (!view_proj_set_)
+    {
+        return false;
+    }
+    const Mat4& matrix = view_proj_;
+    const float clip_x =
+        matrix.at(0, 0) * point.x + matrix.at(0, 1) * point.y + matrix.at(0, 2) * point.z + matrix.at(0, 3);
+    const float clip_y =
+        matrix.at(1, 0) * point.x + matrix.at(1, 1) * point.y + matrix.at(1, 2) * point.z + matrix.at(1, 3);
+    const float clip_w =
+        matrix.at(3, 0) * point.x + matrix.at(3, 1) * point.y + matrix.at(3, 2) * point.z + matrix.at(3, 3);
+    if (clip_w <= 1e-4f)
+    {
+        return false; // behind the camera
+    }
+    out = {(clip_x / clip_w * 0.5f + 0.5f) * static_cast<float>(renderer_.width()),
+           (0.5f - clip_y / clip_w * 0.5f) * static_cast<float>(renderer_.height())};
+    return true;
 }
 
 } // namespace gamic

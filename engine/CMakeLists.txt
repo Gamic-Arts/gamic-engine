@@ -7,7 +7,13 @@ target_compile_features(gamic_game_api INTERFACE cxx_std_20)
 # Engine core as a static library so tests can link it.
 add_library(gamic_engine STATIC
     src/app/app.cpp
+    src/app/app_setup.cpp
+    src/app/app_animation.cpp
+    src/app/app_display.cpp
+    src/app/app_windowed.cpp
     src/app/app_api.cpp
+    src/app/app_api_platform.cpp
+    src/app/app_commands.cpp
     src/app/app_debug.cpp
     src/app/app_render.cpp
     src/app/app_scenario.cpp

@@ -95,7 +95,10 @@ public:
         return out;
     }
     // Whether an event is of this action.
-    static bool is(const GamicInputEvent& event, const char* action) { return event.action == action_id(action); }
+    static bool is(const GamicInputEvent& event, const char* action)
+    {
+        return event.action == action_id(action);
+    }
 
 private:
     const GamicEngineAPI* api_;

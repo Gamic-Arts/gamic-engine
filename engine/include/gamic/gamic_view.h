@@ -101,7 +101,10 @@ public:
         api_->draw_text(pos, scale, color, str);
     }
     // A filled rectangle; pos: top-left in virtual px.
-    void rect(Vec2 pos, Vec2 size, GamicColor color) const { api_->draw_rect(pos, size, color, GamicTexture{0}); }
+    void rect(Vec2 pos, Vec2 size, GamicColor color) const
+    {
+        api_->draw_rect(pos, size, color, GamicTexture{0});
+    }
     // A texture (or the uv_min..uv_max part of it: a sprite-sheet frame) as a screen rectangle, tinted by
     // `color` (multiplied); additive adds it onto what is below (glows).
     void image(GamicTexture tex, Vec2 pos, Vec2 size, Vec2 uv_min = {0, 0}, Vec2 uv_max = {1, 1},
@@ -133,8 +136,8 @@ public:
     // UI in draw mode: the same layout function as in update, now drawing.
     ui::Ui ui(ui::Style style = {}) const
     {
-        return ui::Ui{api_, width, height, ui::Ui::Mode::Draw, style}.safe_area(safe.left, safe.top, safe.right,
-                                                                                safe.bottom);
+        return ui::Ui{api_, width, height, ui::Ui::Mode::Draw, style}.safe_area(safe.left, safe.top,
+                                                                                safe.right, safe.bottom);
     }
 
 private:

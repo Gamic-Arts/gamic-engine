@@ -31,7 +31,10 @@ public:
     // Opens a connection to a ws:// or wss:// URL; returns its id (0 for a bad URL, logged).
     uint32_t ws_open(const char* url) const { return platform_api_->ws_open(url); }
     // Connecting, open, or closed (also after a failure).
-    WsStatus ws_status(uint32_t socket) const { return static_cast<WsStatus>(platform_api_->ws_status(socket)); }
+    WsStatus ws_status(uint32_t socket) const
+    {
+        return static_cast<WsStatus>(platform_api_->ws_status(socket));
+    }
     // Queues a text message; false unless the connection is open.
     bool ws_send(uint32_t socket, std::string_view text) const
     {
@@ -135,13 +138,17 @@ public:
     // Gathers ad consent (Google's form where the law needs it) and starts the ads SDK.
     void ads_start() const { platform_api_->ads_start(); }
     AdsState ads_state() const { return static_cast<AdsState>(platform_api_->ads_state()); }
-    // iOS: shows Apple's tracking prompt (ads_state NeedsTracking waits for it, so the game can explain first).
+    // iOS: shows Apple's tracking prompt (ads_state NeedsTracking waits for it, so the game can explain
+    // first).
     void ads_request_tracking() const { platform_api_->ads_request_tracking(); }
     // Whether a settings screen must offer the privacy options (ads_privacy_show).
     bool ads_privacy_required() const { return platform_api_->ads_privacy_required(); }
     void ads_privacy_show() const { platform_api_->ads_privacy_show(); }
     // Preloads an ad. unit: the AdMob ad unit id (Google's test units in development).
-    void ad_load(Ad kind, const char* unit) const { platform_api_->ad_load(static_cast<uint32_t>(kind), unit); }
+    void ad_load(Ad kind, const char* unit) const
+    {
+        platform_api_->ad_load(static_cast<uint32_t>(kind), unit);
+    }
     AdStatus ad_status(Ad kind) const
     {
         return static_cast<AdStatus>(platform_api_->ad_status(static_cast<uint32_t>(kind)));
@@ -204,7 +211,8 @@ public:
     void notify_request() const { platform_api_->notify_request(); }
     Notify notify_permission() const { return static_cast<Notify>(platform_api_->notify_permission()); }
     // A reminder once at a local date (yyyymmdd) and time (hhmm); the same id replaces an earlier one.
-    void notify_schedule(const char* id, const char* title, const char* body, int32_t date, int32_t hhmm) const
+    void notify_schedule(const char* id, const char* title, const char* body, int32_t date,
+                         int32_t hhmm) const
     {
         platform_api_->notify_schedule(id, title, body, date, hhmm);
     }
@@ -225,7 +233,8 @@ public:
     // Starts listening (lang: BCP 47 such as "ja-JP", "" for the system's); false when it can't.
     bool speech_start(const char* lang = "") const { return platform_api_->speech_start(lang); }
     void speech_stop() const { platform_api_->speech_stop(); }
-    // 0 idle, 1 listening, 2 unavailable; reason: why it last stopped ("end", "no-speech", "not-allowed ...").
+    // 0 idle, 1 listening, 2 unavailable; reason: why it last stopped ("end", "no-speech", "not-allowed
+    // ...").
     uint32_t speech_status(std::string* reason = nullptr) const
     {
         char last_reason[256] = {};

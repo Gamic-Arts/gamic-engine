@@ -6,11 +6,10 @@
 // app_render.cpp (camera/light/mesh/sprite systems), app_debug.cpp (debug commands, validate, record).
 #pragma once
 
-#include "core/i18n.h"
 #include "assets/assets.h"
 #include "assets/skeleton.h"
+#include "core/i18n.h"
 
-#include <unordered_map>
 #include "audio/audio.h"
 #include "audio/music.h"
 #include "core/args.h"
@@ -18,23 +17,24 @@
 #include "debug/debug_server.h"
 #include "debug/inspector.h"
 #include "fx/effects.h"
-#include "render/fonts.h"
-#include "ui/ui_system.h"
 #include "host/game_module.h"
 #include "input/back_swipe.h"
+#include "input/gamepad.h"
 #include "input/input.h"
 #include "input/input_events.h"
 #include "net/websocket.h"
-#include "input/gamepad.h"
-#include "voice/mic.h"
-#include "voice/speech.h"
 #include "physics/physics.h"
 #include "platform/platform.h"
 #include "platform/services.h"
+#include "render/fonts.h"
 #include "render/renderer.h"
 #include "scenario/scenario.h"
+#include "ui/ui_system.h"
+#include "voice/mic.h"
+#include "voice/speech.h"
 #include "world/serialize.h"
 #include "world/world.h"
+#include <unordered_map>
 
 #include <gamic/game_api.h>
 #include <gamic/math.h>
@@ -50,14 +50,21 @@ struct SDL_Window;
 
 namespace gamic {
 
-enum ExitCode : int { kExitOk = 0, kExitExpectFailed = 1, kExitSetup = 2, kExitGameCrash = 3 };
+enum ExitCode : int
+{
+    kExitOk = 0,
+    kExitExpectFailed = 1,
+    kExitSetup = 2,
+    kExitGameCrash = 3
+};
 
-class App {
-public:
-    std::string language() const;                     // the device's (or the scenario's "locale")
-    bool set_language(const std::string& lang);         // loads i18n/<lang>.json, re-translates UI documents
+class App
+{
+  public:
+    std::string language() const;               // the device's (or the scenario's "locale")
+    bool set_language(const std::string& lang); // loads i18n/<lang>.json, re-translates UI documents
     const I18n& i18n() const { return i18n_; }
-    void local_time(GamicLocalTime* out) const;  // the game's calendar clock (api local_time)
+    void local_time(GamicLocalTime* out) const; // the game's calendar clock (api local_time)
     App();
     ~App();
     int run(const Args& args);
@@ -100,26 +107,35 @@ public:
     const std::vector<GamicInputEvent>& api_input_events() const { return input_events_.current(); }
     bool in_render() const { return in_render_; }
     bool joint_position(GamicEntity e, const char* joint, Vec3& out);
-    void set_graphics(const GamicGraphics& g);   // app_render.cpp: MSAA, shadows, resolution (game_api.h)
-    GamicGraphics graphics() const;   // LimbIK entities: the animated pose, last frame
+    void set_graphics(const GamicGraphics& g); // app_render.cpp: MSAA, shadows, resolution (game_api.h)
+    GamicGraphics graphics() const;            // LimbIK entities: the animated pose, last frame
     // A world point on screen (virtual px) with the camera of the frame being drawn (or the last one drawn);
     // false behind the camera or before any frame was drawn.
-    bool world_to_screen(Vec3 p, Vec2& out) const {
-        if (!view_proj_set_) return false;
+    bool world_to_screen(Vec3 p, Vec2& out) const
+    {
+        if (!view_proj_set_)
+        {
+            return false;
+        }
         const Mat4& m = view_proj_;
         const float x = m.at(0, 0) * p.x + m.at(0, 1) * p.y + m.at(0, 2) * p.z + m.at(0, 3);
         const float y = m.at(1, 0) * p.x + m.at(1, 1) * p.y + m.at(1, 2) * p.z + m.at(1, 3);
         const float w = m.at(3, 0) * p.x + m.at(3, 1) * p.y + m.at(3, 2) * p.z + m.at(3, 3);
-        if (w <= 1e-4f) return false;
-        out = {(x / w * 0.5f + 0.5f) * static_cast<float>(renderer_.width()), (0.5f - y / w * 0.5f) * static_cast<float>(renderer_.height())};
+        if (w <= 1e-4f)
+        {
+            return false;
+        }
+        out = {(x / w * 0.5f + 0.5f) * static_cast<float>(renderer_.width()),
+               (0.5f - y / w * 0.5f) * static_cast<float>(renderer_.height())};
         return true;
     }
 
-private:
+  private:
     // spring bones (assets/skeleton.h): their state per drawn entity, and the sim time of the last render
     std::unordered_map<uint64_t, SpringState> springs_;
     std::vector<std::string> game_cmds_pending_, game_cmds_;
-    GamicMouse mouse_acc_{}, mouse_tick_{};   // mouse motion/wheel accumulated since the last tick, and this tick's // game commands: queued, and this tick's
+    GamicMouse mouse_acc_{}, mouse_tick_{}; // mouse motion/wheel accumulated since the last tick, and this
+                                            // tick's // game commands: queued, and this tick's
     double springs_time_ = -1;
     // app.cpp
     bool setup(std::string* error);
@@ -141,7 +157,8 @@ private:
     int run_serve();
     nlohmann::json dump();
     // Save states (app_state.cpp): the whole running game to a JSON file and back.
-    bool save_state(const std::string& path, std::string* error, const std::vector<std::string>* only_blobs = nullptr);
+    bool save_state(const std::string& path, std::string* error,
+                    const std::vector<std::string>* only_blobs = nullptr);
     bool load_state(const std::string& path, std::string* error);
     nlohmann::json observe(int max_entities = 60); // app_observe.cpp: what the player sees (agents)
 
@@ -167,7 +184,12 @@ private:
     double loop_last_ = 0;
     std::atomic<bool> background_{false}; // app is in the background (mobile): no ticks or GPU work
     bool was_background_ = false;
-    enum class Fit { Letterbox, ShortSide, Integer }; // config/display.json "fit"
+    enum class Fit
+    {
+        Letterbox,
+        ShortSide,
+        Integer
+    }; // config/display.json "fit"
     Fit fit_ = Fit::Letterbox;
     bool pixel_text_ = false; // config/display.json "pixel_text"
     bool pixel_ui_ = false;   // config/display.json "pixel_ui"
@@ -175,7 +197,8 @@ private:
     bool load_display_config(std::string* error);
     void fit_to_window();
     float resolution_ = 1;
-    bool text_active_ = false;   // a UI text field has focus: SDL text input on, keyboard actions off   // GamicGraphics.resolution: share of the window's pixels rendered
+    bool text_active_ = false; // a UI text field has focus: SDL text input on, keyboard actions off   //
+                               // GamicGraphics.resolution: share of the window's pixels rendered
     void update_safe_area();
     float safe_[4] = {}; // safe-area insets, virtual px: left, top, right, bottom
     std::string screenshot_request_;
@@ -193,11 +216,11 @@ private:
     Effects effects_;
     Fonts fonts_;
     I18n i18n_;
-    std::vector<std::string> fallback_fonts_;   // display.json "fallback_fonts" (CJK glyphs)
+    std::vector<std::string> fallback_fonts_; // display.json "fallback_fonts" (CJK glyphs)
     UiSystem ui_;
     Platform platform_;
-    Services services_;          // ads, game services, cloud store, notifications (platform/services.h)
-    bool ad_hold_ = false;       // a full-screen ad is up: ticks and sound wait
+    Services services_;     // ads, game services, cloud store, notifications (platform/services.h)
+    bool ad_hold_ = false;  // a full-screen ad is up: ticks and sound wait
     WebSockets websockets_; // game connections: survive hot reload, closed by init_game (reset)
     Speech speech_;         // speech recognition (simulated when headless)
     MicMeter mic_;          // microphone loudness (simulated when headless)
@@ -216,13 +239,14 @@ private:
     InputEventQueue input_events_;
     double frame_wall_ = 0, frame_sim_ = 0; // at the end of the last frame's ticks
     double sim_time_at(double wall_seconds) const;
-    void push_pointer_event(uint32_t kind, uint32_t id, Vec2 pos, double time, uint64_t deliver = InputEventQueue::kByTime);
+    void push_pointer_event(uint32_t kind, uint32_t id, Vec2 pos, double time,
+                            uint64_t deliver = InputEventQueue::kByTime);
     void push_action_event(int action, bool down, double time, uint64_t deliver = InputEventQueue::kByTime);
     // pointer (virtual px): raw state from mouse/scenario/debug server, sampled per tick
     Vec2 pointer_pos_;
     bool pointer_raw_ = false, pointer_latched_ = false, pointer_down_ = false, pointer_prev_ = false;
-    BackSwipe back_swipe_;      // "Gesture:Back" (input/back_swipe.h)
-    bool back_fire_ = false;    // a swipe completed: its actions are pressed next tick
+    BackSwipe back_swipe_;   // "Gesture:Back" (input/back_swipe.h)
+    bool back_fire_ = false; // a swipe completed: its actions are pressed next tick
 
     GameModule game_;
     GamicEngineAPI api_{};
@@ -230,7 +254,8 @@ private:
     std::vector<uint8_t> state_;
     uint64_t seed_ = 1;
     // The calendar clock: a start (UTC epoch seconds) + the local UTC offset; advances with simulated time.
-    // Windowed: now, at game start. Headless / scenarios: 2026-01-01 12:00 (or the scenario's "clock"), offset 0.
+    // Windowed: now, at game start. Headless / scenarios: 2026-01-01 12:00 (or the scenario's "clock"),
+    // offset 0.
     double clock_start_ = 1767268800.0;
     long clock_offset_ = 0;
     std::string scene_override_;
@@ -238,7 +263,8 @@ private:
     FixedTimestep timestep_;
     bool in_render_ = false;
     Mat4 view_proj_;
-    std::unordered_map<GamicEntity, std::vector<Mat4>> animated_;   // LimbIK entities: the pose before IK, last frame
+    std::unordered_map<GamicEntity, std::vector<Mat4>>
+        animated_; // LimbIK entities: the pose before IK, last frame
 
     bool view_proj_set_ = false;
 

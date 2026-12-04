@@ -19,9 +19,12 @@
 
 namespace gamic {
 
-class Assets : public AssetResolver {
-public:
-    Assets(Renderer& renderer, std::string assets_dir) : renderer_(renderer), assets_dir_(std::move(assets_dir)) {}
+class Assets : public AssetResolver
+{
+  public:
+    Assets(Renderer& renderer, std::string assets_dir)
+        : renderer_(renderer), assets_dir_(std::move(assets_dir))
+    {}
 
     uint32_t texture(const std::string& path, std::string* error = nullptr);
     uint32_t mesh(const std::string& path, std::string* error = nullptr);
@@ -30,7 +33,10 @@ public:
     // A texture id for engine-generated content (e.g. "internal:font-atlas"); the caller uploads pixels.
     uint32_t reserve_texture(const std::string& name);
     // Pixel size of a loaded texture ({0, 0} if unknown).
-    Vec2 texture_size(uint32_t id) const { return id < texture_sizes_.size() ? texture_sizes_[id] : Vec2{0, 0}; }
+    Vec2 texture_size(uint32_t id) const
+    {
+        return id < texture_sizes_.size() ? texture_sizes_[id] : Vec2{0, 0};
+    }
     // --validate loads scenes without running the game, so "gen:" meshes are accepted as placeholders.
     void set_placeholder_generated_meshes(bool on) { placeholder_gen_ = on; }
     // Registers (or replaces) "gen:<name>" with runtime geometry; returns its id or 0 with an error.
@@ -53,8 +59,9 @@ public:
     static bool builtin_mesh(const std::string& name, MeshData& out);
     static bool load_gltf(const std::string& full_path, MeshData& out, std::string* error);
 
-private:
-    struct Table {
+  private:
+    struct Table
+    {
         std::vector<std::string> paths{""}; // index = id; [0] = none
         std::unordered_map<std::string, uint32_t> ids;
         std::unordered_map<std::string, std::string> failures; // path -> error (logged once)
@@ -68,7 +75,7 @@ private:
     bool placeholder_gen_ = false;
     std::vector<std::string> sound_full_paths_{""};
     std::map<uint32_t, std::unique_ptr<Skeleton>> skeletons_;
-    std::map<uint64_t, std::unique_ptr<Skeleton>> retargeted_;   // (mesh << 32 | library): clips only
+    std::map<uint64_t, std::unique_ptr<Skeleton>> retargeted_; // (mesh << 32 | library): clips only
 };
 
 } // namespace gamic

@@ -13,14 +13,22 @@
 
 namespace gamic {
 
-inline uint32_t entity_index(GamicEntity e) { return static_cast<uint32_t>(e & 0xffffffffu) - 1u; }
-inline uint32_t entity_generation(GamicEntity e) { return static_cast<uint32_t>(e >> 32); }
-inline GamicEntity make_entity(uint32_t index, uint32_t generation) {
+inline uint32_t entity_index(GamicEntity e)
+{
+    return static_cast<uint32_t>(e & 0xffffffffu) - 1u;
+}
+inline uint32_t entity_generation(GamicEntity e)
+{
+    return static_cast<uint32_t>(e >> 32);
+}
+inline GamicEntity make_entity(uint32_t index, uint32_t generation)
+{
     return (static_cast<uint64_t>(generation) << 32) | (static_cast<uint64_t>(index) + 1u);
 }
 
-class World {
-public:
+class World
+{
+  public:
     // ---- types
     // Registers or replaces a type. If a pool exists with a different layout, every instance is
     // migrated field-by-field and `notes` (optional) receives a description of the change.
@@ -50,20 +58,27 @@ public:
     std::vector<GamicEntity> query(const GamicComponentId* ids, uint32_t count) const;
     std::vector<GamicComponentId> components_of(GamicEntity e) const; // sorted by type name
 
-    template <class F> void each(GamicComponentId id, F&& f) {
+    template <class F> void each(GamicComponentId id, F&& f)
+    {
         auto it = pools_.find(id);
-        if (it == pools_.end()) return;
+        if (it == pools_.end())
+        {
+            return;
+        }
         Pool& p = it->second;
         for (size_t i = 0; i < p.dense.size(); ++i)
+        {
             f(entity_at(p.dense[i]), p.data.data() + i * p.type->size);
+        }
     }
 
-private:
-    struct Pool {
+  private:
+    struct Pool
+    {
         const TypeInfo* type = nullptr;
         std::vector<uint8_t> data;
-        std::vector<uint32_t> dense;  // entity index per element
-        std::vector<int32_t> sparse;  // entity index -> element, -1 if absent
+        std::vector<uint32_t> dense; // entity index per element
+        std::vector<int32_t> sparse; // entity index -> element, -1 if absent
         int32_t find(uint32_t index) const { return index < sparse.size() ? sparse[index] : -1; }
     };
 

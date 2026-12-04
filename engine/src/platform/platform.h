@@ -14,8 +14,9 @@ struct SDL_Window;
 
 namespace gamic {
 
-class Platform {
-public:
+class Platform
+{
+  public:
     void init(const std::string& game_name, bool headless);
     void open_file_dialog(SDL_Window* window, const std::string& filter_name, const std::string& extensions);
     void push_picked_file(const std::string& path); // dialog result, dropped file, or scenario
@@ -25,12 +26,12 @@ public:
     void haptic(uint32_t kind);
     uint32_t haptics() const { return haptics_; }
 
-private:
+  private:
     std::string path_for(const std::string& name) const;
     bool headless_ = true;
     std::string save_dir_;
     std::map<std::string, std::vector<uint8_t>> memory_; // headless saves
-    std::mutex mutex_;                                    // dialog callbacks may come from another thread
+    std::mutex mutex_;                                   // dialog callbacks may come from another thread
     std::deque<std::string> picked_;
     std::string filter_name_, extensions_;
     uint32_t haptics_ = 0;

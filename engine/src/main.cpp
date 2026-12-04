@@ -4,14 +4,17 @@
 
 #include <cstdio>
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv)
+{
     gamic::Args args;
     std::string error;
-    if (!gamic::parse_args(argc, argv, args, &error)) {
+    if (!gamic::parse_args(argc, argv, args, &error))
+    {
         std::fprintf(stderr, "error: %s\n\n%s", error.c_str(), gamic::usage_text());
         return gamic::kExitSetup;
     }
-    if (args.help) {
+    if (args.help)
+    {
         std::fputs(gamic::usage_text(), stdout);
         return gamic::kExitOk;
     }

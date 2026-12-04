@@ -9,25 +9,26 @@
 
 namespace gamic {
 
-class MicMeter {
-public:
+class MicMeter
+{
+  public:
     MicMeter() = default;
     ~MicMeter();
     MicMeter(const MicMeter&) = delete;
     MicMeter& operator=(const MicMeter&) = delete;
 
     void set_simulated(bool on) { simulated_ = on; }
-    bool open();    // false when there is no microphone (or permission was refused before)
+    bool open(); // false when there is no microphone (or permission was refused before)
     void close();
     float level() const { return open_ ? level_.load() : -1.0f; }
     bool is_open() const { return open_; }
-    void poll();    // main thread, every tick (the browser backend reads its analyser here)
+    void poll(); // main thread, every tick (the browser backend reads its analyser here)
 
-    void set_level(float v) { level_ = v; }        // backends (any thread), and the simulated meter
-    void failed() { open_ = false, level_ = -1; }  // a backend that could not get the microphone
+    void set_level(float v) { level_ = v; }       // backends (any thread), and the simulated meter
+    void failed() { open_ = false, level_ = -1; } // a backend that could not get the microphone
     void* backend = nullptr;
 
-private:
+  private:
     bool simulated_ = false;
     bool open_ = false;
     std::atomic<float> level_{0};

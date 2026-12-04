@@ -9,7 +9,8 @@
 
 namespace gamic {
 
-struct Args {
+struct Args
+{
     bool help = false;
     bool headless = false;
     bool no_gpu = false;
@@ -21,10 +22,10 @@ struct Args {
     bool physics_debug = false;
     bool audio = true;
     bool update_goldens = false; // scenario: overwrite golden images with this run's screenshots
-    int port = -1; // -1 = default (7777 when windowed or serving), 0 = off
-    std::string game;   // name ("testbed") or path to a .dylib
-    std::string scene;  // scene override passed to the game's init
-    std::string record; // windowed: write a replayable scenario here on exit
+    int port = -1;               // -1 = default (7777 when windowed or serving), 0 = off
+    std::string game;            // name ("testbed") or path to a .dylib
+    std::string scene;           // scene override passed to the game's init
+    std::string record;          // windowed: write a replayable scenario here on exit
     std::string scenario;
     std::string assets_dir;
     std::string dump_state;
@@ -34,7 +35,8 @@ struct Args {
     std::vector<ScenarioScreenshot> screenshots;
     int width = 1280;
     int height = 720;
-    bool size_given = false; // --size (or a scenario "resolution"): wins over config/display.json "resolution"
+    bool size_given =
+        false; // --size (or a scenario "resolution"): wins over config/display.json "resolution"
 };
 
 bool parse_args(int argc, const char* const* argv, Args& out, std::string* error);

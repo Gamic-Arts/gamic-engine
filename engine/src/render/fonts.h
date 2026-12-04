@@ -19,8 +19,9 @@ namespace gamic {
 
 class Renderer;
 
-class Fonts {
-public:
+class Fonts
+{
+  public:
     Fonts();
     ~Fonts();
     // `atlas_texture` is a texture id reserved for the atlas (Assets::reserve_texture).
@@ -31,13 +32,15 @@ public:
     Vec2 measure(uint32_t font, float px, const char* text);
     bool valid(uint32_t font) const { return font >= 1 && font <= faces_.size(); }
     void flush(); // upload new glyphs (call before the frame is submitted)
-    // Hard-edged glyphs (FreeType monochrome rendering): pixel fonts stay crisp ("pixel_text" in display.json).
+    // Hard-edged glyphs (FreeType monochrome rendering): pixel fonts stay crisp ("pixel_text" in
+    // display.json).
     void set_crisp(bool on) { crisp_ = on; }
     // A font for glyphs a text's own font lacks (Japanese, Korean): tried in the order added
     void add_fallback(const std::string& full_path);
 
-private:
-    struct Glyph {
+  private:
+    struct Glyph
+    {
         float u0, v0, u1, v1; // atlas uv
         float w, h;           // bitmap size (px)
         float left, top;      // bearing (px)
@@ -54,7 +57,7 @@ private:
     std::vector<std::unique_ptr<Face>> faces_;
     std::map<std::string, uint32_t> by_path_;
     std::map<std::tuple<uint32_t, uint32_t, uint32_t>, Glyph> glyphs_; // (font, px, codepoint)
-    std::vector<uint8_t> atlas_;                                        // RGBA, white + coverage alpha
+    std::vector<uint8_t> atlas_;                                       // RGBA, white + coverage alpha
     int shelf_x_ = 1, shelf_y_ = 1, shelf_h_ = 0;
     int dirty_x0_ = kAtlas, dirty_y0_ = kAtlas, dirty_x1_ = 0, dirty_y1_ = 0;
     bool warned_full_ = false;

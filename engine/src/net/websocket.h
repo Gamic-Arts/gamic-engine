@@ -14,9 +14,15 @@
 
 namespace gamic {
 
-enum class WsStatus : uint32_t { Connecting = 0, Open = 1, Closed = 2 };
+enum class WsStatus : uint32_t
+{
+    Connecting = 0,
+    Open = 1,
+    Closed = 2
+};
 
-struct WsConnection {
+struct WsConnection
+{
     uint32_t id = 0;
     std::string url;
     std::atomic<uint32_t> status{static_cast<uint32_t>(WsStatus::Connecting)};
@@ -29,8 +35,9 @@ struct WsConnection {
     void fail(std::string why);
 };
 
-class WebSockets {
-public:
+class WebSockets
+{
+  public:
     WebSockets() = default;
     ~WebSockets();
     WebSockets(const WebSockets&) = delete;
@@ -46,7 +53,7 @@ public:
     void close_all();
     size_t count() const { return conns_.size(); }
 
-private:
+  private:
     std::shared_ptr<WsConnection> find(uint32_t id);
     std::map<uint32_t, std::shared_ptr<WsConnection>> conns_;
     uint32_t next_ = 1;

@@ -14,22 +14,28 @@
 
 namespace gamic {
 
-class InputEventQueue {
-public:
+class InputEventQueue
+{
+  public:
     static constexpr uint64_t kByTime = std::numeric_limits<uint64_t>::max();
 
     void push(const GamicInputEvent& ev, uint64_t deliver_tick = kByTime);
     // Moves the events due for `tick` into current() (time-ordered). `music_time_at(t)` fills music_time.
-    template <class MusicTimeAt> void begin_tick(uint64_t tick, double dt, MusicTimeAt music_time_at) {
+    template <class MusicTimeAt> void begin_tick(uint64_t tick, double dt, MusicTimeAt music_time_at)
+    {
         current_.clear();
         const double end = static_cast<double>(tick + 1) * dt;
-        for (size_t i = 0; i < pending_.size();) {
+        for (size_t i = 0; i < pending_.size();)
+        {
             const Pending& p = pending_[i];
-            if (p.ev.time < end || (p.deliver != kByTime && p.deliver <= tick)) {
+            if (p.ev.time < end || (p.deliver != kByTime && p.deliver <= tick))
+            {
                 current_.push_back(p.ev);
                 current_.back().music_time = music_time_at(p.ev.time);
                 pending_.erase(pending_.begin() + static_cast<long>(i));
-            } else {
+            }
+            else
+            {
                 ++i;
             }
         }
@@ -37,13 +43,15 @@ public:
     }
     const std::vector<GamicInputEvent>& current() const { return current_; }
     size_t pending() const { return pending_.size(); }
-    void clear() {
+    void clear()
+    {
         pending_.clear();
         current_.clear();
     }
 
-private:
-    struct Pending {
+  private:
+    struct Pending
+    {
         GamicInputEvent ev;
         uint64_t deliver;
     };

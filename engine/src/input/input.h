@@ -11,8 +11,9 @@
 
 namespace gamic {
 
-class ActionMap {
-public:
+class ActionMap
+{
+  public:
     // Format: { "actions": { "move_left": ["A", "Left", "Pad:LeftStickLeft"], ... } } — key names as
     // SDL_GetScancodeFromName, gamepad controls as "Pad:<control>" (input/gamepad.h; codes >= kPadCodeBase),
     // "Gesture:Back" for the back swipe (input/back_swipe.h; kGestureBack, plus Android's AC Back key).
@@ -24,9 +25,9 @@ public:
     int index_of_name(const std::string& name) const;
     const std::string& name(int index) const { return names_[index]; }
     const std::vector<int>& scancodes(int index) const { return scancodes_[index]; }
-    bool uses_back_gesture() const { return uses_back_; }   // some action binds "Gesture:Back"
+    bool uses_back_gesture() const { return uses_back_; } // some action binds "Gesture:Back"
 
-private:
+  private:
     std::vector<std::string> names_;
     std::vector<GamicActionId> ids_;
     std::vector<std::vector<int>> scancodes_;
@@ -35,15 +36,16 @@ private:
 
 // Per-tick action state with edge detection. Feed it the raw "is down" value of each action
 // once per simulation tick.
-class ActionState {
-public:
+class ActionState
+{
+  public:
     void resize(int count);
     void step(const std::vector<uint8_t>& raw_down);
     bool down(int i) const { return valid(i) && cur_[i]; }
     bool pressed(int i) const { return valid(i) && cur_[i] && !prev_[i]; }
     bool released(int i) const { return valid(i) && !cur_[i] && prev_[i]; }
 
-private:
+  private:
     bool valid(int i) const { return i >= 0 && i < static_cast<int>(cur_.size()); }
     std::vector<uint8_t> cur_, prev_;
 };

@@ -11,8 +11,9 @@
 
 namespace gamic {
 
-class GameModule {
-public:
+class GameModule
+{
+  public:
     ~GameModule();
 
     bool load(const std::string& dylib_path, std::string* error);
@@ -34,8 +35,9 @@ public:
     const std::string& fault_message() const { return fault_message_; }
     void clear_fault() { faulted_ = false, fault_message_.clear(); }
 
-private:
-    bool open_copy(void** handle, const GamicGameExports** exports, std::string* copy_path, std::string* error);
+  private:
+    bool open_copy(void** handle, const GamicGameExports** exports, std::string* copy_path,
+                   std::string* error);
     void close_current();
 
     std::string path_;

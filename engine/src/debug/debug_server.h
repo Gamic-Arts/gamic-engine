@@ -10,15 +10,17 @@
 
 namespace gamic {
 
-class DebugServer {
-public:
+class DebugServer
+{
+  public:
     ~DebugServer();
     bool start(int port, std::string* error);
     void stop();
     bool running() const { return listen_fd_ >= 0; }
     int port() const { return port_; }
 
-    struct Request {
+    struct Request
+    {
         int client;
         nlohmann::json body;
     };
@@ -26,8 +28,9 @@ public:
     std::vector<Request> poll();
     void reply(int client, const nlohmann::json& response);
 
-private:
-    struct Client {
+  private:
+    struct Client
+    {
         int fd;
         std::string buffer;
     };

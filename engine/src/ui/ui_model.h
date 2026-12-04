@@ -18,7 +18,8 @@ namespace gamic {
 struct TypeInfo;
 
 // A bound field's bytes in the state (to dirty only what changed since the last tick).
-struct BoundField {
+struct BoundField
+{
     std::string name;
     uint32_t offset = 0, size = 0;
 };
@@ -26,6 +27,7 @@ struct BoundField {
 // `defs` owns the variable definitions; keep it alive (and unchanged) as long as the model exists.
 // `bound` receives every field that was bound.
 void bind_state_fields(Rml::DataModelConstructor& ctor, const TypeInfo& type, std::vector<uint8_t>* state,
-                       std::vector<std::unique_ptr<Rml::VariableDefinition>>& defs, std::vector<BoundField>& bound);
+                       std::vector<std::unique_ptr<Rml::VariableDefinition>>& defs,
+                       std::vector<BoundField>& bound);
 
 } // namespace gamic

@@ -25,11 +25,18 @@ namespace gamic {
 
 namespace {
 
-GamicSpeechSession* session_of(Speech& s) { return (__bridge GamicSpeechSession*)s.backend; }
+GamicSpeechSession* session_of(Speech& s)
+{
+    return (__bridge GamicSpeechSession*)s.backend;
+}
 
-void teardown(GamicSpeechSession* ss) {
+void teardown(GamicSpeechSession* ss)
+{
     ss.cancelled = YES;
-    if (ss.engine.isRunning) [ss.engine stop];
+    if (ss.engine.isRunning)
+    {
+        [ss.engine stop];
+    }
     [ss.engine.inputNode removeTapOnBus:0];
     [ss.request endAudio];
     [ss.task cancel];
@@ -41,8 +48,12 @@ void teardown(GamicSpeechSession* ss) {
 }
 
 // Microphone + recogniser are authorised: start the audio engine and the recognition task.
-void begin(Speech* sp, GamicSpeechSession* ss) {
-    if (ss.cancelled) return;
+void begin(Speech* sp, GamicSpeechSession* ss)
+{
+    if (ss.cancelled)
+    {
+        return;
+    }
     NSError* err = nil;
 #if TARGET_OS_IOS
     AVAudioSession* av = [AVAudioSession sharedInstance];
@@ -58,54 +69,85 @@ void begin(Speech* sp, GamicSpeechSession* ss) {
     ss.engine = [[AVAudioEngine alloc] init];
     AVAudioInputNode* input = ss.engine.inputNode;
     AVAudioFormat* format = [input outputFormatForBus:0];
-    if (format.sampleRate <= 0) {
+    if (format.sampleRate <= 0)
+    {
         sp->ended("no microphone input", true);
         return;
     }
     SFSpeechAudioBufferRecognitionRequest* req = ss.request;
-    [input installTapOnBus:0 bufferSize:1024 format:format block:^(AVAudioPCMBuffer* buffer, AVAudioTime*) { [req appendAudioPCMBuffer:buffer]; }];
+    [input installTapOnBus:0
+                bufferSize:1024
+                    format:format
+                     block:^(AVAudioPCMBuffer* buffer, AVAudioTime*) {
+                       [req appendAudioPCMBuffer:buffer];
+                     }];
     [ss.engine prepare];
-    if (![ss.engine startAndReturnError:&err]) {
-        sp->ended(std::string("the microphone did not start: ") + (err ? err.localizedDescription.UTF8String : "?"), true);
+    if (![ss.engine startAndReturnError:&err])
+    {
+        sp->ended(std::string("the microphone did not start: ") +
+                      (err ? err.localizedDescription.UTF8String : "?"),
+                  true);
         return;
     }
-    ss.task = [ss.recognizer recognitionTaskWithRequest:req
-                                          resultHandler:^(SFSpeechRecognitionResult* result, NSError* error) {
-                                              if (ss.cancelled) return;
-                                              if (result) {
-                                                  SpeechResult r;
-                                                  r.final = result.isFinal;
-                                                  for (SFTranscription* t in result.transcriptions) {
-                                                      if (r.alternatives.size() >= kMaxSpeechAlternatives) break;
-                                                      r.alternatives.emplace_back(t.formattedString.UTF8String);
-                                                  }
-                                                  sp->push(std::move(r));
-                                              }
-                                              if (error || (result && result.isFinal)) {
-                                                  teardown(ss);
-                                                  if (error && !(result && result.isFinal))
-                                                      sp->ended(error.code == 1110 ? "no-speech" : error.localizedDescription.UTF8String);
-                                              }
-                                          }];
+    ss.task = [ss.recognizer
+        recognitionTaskWithRequest:req
+                     resultHandler:^(SFSpeechRecognitionResult* result, NSError* error) {
+                       if (ss.cancelled)
+                       {
+                           return;
+                       }
+                       if (result)
+                       {
+                           SpeechResult r;
+                           r.final = result.isFinal;
+                           for (SFTranscription* t in result.transcriptions)
+                           {
+                               if (r.alternatives.size() >= kMaxSpeechAlternatives)
+                               {
+                                   break;
+                               }
+                               r.alternatives.emplace_back(t.formattedString.UTF8String);
+                           }
+                           sp->push(std::move(r));
+                       }
+                       if (error || (result && result.isFinal))
+                       {
+                           teardown(ss);
+                           if (error && !(result && result.isFinal))
+                           {
+                               sp->ended(error.code == 1110 ? "no-speech"
+                                                            : error.localizedDescription.UTF8String);
+                           }
+                       }
+                     }];
 }
 
 } // namespace
 
-bool speech_backend_start(Speech& s, const std::string& lang, std::string& why) {
-    if (s.backend) speech_backend_stop(s);
-    NSLocale* locale = lang.empty() ? [NSLocale currentLocale] : [NSLocale localeWithLocaleIdentifier:@(lang.c_str())];
+bool speech_backend_start(Speech& s, const std::string& lang, std::string& why)
+{
+    if (s.backend)
+    {
+        speech_backend_stop(s);
+    }
+    NSLocale* locale =
+        lang.empty() ? [NSLocale currentLocale] : [NSLocale localeWithLocaleIdentifier:@(lang.c_str())];
     SFSpeechRecognizer* rec = [[SFSpeechRecognizer alloc] initWithLocale:locale];
-    if (!rec) {
+    if (!rec)
+    {
         why = "no speech recogniser for \"" + lang + "\"";
         return false;
     }
     if (!NSBundle.mainBundle.infoDictionary[@"NSSpeechRecognitionUsageDescription"] ||
-        !NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"]) {
+        !NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"])
+    {
         why = "the app's Info.plist lacks NSSpeechRecognitionUsageDescription / NSMicrophoneUsageDescription";
         return false;
     }
     const SFSpeechRecognizerAuthorizationStatus st = [SFSpeechRecognizer authorizationStatus];
-    if (st == SFSpeechRecognizerAuthorizationStatusDenied || st == SFSpeechRecognizerAuthorizationStatusRestricted) {
+    if (st == SFSpeechRecognizerAuthorizationStatusDenied ||
+        st == SFSpeechRecognizerAuthorizationStatusRestricted)
+    {
         why = "not-allowed (speech recognition is off for this app in Settings > Privacy)";
         return false;
     }
@@ -113,51 +155,78 @@ bool speech_backend_start(Speech& s, const std::string& lang, std::string& why) 
     ss.recognizer = rec;
     ss.queue = [[NSOperationQueue alloc] init];
     ss.queue.maxConcurrentOperationCount = 1;
-    rec.queue = ss.queue;   // results off the main thread: the engine does not run the main dispatch queue
+    rec.queue = ss.queue; // results off the main thread: the engine does not run the main dispatch queue
     s.backend = (__bridge_retained void*)ss;
     Speech* sp = &s;
     auto with_mic = ^{
 #if TARGET_OS_IOS
-        [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
-            if (granted) begin(sp, ss);
-            else if (!ss.cancelled) sp->ended("not-allowed (microphone)", true);
-        }];
+      [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
+        if (granted)
+            begin(sp, ss);
+        else if (!ss.cancelled)
+            sp->ended("not-allowed (microphone)", true);
+      }];
 #else
-        const AVAuthorizationStatus mic = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
-        if (mic == AVAuthorizationStatusAuthorized) begin(sp, ss);
-        else if (mic == AVAuthorizationStatusNotDetermined)
-            [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio
-                                     completionHandler:^(BOOL granted) {
-                                         if (granted) begin(sp, ss);
-                                         else if (!ss.cancelled) sp->ended("not-allowed (microphone)", true);
-                                     }];
-        else sp->ended("not-allowed (microphone access is off for this app in Settings > Privacy)", true);
+      const AVAuthorizationStatus mic = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+      if (mic == AVAuthorizationStatusAuthorized)
+          begin(sp, ss);
+      else if (mic == AVAuthorizationStatusNotDetermined)
+          [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio
+                                   completionHandler:^(BOOL granted) {
+                                     if (granted)
+                                         begin(sp, ss);
+                                     else if (!ss.cancelled)
+                                         sp->ended("not-allowed (microphone)", true);
+                                   }];
+      else
+          sp->ended("not-allowed (microphone access is off for this app in Settings > Privacy)", true);
 #endif
     };
-    if (st == SFSpeechRecognizerAuthorizationStatusAuthorized) with_mic();
+    if (st == SFSpeechRecognizerAuthorizationStatusAuthorized)
+    {
+        with_mic();
+    }
     else
+    {
         [SFSpeechRecognizer requestAuthorization:^(SFSpeechRecognizerAuthorizationStatus now) {
-            if (now == SFSpeechRecognizerAuthorizationStatusAuthorized) with_mic();
-            else if (!ss.cancelled) sp->ended("not-allowed (speech recognition)", true);
+          if (now == SFSpeechRecognizerAuthorizationStatusAuthorized)
+          {
+              with_mic();
+          }
+          else if (!ss.cancelled)
+          {
+              sp->ended("not-allowed (speech recognition)", true);
+          }
         }];
+    }
     return true;
 }
 
-void speech_backend_stop(Speech& s) {
-    if (!s.backend) return;
+void speech_backend_stop(Speech& s)
+{
+    if (!s.backend)
+    {
+        return;
+    }
     GamicSpeechSession* ss = (__bridge_transfer GamicSpeechSession*)s.backend;
     s.backend = nullptr;
     teardown(ss);
 }
 
-void speech_backend_finish(Speech& s) {
-    if (GamicSpeechSession* ss = session_of(s)) {
-        if (ss.engine.isRunning) [ss.engine stop];
+void speech_backend_finish(Speech& s)
+{
+    if (GamicSpeechSession* ss = session_of(s))
+    {
+        if (ss.engine.isRunning)
+        {
+            [ss.engine stop];
+        }
         [ss.engine.inputNode removeTapOnBus:0];
-        [ss.request endAudio];   // the recogniser delivers its final result, then the session ends
+        [ss.request endAudio]; // the recogniser delivers its final result, then the session ends
     }
 }
 
-void speech_backend_poll(Speech&) {}
+void speech_backend_poll(Speech&)
+{}
 
 } // namespace gamic

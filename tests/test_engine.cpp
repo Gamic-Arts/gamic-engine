@@ -3,9 +3,9 @@
 #include <doctest/doctest.h>
 
 #include "core/args.h"
-#include "render/renderer.h"
 #include "core/timestep.h"
 #include "input/input.h"
+#include "render/renderer.h"
 #include "scenario/scenario.h"
 
 #include <gamic/game.h>
@@ -16,7 +16,8 @@
 
 using nlohmann::json;
 
-TEST_CASE("fixed timestep produces whole ticks and caps backlog") {
+TEST_CASE("fixed timestep produces whole ticks and caps backlog")
+{
     gamic::FixedTimestep ts;
     ts.step = 0.01;
     CHECK(ts.advance(0.005) == 0);
@@ -27,13 +28,15 @@ TEST_CASE("fixed timestep produces whole ticks and caps backlog") {
     CHECK(ts.advance(-1.0) == 0);
 }
 
-TEST_CASE("action ids are stable FNV-1a hashes") {
+TEST_CASE("action ids are stable FNV-1a hashes")
+{
     static_assert(gamic::action_id("move_left") == gamic::fnv1a("move_left"));
     CHECK(gamic::action_id("a") == 0xe40c292cu);
     CHECK(gamic::action_id("move_left") != gamic::action_id("move_right"));
 }
 
-TEST_CASE("action map loads and rejects bad configs") {
+TEST_CASE("action map loads and rejects bad configs")
+{
     gamic::ActionMap map;
     std::string err;
     REQUIRE(map.load_json(json::parse(R"({"actions":{"jump":["Space"],"left":["A","Left"]}})"), &err));
@@ -47,7 +50,8 @@ TEST_CASE("action map loads and rejects bad configs") {
     CHECK_FALSE(map.load_json(json::parse(R"({"nope":{}})"), &err));
 }
 
-TEST_CASE("action state edge detection") {
+TEST_CASE("action state edge detection")
+{
     gamic::ActionState s;
     s.resize(1);
     s.step({1});
@@ -62,7 +66,8 @@ TEST_CASE("action state edge detection") {
     CHECK_FALSE(s.down(5)); // out of range is safe
 }
 
-TEST_CASE("scenario parsing") {
+TEST_CASE("scenario parsing")
+{
     gamic::Scenario sc;
     std::string err;
     REQUIRE(gamic::parse_scenario(json::parse(R"({
@@ -70,21 +75,26 @@ TEST_CASE("scenario parsing") {
         "input": [{"frame": 2, "action": "jump"}],
         "screenshots": [{"frame": 10, "path": "a.png"}],
         "expect": [{"path": "/x", "op": ">", "value": 1}]
-    })"), sc, &err));
+    })"),
+                                  sc, &err));
     CHECK(sc.frames == 10);
     CHECK(sc.seed == 7);
     CHECK(sc.input.at(0).down); // default true
     CHECK(sc.expect.at(0).op == ">");
 
-    CHECK_FALSE(gamic::parse_scenario(json::parse(R"({"frames": 5, "screenshots": [{"frame": 6, "path": "x.png"}]})"),
-                                     sc, &err));
-    CHECK_FALSE(gamic::parse_scenario(json::parse(R"({"expect": [{"path": "/x", "op": "~=", "value": 1}]})"), sc, &err));
-    CHECK_FALSE(gamic::parse_scenario(json::parse(R"({"input": [{"action": "jump"}]})"), sc, &err)); // missing frame
+    CHECK_FALSE(gamic::parse_scenario(
+        json::parse(R"({"frames": 5, "screenshots": [{"frame": 6, "path": "x.png"}]})"), sc, &err));
+    CHECK_FALSE(gamic::parse_scenario(json::parse(R"({"expect": [{"path": "/x", "op": "~=", "value": 1}]})"),
+                                      sc, &err));
+    CHECK_FALSE(
+        gamic::parse_scenario(json::parse(R"({"input": [{"action": "jump"}]})"), sc, &err)); // missing frame
 }
 
-TEST_CASE("expectation evaluation") {
+TEST_CASE("expectation evaluation")
+{
     json state = json::parse(R"({"tick": 5, "player": {"x": 2.5, "name": "bob"}})");
-    auto eval = [&](const char* expects) {
+    auto eval = [&](const char* expects)
+    {
         gamic::Scenario sc;
         std::string err;
         REQUIRE(gamic::parse_scenario(json::parse(expects), sc, &err));
@@ -100,11 +110,12 @@ TEST_CASE("expectation evaluation") {
     CHECK(eval(R"({"expect":[{"path":"/player/name","op":">","value":1}]})").size() == 1);
 }
 
-TEST_CASE("command line parsing") {
+TEST_CASE("command line parsing")
+{
     gamic::Args a;
     std::string err;
-    const char* argv1[] = {"gamic", "--scenario", "s.json", "--frames", "30", "--screenshot", "10:out/a.png",
-                           "--size", "640x360"};
+    const char* argv1[] = {"gamic",        "--scenario",   "s.json", "--frames", "30",
+                           "--screenshot", "10:out/a.png", "--size", "640x360"};
     REQUIRE(gamic::parse_args(9, argv1, a, &err));
     CHECK(a.headless);
     CHECK(a.frames.value() == 30);
@@ -118,19 +129,22 @@ TEST_CASE("command line parsing") {
     CHECK_FALSE(gamic::parse_args(2, argv3, a, &err));
 }
 
-TEST_CASE("rng is deterministic per seed") {
+TEST_CASE("rng is deterministic per seed")
+{
     gamic::Rng a, b, c;
     a.seed(42);
     b.seed(42);
     c.seed(43);
     bool differs = false;
-    for (int i = 0; i < 100; ++i) {
+    for (int i = 0; i < 100; ++i)
+    {
         uint32_t x = a.next_u32();
         CHECK(x == b.next_u32());
         differs |= x != c.next_u32();
     }
     CHECK(differs);
-    for (int i = 0; i < 1000; ++i) {
+    for (int i = 0; i < 1000; ++i)
+    {
         float f = a.next_float();
         CHECK(f >= 0.0f);
         CHECK(f < 1.0f);
@@ -142,14 +156,25 @@ TEST_CASE("rng is deterministic per seed") {
 
 namespace {
 GamicPointer g_ptr{};
-void fake_pointer(GamicPointer* p) { *p = g_ptr; }
-GamicVec2 fake_measure(const char* t, float s) { return {static_cast<float>(std::strlen(t)) * 6 * s, 12 * s}; }
+void fake_pointer(GamicPointer* p)
+{
+    *p = g_ptr;
+}
+GamicVec2 fake_measure(const char* t, float s)
+{
+    return {static_cast<float>(std::strlen(t)) * 6 * s, 12 * s};
+}
 int g_rects = 0;
-void fake_rect(GamicVec2, GamicVec2, GamicColor, GamicTexture) { ++g_rects; }
-void fake_text(GamicVec2, float, GamicColor, const char*) {}
+void fake_rect(GamicVec2, GamicVec2, GamicColor, GamicTexture)
+{
+    ++g_rects;
+}
+void fake_text(GamicVec2, float, GamicColor, const char*)
+{}
 } // namespace
 
-TEST_CASE("ui: anchors, buttons click only in input mode on press") {
+TEST_CASE("ui: anchors, buttons click only in input mode on press")
+{
     GamicEngineAPI api{};
     api.pointer = fake_pointer;
     api.measure_text = fake_measure;
@@ -181,7 +206,8 @@ TEST_CASE("ui: anchors, buttons click only in input mode on press") {
 #include "input/gamepad.h"
 #include <SDL3/SDL.h>
 
-TEST_CASE("gamepad: an SDL virtual gamepad drives Pad: bindings and the sticks") {
+TEST_CASE("gamepad: an SDL virtual gamepad drives Pad: bindings and the sticks")
+{
     REQUIRE(SDL_Init(SDL_INIT_GAMEPAD));
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
@@ -195,16 +221,21 @@ TEST_CASE("gamepad: an SDL virtual gamepad drives Pad: bindings and the sticks")
     SDL_Event e;
     bool added = false;
     SDL_PumpEvents();
-    while (SDL_PollEvent(&e))   // the engine opens pads on this event, as for a plugged-in controller
-        if (e.type == SDL_EVENT_GAMEPAD_ADDED) pads.added(e.gdevice.which), added = true;
+    while (SDL_PollEvent(&e)) // the engine opens pads on this event, as for a plugged-in controller
+    {
+        if (e.type == SDL_EVENT_GAMEPAD_ADDED)
+        {
+            pads.added(e.gdevice.which), added = true;
+        }
+    }
     REQUIRE(added);
     REQUIRE(pads.count() == 1);
     SDL_Joystick* js = SDL_GetJoystickFromID(id);
     REQUIRE(js != nullptr);
     CHECK_FALSE(pads.down(gamic::pad_code("Pad:A")));
     SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_SOUTH, true);
-    SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_LEFTX, 32767);     // full right
-    SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_LEFTY, -16384);    // half up (SDL: -y is up)
+    SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_LEFTX, 32767);  // full right
+    SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_LEFTY, -16384); // half up (SDL: -y is up)
     SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 32767);
     SDL_UpdateJoysticks();
     CHECK(pads.down(gamic::pad_code("Pad:A")));
@@ -215,25 +246,32 @@ TEST_CASE("gamepad: an SDL virtual gamepad drives Pad: bindings and the sticks")
     const GamicGamepad s = pads.state();
     CHECK(s.connected);
     CHECK(s.left.x > 0.8f);
-    CHECK(s.left.y > 0.2f);   // +y up
+    CHECK(s.left.y > 0.2f); // +y up
     CHECK(s.right_trigger > 0.9f);
     CHECK(pads.code_of_button(SDL_GAMEPAD_BUTTON_SOUTH) == gamic::pad_code("Pad:A"));
     SDL_DetachVirtualJoystick(id);
     SDL_PumpEvents();
     while (SDL_PollEvent(&e))
-        if (e.type == SDL_EVENT_GAMEPAD_REMOVED) pads.removed(e.gdevice.which);
+    {
+        if (e.type == SDL_EVENT_GAMEPAD_REMOVED)
+        {
+            pads.removed(e.gdevice.which);
+        }
+    }
     CHECK(pads.count() == 0);
     SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
-TEST_CASE("char fields dump as valid UTF-8 (a cut-off sequence dropped, bad bytes replaced)") {
-    CHECK(gamic::utf8_clean("Caf\xC3\xA9") == "Caf\xC3\xA9");    // whole: kept
-    CHECK(gamic::utf8_clean("ab\xC3") == "ab");                     // snprintf cut it: dropped
-    CHECK(gamic::utf8_clean("a\xE2\x80") == "a");                   // a 3-byte sequence cut short
-    CHECK(gamic::utf8_clean("a\xFF.b") == "a?.b");                   // not UTF-8 at all: replaced
+TEST_CASE("char fields dump as valid UTF-8 (a cut-off sequence dropped, bad bytes replaced)")
+{
+    CHECK(gamic::utf8_clean("Caf\xC3\xA9") == "Caf\xC3\xA9"); // whole: kept
+    CHECK(gamic::utf8_clean("ab\xC3") == "ab");               // snprintf cut it: dropped
+    CHECK(gamic::utf8_clean("a\xE2\x80") == "a");             // a 3-byte sequence cut short
+    CHECK(gamic::utf8_clean("a\xFF.b") == "a?.b");            // not UTF-8 at all: replaced
 }
 
-TEST_CASE("pixel-perfect display: whole-number zoom, centered; fractional only when the window is smaller") {
+TEST_CASE("pixel-perfect display: whole-number zoom, centered; fractional only when the window is smaller")
+{
     gamic::Renderer r; // no GPU: only the size bookkeeping
     r.set_resolution(384, 216);
     r.set_pixel_perfect(true);
@@ -251,7 +289,8 @@ TEST_CASE("pixel-perfect display: whole-number zoom, centered; fractional only w
     CHECK(r.display_rect(2000, 1200).w == doctest::Approx(2000));
 }
 
-TEST_CASE("scenario display override") {
+TEST_CASE("scenario display override")
+{
     gamic::Scenario s;
     std::string err;
     CHECK(gamic::parse_scenario(json{{"display", {{"fit", "integer"}}}}, s, &err));
@@ -260,10 +299,15 @@ TEST_CASE("scenario display override") {
     CHECK(err.find("display") != std::string::npos);
 }
 
-TEST_CASE("expect contains / excludes") {
+TEST_CASE("expect contains / excludes")
+{
     const json state = {{"state", {{"flags", "met_bro,has_spectrum"}, {"list", {1, 2, 3}}}}};
-    auto x = [](const char* path, const char* op, json v) { return gamic::ScenarioExpect{path, op, std::move(v), -1}; };
-    CHECK(gamic::evaluate_expectations({x("/state/flags", "contains", "has_spectrum"), x("/state/flags", "excludes", "gate_open"),
+    auto x = [](const char* path, const char* op, json v)
+    {
+        return gamic::ScenarioExpect{path, op, std::move(v), -1};
+    };
+    CHECK(gamic::evaluate_expectations({x("/state/flags", "contains", "has_spectrum"),
+                                        x("/state/flags", "excludes", "gate_open"),
                                         x("/state/list", "contains", 2), x("/state/list", "excludes", 7)},
                                        state)
               .empty());

@@ -20,8 +20,12 @@ namespace gamic {
 
 namespace {
 
-void start(MicMeter* m, GamicMicSession* ms) {
-    if (ms.cancelled) return;
+void start(MicMeter* m, GamicMicSession* ms)
+{
+    if (ms.cancelled)
+    {
+        return;
+    }
 #if TARGET_OS_IOS
     AVAudioSession* av = [AVAudioSession sharedInstance];
     [av setCategory:AVAudioSessionCategoryPlayAndRecord
@@ -34,43 +38,78 @@ void start(MicMeter* m, GamicMicSession* ms) {
     ms.engine = [[AVAudioEngine alloc] init];
     AVAudioInputNode* input = ms.engine.inputNode;
     AVAudioFormat* format = [input outputFormatForBus:0];
-    if (format.sampleRate <= 0) { m->failed(); return; }
+    if (format.sampleRate <= 0)
+    {
+        m->failed();
+        return;
+    }
     [input installTapOnBus:0
                 bufferSize:1024
                     format:format
                      block:^(AVAudioPCMBuffer* buffer, AVAudioTime*) {
-                         if (ms.cancelled || !buffer.floatChannelData) return;
-                         float peak = 0;
-                         const float* s = buffer.floatChannelData[0];
-                         for (AVAudioFrameCount i = 0; i < buffer.frameLength; ++i) peak = std::max(peak, std::fabs(s[i]));
-                         m->set_level(std::min(1.0f, peak));
+                       if (ms.cancelled || !buffer.floatChannelData)
+                       {
+                           return;
+                       }
+                       float peak = 0;
+                       const float* s = buffer.floatChannelData[0];
+                       for (AVAudioFrameCount i = 0; i < buffer.frameLength; ++i)
+                       {
+                           peak = std::max(peak, std::fabs(s[i]));
+                       }
+                       m->set_level(std::min(1.0f, peak));
                      }];
     [ms.engine prepare];
-    if (![ms.engine startAndReturnError:nil]) m->failed();
+    if (![ms.engine startAndReturnError:nil])
+    {
+        m->failed();
+    }
 }
 
 } // namespace
 
-bool mic_backend_open(MicMeter& m) {
-    if (!NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"]) return false;
+bool mic_backend_open(MicMeter& m)
+{
+    if (!NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"])
+    {
+        return false;
+    }
     GamicMicSession* ms = [[GamicMicSession alloc] init];
     m.backend = (__bridge_retained void*)ms;
     MicMeter* mp = &m;
 #if TARGET_OS_IOS
     [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
-        if (granted) start(mp, ms);
-        else if (!ms.cancelled) mp->failed();
+      if (granted)
+      {
+          start(mp, ms);
+      }
+      else if (!ms.cancelled)
+      {
+          mp->failed();
+      }
     }];
 #else
     const AVAuthorizationStatus st = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
-    if (st == AVAuthorizationStatusAuthorized) start(mp, ms);
+    if (st == AVAuthorizationStatusAuthorized)
+    {
+        start(mp, ms);
+    }
     else if (st == AVAuthorizationStatusNotDetermined)
+    {
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio
                                  completionHandler:^(BOOL granted) {
-                                     if (granted) start(mp, ms);
-                                     else if (!ms.cancelled) mp->failed();
+                                   if (granted)
+                                   {
+                                       start(mp, ms);
+                                   }
+                                   else if (!ms.cancelled)
+                                   {
+                                       mp->failed();
+                                   }
                                  }];
-    else {
+    }
+    else
+    {
         mic_backend_close(m);
         return false;
     }
@@ -78,15 +117,23 @@ bool mic_backend_open(MicMeter& m) {
     return true;
 }
 
-void mic_backend_close(MicMeter& m) {
-    if (!m.backend) return;
+void mic_backend_close(MicMeter& m)
+{
+    if (!m.backend)
+    {
+        return;
+    }
     GamicMicSession* ms = (__bridge_transfer GamicMicSession*)m.backend;
     m.backend = nullptr;
     ms.cancelled = YES;
-    if (ms.engine.isRunning) [ms.engine stop];
+    if (ms.engine.isRunning)
+    {
+        [ms.engine stop];
+    }
     [ms.engine.inputNode removeTapOnBus:0];
 }
 
-void mic_backend_poll(MicMeter&) {}
+void mic_backend_poll(MicMeter&)
+{}
 
 } // namespace gamic

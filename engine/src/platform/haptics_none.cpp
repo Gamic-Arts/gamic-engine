@@ -2,5 +2,6 @@
 #include "platform/haptics.h"
 
 namespace gamic {
-void device_haptic(uint32_t) {}
-}
+void device_haptic(uint32_t)
+{}
+} // namespace gamic

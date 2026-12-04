@@ -14,70 +14,78 @@
 
 namespace gamic {
 
-struct ScenarioInput {
+struct ScenarioInput
+{
     uint64_t frame = 0;
-    double time = -1;          // optional exact time (s, sub-tick); then frame = the tick containing it
+    double time = -1;           // optional exact time (s, sub-tick); then frame = the tick containing it
     int64_t deliver_frame = -1; // optional: deliver this late (emulates a hitch; the timestamp stays `time`)
-    std::string action; // empty for pointer events
+    std::string action;         // empty for pointer events
     bool down = true;
     bool has_pointer = false; // {"frame": N, "pointer": [x, y], "down": true} — virtual pixels
-    bool move = false;        // pointer move (drag) without changing down state: {"pointer": [x, y], "move": true}
-    std::string click;        // {"frame": N, "click": "#play"}: press at N, release at N+1 on a UI element
-    std::string pick_file;    // {"frame": N, "pick_file": "path"}: as if chosen in a file dialog / dropped
-    std::string command;      // {"frame": N, "command": "text"}: a game command (game_api.h game_command)
-    std::vector<std::string> speech;   // {"frame": N, "speech": ["best", "alt"], "final": true}: as if heard
+    bool move = false; // pointer move (drag) without changing down state: {"pointer": [x, y], "move": true}
+    std::string click; // {"frame": N, "click": "#play"}: press at N, release at N+1 on a UI element
+    std::string pick_file; // {"frame": N, "pick_file": "path"}: as if chosen in a file dialog / dropped
+    std::string command;   // {"frame": N, "command": "text"}: a game command (game_api.h game_command)
+    std::vector<std::string> speech; // {"frame": N, "speech": ["best", "alt"], "final": true}: as if heard
     bool speech_final = true;
-    float mic_level = -1;              // {"frame": N, "mic_level": 0.8}: the simulated microphone's loudness from N
-    std::string text;                  // {"frame": N, "text": "AB12"}: typed into the focused text field
-    int ui_key = -1;                   // {"frame": N, "key": "Backspace"}: an editing key (Delete Left Right Home End Enter)
-    int pad_stick = -1;                // {"frame": N, "pad_left": [x, y]} (0) / "pad_right" (1): a stick held from N
+    float mic_level = -1; // {"frame": N, "mic_level": 0.8}: the simulated microphone's loudness from N
+    std::string text;     // {"frame": N, "text": "AB12"}: typed into the focused text field
+    int ui_key = -1;    // {"frame": N, "key": "Backspace"}: an editing key (Delete Left Right Home End Enter)
+    int pad_stick = -1; // {"frame": N, "pad_left": [x, y]} (0) / "pad_right" (1): a stick held from N
     float pad_x = 0, pad_y = 0;
-    bool has_mouse = false;   // {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}: mouse motion/wheel/buttons
+    bool has_mouse =
+        false; // {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}: mouse motion/wheel/buttons
     float mouse_dx = 0, mouse_dy = 0, wheel = 0;
-    int right = -1;           // -1 unchanged, 0 released, 1 held
+    int right = -1; // -1 unchanged, 0 released, 1 held
     float pointer_x = 0, pointer_y = 0;
-    uint32_t finger = 0;       // pointer events: 0 = mouse, N > 0 = touch finger N (multi-touch)
+    uint32_t finger = 0; // pointer events: 0 = mouse, N > 0 = touch finger N (multi-touch)
 };
 
-struct ScenarioScreenshot {
+struct ScenarioScreenshot
+{
     uint64_t frame = 0;
     std::string path;
     // Optional reference image: the screenshot must match it within the tolerances below.
     std::string golden;
-    float max_mean_diff = 1.5f;      // mean |a-b| per channel, 0..255
-    float max_changed_frac = 0.01f;  // fraction of pixels with any channel differing by > 24
+    float max_mean_diff = 1.5f;     // mean |a-b| per channel, 0..255
+    float max_changed_frac = 0.01f; // fraction of pixels with any channel differing by > 24
 };
 
 // Result of comparing two PNGs of the same size.
-struct ImageDiff {
-    bool ok = false;          // both loaded and same size
-    std::string error;        // why not ok
-    float mean_diff = 0;      // mean |a-b| per channel, 0..255
-    float changed_frac = 0;   // fraction of pixels with any channel differing by > 24
+struct ImageDiff
+{
+    bool ok = false;        // both loaded and same size
+    std::string error;      // why not ok
+    float mean_diff = 0;    // mean |a-b| per channel, 0..255
+    float changed_frac = 0; // fraction of pixels with any channel differing by > 24
 };
 // Compares two PNG files; when `diff_path` is non-empty, writes a visualization (changed pixels red).
 ImageDiff compare_images(const std::string& a, const std::string& b, const std::string& diff_path = {});
 
-struct ScenarioExpect {
-    std::string path; // JSON pointer into the state dump, e.g. "/state/score" or "/entities/player/Transform/position/0"
+struct ScenarioExpect
+{
+    std::string path; // JSON pointer into the state dump, e.g. "/state/score" or
+                      // "/entities/player/Transform/position/0"
     std::string op;   // == != < <= > >= exists
     nlohmann::json value;
     int64_t frame = -1; // evaluate after this many ticks; -1 = at the end of the run
 };
 
-struct Scenario {
+struct Scenario
+{
     std::string description;
     std::string game;  // optional: which game this scenario targets ("testbed")
     std::string scene; // optional: scene override passed to the game's init
     uint64_t frames = 60;
     uint64_t seed = 1;
-    std::string locale;        // optional: the device language games see (Game::language), e.g. "de"
-    std::string clock;         // optional: the calendar clock at the start, "YYYY-MM-DDTHH:MM:SS" (api local_time)
-    bool realtime = false;     // optional: pace ticks to the wall clock (network tests: replies take real time)
+    std::string locale; // optional: the device language games see (Game::language), e.g. "de"
+    std::string clock;  // optional: the calendar clock at the start, "YYYY-MM-DDTHH:MM:SS" (api local_time)
+    bool realtime = false; // optional: pace ticks to the wall clock (network tests: replies take real time)
     int width = 0, height = 0; // optional "resolution": [w, h] (virtual; default 1280x720)
     float safe_area[4] = {};   // optional "safe_area": [left, top, right, bottom] insets, virtual px
-    nlohmann::json display;    // optional "display": keys of config/display.json that override it for this run
-    nlohmann::json services;   // optional "services": how the simulated platform services behave (platform/services.h)
+    nlohmann::json display; // optional "display": keys of config/display.json that override it for this run
+    nlohmann::json
+        services; // optional "services": how the simulated platform services behave (platform/services.h)
     std::vector<ScenarioInput> input;
     std::vector<ScenarioScreenshot> screenshots;
     std::string dump_state; // optional output path

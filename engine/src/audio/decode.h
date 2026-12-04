@@ -7,7 +7,8 @@
 
 namespace gamic {
 
-struct DecodedAudio {
+struct DecodedAudio
+{
     std::vector<float> samples; // interleaved
     uint64_t frames = 0;
     uint32_t channels = 0;

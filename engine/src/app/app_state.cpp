@@ -1,7 +1,8 @@
 // Save states: the whole running game (entities, game state, blobs, tick) as one JSON file, and back.
 // For agents and tests: start a scenario mid-game ("from_state"), or jump the debug server to a saved
 // moment ({"cmd":"load_state"}). Loading runs the game's init (documents, assets), then replaces the
-// world, state and blobs (those in the file) and calls on_reload, as after a hot reload, so the game rebuilds its caches.
+// world, state and blobs (those in the file) and calls on_reload, as after a hot reload, so the game rebuilds
+// its caches.
 #include "app/app.h"
 #include "core/log.h"
 #include "world/serialize.h"
@@ -15,27 +16,43 @@ namespace fs = std::filesystem;
 using nlohmann::json;
 
 namespace {
-std::string to_hex(const std::vector<uint8_t>& b) {
+std::string to_hex(const std::vector<uint8_t>& b)
+{
     static const char* h = "0123456789abcdef";
     std::string s;
     s.reserve(b.size() * 2);
-    for (uint8_t c : b) s += h[c >> 4], s += h[c & 15];
+    for (uint8_t c : b)
+    {
+        s += h[c >> 4], s += h[c & 15];
+    }
     return s;
 }
-bool from_hex(const std::string& s, std::vector<uint8_t>& out) {
-    auto v = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
-    if (s.size() % 2) return false;
+bool from_hex(const std::string& s, std::vector<uint8_t>& out)
+{
+    auto v = [](char c)
+    {
+        return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+    };
+    if (s.size() % 2)
+    {
+        return false;
+    }
     out.resize(s.size() / 2);
-    for (size_t i = 0; i < out.size(); ++i) {
+    for (size_t i = 0; i < out.size(); ++i)
+    {
         int hi = v(s[i * 2]), lo = v(s[i * 2 + 1]);
-        if (hi < 0 || lo < 0) return false;
+        if (hi < 0 || lo < 0)
+        {
+            return false;
+        }
         out[i] = static_cast<uint8_t>(hi * 16 + lo);
     }
     return true;
 }
 } // namespace
 
-bool App::save_state(const std::string& path, std::string* error, const std::vector<std::string>* only_blobs) {
+bool App::save_state(const std::string& path, std::string* error, const std::vector<std::string>* only_blobs)
+{
     json j;
     j["gamic_state"] = 1;
     j["game"] = game_.exports() ? game_.exports()->name : "";
@@ -43,7 +60,8 @@ bool App::save_state(const std::string& path, std::string* error, const std::vec
     j["seed"] = seed_;
     j["state"] = serializer_->instance_to_json(state_type_, state_.data());
     json ents = json::array();
-    for (GamicEntity e : world_.entities()) {   // unnamed entities keep their dump key as a name, so references resolve
+    for (GamicEntity e : world_.entities())
+    { // unnamed entities keep their dump key as a name, so references resolve
         json c = serializer_->entity_to_json(e);
         c.erase("id");
         c.erase("name");
@@ -51,14 +69,27 @@ bool App::save_state(const std::string& path, std::string* error, const std::vec
     }
     j["entities"] = std::move(ents);
     json b = json::object();
-    for (const auto& [name, bytes] : blobs_)   // all, or only the listed ones (decoded audio is big and init remakes it)
-        if (!only_blobs || std::find(only_blobs->begin(), only_blobs->end(), name) != only_blobs->end()) b[name] = to_hex(bytes);
+    for (const auto& [name, bytes] :
+         blobs_) // all, or only the listed ones (decoded audio is big and init remakes it)
+    {
+        if (!only_blobs || std::find(only_blobs->begin(), only_blobs->end(), name) != only_blobs->end())
+        {
+            b[name] = to_hex(bytes);
+        }
+    }
     j["blobs"] = std::move(b);
     std::error_code ec;
-    if (fs::path(path).has_parent_path()) fs::create_directories(fs::path(path).parent_path(), ec);
+    if (fs::path(path).has_parent_path())
+    {
+        fs::create_directories(fs::path(path).parent_path(), ec);
+    }
     std::ofstream out(path);
-    if (!out) {
-        if (error) *error = "cannot write save state " + path;
+    if (!out)
+    {
+        if (error)
+        {
+            *error = "cannot write save state " + path;
+        }
         return false;
     }
     out << j.dump();
@@ -66,42 +97,70 @@ bool App::save_state(const std::string& path, std::string* error, const std::vec
     return true;
 }
 
-bool App::load_state(const std::string& path, std::string* error) {
+bool App::load_state(const std::string& path, std::string* error)
+{
     std::ifstream in(path);
-    if (!in) {
-        if (error) *error = "cannot read save state " + path;
+    if (!in)
+    {
+        if (error)
+        {
+            *error = "cannot read save state " + path;
+        }
         return false;
     }
     json j;
-    try {
+    try
+    {
         j = json::parse(in);
-    } catch (const std::exception& e) {
-        if (error) *error = path + ": " + e.what();
+    }
+    catch (const std::exception& e)
+    {
+        if (error)
+        {
+            *error = path + ": " + e.what();
+        }
         return false;
     }
     const std::string game = game_.exports() ? game_.exports()->name : "";
-    if (j.value("gamic_state", 0) != 1 || j.value("game", "") != game) {
-        if (error) *error = path + ": not a save state of game \"" + game + "\" (it is \"" + j.value("game", "?") + "\")";
+    if (j.value("gamic_state", 0) != 1 || j.value("game", "") != game)
+    {
+        if (error)
+        {
+            *error =
+                path + ": not a save state of game \"" + game + "\" (it is \"" + j.value("game", "?") + "\")";
+        }
         return false;
     }
     init_game(j.value("seed", seed_));
     world_.clear();
     physics_->reset();
     effects_.reset();
-    if (!serializer_->load_scene({{"entities", j["entities"]}}, error)) return false;
+    if (!serializer_->load_scene({{"entities", j["entities"]}}, error))
+    {
+        return false;
+    }
     // field by field, like a hot reload's layout migration: a field the game renamed, dropped or resized
     // since the save keeps its default (logged) instead of rejecting the whole state
-    for (const auto& [key, value] : j["state"].items()) {
+    for (const auto& [key, value] : j["state"].items())
+    {
         std::string e;
         if (!serializer_->instance_from_json(state_type_, json{{key, value}}, state_.data(), &e))
-            GAMIC_WARN("state", "%s: state field %s not restored (%s); it keeps its default", path.c_str(), key.c_str(), e.c_str());
+        {
+            GAMIC_WARN("state", "%s: state field %s not restored (%s); it keeps its default", path.c_str(),
+                       key.c_str(), e.c_str());
+        }
     }
     // blobs in the file replace init's; a blob the file lacks (saved without blobs, or one init makes
     // anyway such as decoded audio) keeps init's version
-    for (const auto& [name, hex] : j["blobs"].items()) {
+    for (const auto& [name, hex] : j["blobs"].items())
+    {
         std::vector<uint8_t> bytes;
-        if (!from_hex(hex.get<std::string>(), bytes)) {
-            if (error) *error = path + ": blob " + name + " is not hex";
+        if (!from_hex(hex.get<std::string>(), bytes))
+        {
+            if (error)
+            {
+                *error = path + ": blob " + name + " is not hex";
+            }
             return false;
         }
         blobs_[name] = std::move(bytes);

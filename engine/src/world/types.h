@@ -10,7 +10,8 @@
 
 namespace gamic {
 
-struct FieldInfo {
+struct FieldInfo
+{
     std::string name;
     GamicFieldType type;
     uint32_t offset = 0;
@@ -20,7 +21,8 @@ struct FieldInfo {
     uint32_t element_size() const { return count ? size / count : size; }
 };
 
-struct TypeInfo {
+struct TypeInfo
+{
     std::string name;
     GamicComponentId id = 0;
     uint32_t size = 0;

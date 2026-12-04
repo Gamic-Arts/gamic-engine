@@ -1,6 +1,36 @@
+# Code style: docs/CONVENTIONS.md. Checked by ctest `lint.format`; fix with tools/lint.py --fix.
 BasedOnStyle: LLVM
 IndentWidth: 4
 ColumnLimit: 110
-AllowShortFunctionsOnASingleLine: Inline
 PointerAlignment: Left
 SortIncludes: true
+# braces on their own lines, everywhere
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: true
+  AfterClass: true
+  AfterControlStatement: Always
+  AfterEnum: true
+  AfterFunction: true
+  AfterNamespace: false
+  AfterStruct: true
+  AfterUnion: true
+  AfterExternBlock: true
+  BeforeCatch: true
+  BeforeElse: true
+  BeforeLambdaBody: true
+  BeforeWhile: true
+  IndentBraces: false
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+# every if / for / while gets braces (added by the formatter)
+InsertBraces: true
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+# short getters defined in a class body may stay on one line; other functions may not
+AllowShortFunctionsOnASingleLine: InlineOnly
+AllowShortLambdasOnASingleLine: Inline
+LambdaBodyIndentation: OuterScope
+AllowShortEnumsOnASingleLine: true

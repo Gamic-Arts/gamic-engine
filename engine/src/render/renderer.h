@@ -31,19 +31,22 @@ struct SDL_Window;
 
 namespace gamic {
 
-struct MeshVertex {
+struct MeshVertex
+{
     float px, py, pz;
     float nx, ny, nz;
     float u, v;
     uint8_t rgba[4] = {255, 255, 255, 255}; // vertex color (glTF COLOR_0), multiplied into the lit color
 };
 
-struct MeshData {
+struct MeshData
+{
     std::vector<MeshVertex> vertices;
     std::vector<uint32_t> indices;
 };
 
-struct RendererDesc {
+struct RendererDesc
+{
     int width = 1280;
     int height = 720;
     bool use_gpu = true;
@@ -53,7 +56,8 @@ struct RendererDesc {
 };
 
 // Per-frame scene parameters (filled by the app from Camera/DirectionalLight components).
-struct FrameParams {
+struct FrameParams
+{
     Mat4 view;
     Mat4 proj;
     Vec3 camera_pos;
@@ -68,11 +72,23 @@ struct FrameParams {
     float time = 0.0f; // seconds the frame shows (materials: time())
 };
 
-enum class BlendMode : uint8_t { Opaque, Alpha, Additive, Premultiplied };
-enum class CullMode : uint8_t { None, Back, Front };
+enum class BlendMode : uint8_t
+{
+    Opaque,
+    Alpha,
+    Additive,
+    Premultiplied
+};
+enum class CullMode : uint8_t
+{
+    None,
+    Back,
+    Front
+};
 
 // A game material: a WGSL file + render state (from materials/*.json).
-struct MaterialDesc {
+struct MaterialDesc
+{
     std::string name;        // asset path, for messages
     std::string shader_path; // full path of the game's WGSL file
     bool post = false;       // PostProcess material (defines `fn post(uv) -> vec4f`) vs mesh material
@@ -82,7 +98,8 @@ struct MaterialDesc {
     CullMode cull = CullMode::None;
 };
 
-struct MeshDraw {
+struct MeshDraw
+{
     uint32_t mesh = 0;
     Mat4 model;
     GamicColor color{1, 1, 1, 1};
@@ -96,7 +113,8 @@ struct MeshDraw {
     const std::vector<Mat4>* joints = nullptr; // skinning matrices (skinned meshes)
 };
 
-struct PostSettings {
+struct PostSettings
+{
     float bloom_strength = 0; // 0 = no bloom
     float bloom_threshold = 1;
     float bloom_radius = 1;
@@ -106,21 +124,24 @@ struct PostSettings {
 };
 
 // Retained UI vertex (RmlUi layout: position, premultiplied RGBA8, uv).
-struct UiVertex {
+struct UiVertex
+{
     float x, y;
     uint32_t rgba;
     float u, v;
 };
 
 // World-space effect vertex (particles, trails): HDR color.
-struct FxVertex {
+struct FxVertex
+{
     float x, y, z;
     float u, v;
     float r, g, b, a;
 };
 
-class Renderer {
-public:
+class Renderer
+{
+  public:
     bool init(const RendererDesc& desc, std::string* error);
     void shutdown();
 
@@ -130,7 +151,7 @@ public:
     void set_resolution(int w, int h);
     // Pixels per virtual pixel of the render targets (the window's pixels over the virtual resolution, so a
     // Retina window is sharp); screen-space drawing stays in virtual pixels. 1 headless.
-    static constexpr float kMinRenderScale = 0.5f, kMaxRenderScale = 3.0f;  // set_render_scale clamps to these
+    static constexpr float kMinRenderScale = 0.5f, kMaxRenderScale = 3.0f; // set_render_scale clamps to these
     void set_render_scale(float s);
     float render_scale() const { return scale_; }
     // The share of the display image's pixels the 3D scene renders at (0.5..1; post scales it up). The UI is
@@ -138,17 +159,20 @@ public:
     void set_scene_fraction(float f);
     float scene_fraction() const { return scene_frac_; }
     // Graphics quality: multisample anti-aliasing of the scene pass (1 = off, 4 = 4x MSAA; WebGPU allows only
-    // these) and the shadow map (0 = no shadows, 1 = 1024, 2 = 2048, 3 = 4096 px). Rebuilds what depends on them.
+    // these) and the shadow map (0 = no shadows, 1 = 1024, 2 = 2048, 3 = 4096 px). Rebuilds what depends on
+    // them.
     void set_graphics(int msaa, int shadow_quality);
     int msaa() const { return msaa_; }
     int shadow_quality() const { return shadow_quality_; }
     // Pixel art ("fit": "integer"): the display image is shown at the largest whole-number zoom that fits
     // the window, nearest-filtered (a window smaller than the image falls back to a fractional fit).
     void set_pixel_perfect(bool on) { pixel_perfect_ = on; }
-    // UI documents sample their images nearest (pixel-art icons stay hard-edged when scaled; display.json "pixel_ui")
+    // UI documents sample their images nearest (pixel-art icons stay hard-edged when scaled; display.json
+    // "pixel_ui")
     void set_ui_nearest(bool on) { ui_nearest_ = on; }
     bool pixel_perfect() const { return pixel_perfect_; }
-    struct Rect {
+    struct Rect
+    {
         float x, y, w, h;
     };
     // Where the display image lands in a w x h window (pixels).
@@ -162,7 +186,8 @@ public:
     // Resource registration by asset id (ids are assigned by Assets; 0 = white / none).
     void set_texture(uint32_t id, const uint8_t* rgba, int w, int h);
     void release_texture(uint32_t id); // frees the GPU texture; the id then draws as white
-    // Re-uploads a rectangle of an existing texture (rgba points at its first pixel; row_bytes = source stride).
+    // Re-uploads a rectangle of an existing texture (rgba points at its first pixel; row_bytes = source
+    // stride).
     void update_texture(uint32_t id, int x, int y, int w, int h, const uint8_t* rgba, uint32_t row_bytes);
     void set_mesh(uint32_t id, const MeshData& mesh);
     void set_skinned_mesh(uint32_t id, const SkinnedMeshData& mesh);
@@ -178,17 +203,23 @@ public:
     void set_globals(const float* values, uint32_t count); // shader globals: up to 64 floats (16 vec4)
     void set_post(const PostSettings& post) { post_ = post; }
     void draw_mesh(const MeshDraw& draw);
-    void draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint32_t texture, Vec2 uv_min, Vec2 uv_max, int order);
+    void draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint32_t texture, Vec2 uv_min,
+                     Vec2 uv_max, int order);
     void debug_line(Vec3 a, Vec3 b, GamicColor color);
-    void draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t texture, BlendMode blend); // 4 verts per quad
+    void draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t texture,
+                       BlendMode blend);                                     // 4 verts per quad
     void draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture); // screen px, top-left
-    void draw_screen_quad(const Vec2 corners[4], const Vec2 uvs[4], GamicColor color, uint32_t texture, BlendMode blend,
-                          bool linear = true);   // linear = false: nearest sampling (pixel art)
+    void draw_screen_quad(const Vec2 corners[4], const Vec2 uvs[4], GamicColor color, uint32_t texture,
+                          BlendMode blend,
+                          bool linear = true); // linear = false: nearest sampling (pixel art)
     void draw_text(Vec2 pos, float scale, GamicColor color, const char* text);
-    // Retained UI geometry (RmlUi): drawn after screen quads, premultiplied alpha, optional transform/scissor.
-    uint32_t ui_create_geometry(const UiVertex* vertices, uint32_t vertex_count, const int* indices, uint32_t index_count);
+    // Retained UI geometry (RmlUi): drawn after screen quads, premultiplied alpha, optional
+    // transform/scissor.
+    uint32_t ui_create_geometry(const UiVertex* vertices, uint32_t vertex_count, const int* indices,
+                                uint32_t index_count);
     void ui_release_geometry(uint32_t geometry);
-    void ui_draw(uint32_t geometry, Vec2 translation, uint32_t texture, const Mat4* transform, const int* scissor_xywh);
+    void ui_draw(uint32_t geometry, Vec2 translation, uint32_t texture, const Mat4* transform,
+                 const int* scissor_xywh);
     Vec2 measure_text(const char* text, float scale) const;
 
     // Optional hook to draw extra UI (e.g. ImGui) onto the window after the game image.
@@ -202,59 +233,69 @@ public:
     // Returns false only if a requested screenshot failed.
     bool end_frame(const std::string& screenshot_path = {});
 
-    struct Stats {
+    struct Stats
+    {
         uint32_t meshes = 0, sprites = 0, lines = 0, fx_quads = 0, draw_calls = 0, mesh_batches = 0;
     };
     const Stats& last_stats() const { return stats_; }
 
-private:
-    struct SpriteVertex {
+  private:
+    struct SpriteVertex
+    {
         float x, y, z, u, v;
         uint32_t rgba;
     };
-    struct LineVertex {
+    struct LineVertex
+    {
         float x, y, z;
         uint32_t rgba;
     };
-    struct QuadBatch {
+    struct QuadBatch
+    {
         uint32_t texture;
         BlendMode blend;
         bool linear;
         uint32_t first_quad;
         uint32_t quad_count;
     };
-    struct SpriteCmd {
+    struct SpriteCmd
+    {
         int order;
         uint32_t seq;
         uint32_t texture;
         SpriteVertex v[4];
     };
-    struct MeshCmd {
-        MeshDraw d;          // d.joints is not used after draw_mesh
-        int32_t joint_slot;  // index into joint_data_ (in units of kMaxJoints), -1 = none
+    struct MeshCmd
+    {
+        MeshDraw d;         // d.joints is not used after draw_mesh
+        int32_t joint_slot; // index into joint_data_ (in units of kMaxJoints), -1 = none
         uint32_t seq;
     };
-    struct MeshBatch {
+    struct MeshBatch
+    {
         uint32_t mesh, material, texture;
         bool skinned, cast_shadows;
         int32_t joint_slot;
         uint32_t first_instance, instance_count;
     };
-    struct GpuMesh {
+    struct GpuMesh
+    {
         wgpu::Buffer vb, ib;
         uint32_t index_count = 0;
         bool skinned = false;
         uint32_t morph_base = 0, morph_vertices = 0, morph_targets = 0; // into morph_data_ (vec4s)
     };
-    struct GpuTexture {
+    struct GpuTexture
+    {
         wgpu::Texture texture;
         wgpu::BindGroup nearest_group;  // texture + nearest sampler (sprites, UI rects)
         wgpu::BindGroup linear_group;   // texture + linear sampler (effects, fonts)
         wgpu::BindGroup material_group; // texture + linear sampler + shadow map (meshes)
-        wgpu::BindGroup ui_group;         // texture + linear repeating sampler (RmlUi; `repeat` image decorators)
+        wgpu::BindGroup ui_group; // texture + linear repeating sampler (RmlUi; `repeat` image decorators)
         wgpu::BindGroup ui_nearest_group; // the same, nearest-filtered ("pixel_ui": pixel-art UI images)
     };
-    struct GpuMaterial {
+    struct GpuMaterial
+    {
         MaterialDesc desc;
         wgpu::RenderPipeline pipeline;
         wgpu::RenderPipeline pipeline_skinned; // the same shader over material_skinned.wgsl (skinned meshes)
@@ -262,16 +303,19 @@ private:
         bool ok = false;
         bool skinned_ok = false;
     };
-    struct Pipelines {
+    struct Pipelines
+    {
         wgpu::RenderPipeline mesh, mesh_skinned, shadow, shadow_skinned, sprite_world, line, fx_alpha, fx_add;
         wgpu::RenderPipeline screen_alpha, screen_add, blit, ui;
         wgpu::RenderPipeline prefilter, downsample, upsample, composite;
     };
-    struct UiGeometry {
+    struct UiGeometry
+    {
         wgpu::Buffer vb, ib;
         uint32_t index_count = 0;
     };
-    struct UiDraw {
+    struct UiDraw
+    {
         uint32_t geometry;
         Vec2 translation;
         uint32_t texture;
@@ -279,7 +323,8 @@ private:
         bool scissor;
         int sx, sy, sw, sh;
     };
-    struct ShaderFile {
+    struct ShaderFile
+    {
         std::string name;
         std::filesystem::file_time_type mtime{};
     };
@@ -289,29 +334,34 @@ private:
     bool create_device(const RendererDesc& desc, std::string* error);
     bool create_static_resources(std::string* error);
     void create_size_targets();
-    wgpu::Texture make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h, const char* label, int samples = 1);
+    wgpu::Texture make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h,
+                              const char* label, int samples = 1);
     void create_texture(uint32_t id, const uint8_t* pixels, int w, int h);
     wgpu::Buffer create_buffer(wgpu::BufferUsage usage, const void* data, uint64_t bytes, const char* label);
-    void ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage, const char* label);
-    wgpu::BindGroup make_group(const wgpu::BindGroupLayout& layout, std::initializer_list<wgpu::BindGroupEntry> entries);
+    void ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage,
+                       const char* label);
+    wgpu::BindGroup make_group(const wgpu::BindGroupLayout& layout,
+                               std::initializer_list<wgpu::BindGroupEntry> entries);
     bool wait(const wgpu::Future& f);
     bool read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba);
     void configure_surface();
-    bool create_surface();   // from the window (init, and recreate_surface)
-public:
-    // Android destroys the window's surface while the app is in the background: release ours before, make a new
-    // one from the new native window after (other platforms keep theirs, so these do nothing there)
+    bool create_surface(); // from the window (init, and recreate_surface)
+  public:
+    // Android destroys the window's surface while the app is in the background: release ours before, make a
+    // new one from the new native window after (other platforms keep theirs, so these do nothing there)
     void drop_surface();
     void recreate_surface();
-private:
-    bool surface_lost_ = false;   // present saw a lost surface: recreate before the next frame (Android)
+
+  private:
+    bool surface_lost_ = false; // present saw a lost surface: recreate before the next frame (Android)
 
     // renderer_pipelines.cpp: shader loading, built-in pipelines, materials
     bool build_pipelines(std::string* error);
     bool build_material(GpuMaterial& m, std::string* error);
     void build_material_skinned(GpuMaterial& m, const std::string& body, const wgpu::PipelineLayout& pl);
     std::string load_shader_source(const std::string& name, std::string* error) const;
-    wgpu::ShaderModule compile(const std::string& source, const std::string& label, int prelude_lines, std::string* error);
+    wgpu::ShaderModule compile(const std::string& source, const std::string& label, int prelude_lines,
+                               std::string* error);
 
     // renderer.cpp / renderer_submit.cpp: frame building and submission
     void push_screen_quad(uint32_t texture, BlendMode blend, bool linear, const SpriteVertex q[4]);
@@ -326,9 +376,9 @@ private:
     int msaa_ = 1, shadow_quality_ = 2;
     uint32_t shadow_size_ = 2048;
     void create_shadow_map();
-    int pw_ = 1280, ph_ = 720;   // display image size: the virtual size times scale_
+    int pw_ = 1280, ph_ = 720; // display image size: the virtual size times scale_
     float scene_frac_ = 1;
-    int sw_ = 1280, sh_ = 720;   // scene target size: the display image times scene_frac_
+    int sw_ = 1280, sh_ = 720; // scene target size: the display image times scene_frac_
     std::string shader_dir_;
     SDL_Window* window_ = nullptr;
 
@@ -341,14 +391,15 @@ private:
     uint32_t surface_w_ = 0, surface_h_ = 0;
     void* metal_view_ = nullptr; // SDL_MetalView backing the surface (Apple)
 
-    wgpu::BindGroupLayout bgl_frame_, bgl_object_, bgl_material_, bgl_camera_, bgl_texture_, bgl_post_, bgl_post_mat_,
-        bgl_globals_, bgl_ui_;
+    wgpu::BindGroupLayout bgl_frame_, bgl_object_, bgl_material_, bgl_camera_, bgl_texture_, bgl_post_,
+        bgl_post_mat_, bgl_globals_, bgl_ui_;
     Pipelines pipes_;
     std::vector<GpuMaterial> materials_; // by asset id; [0] unused
     std::vector<ShaderFile> shader_files_;
     double next_shader_poll_ = 0;
 
-    wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_, sampler_repeat_, sampler_repeat_nearest_;
+    wgpu::Sampler sampler_nearest_, sampler_linear_, sampler_shadow_, sampler_repeat_,
+        sampler_repeat_nearest_;
     wgpu::Texture scene_msaa_, scene_target_, depth_target_, shadow_map_, output_, post_temp_;
     wgpu::TextureView scene_msaa_view_, scene_view_, depth_view_, shadow_view_, output_view_, post_temp_view_;
     wgpu::Texture bloom_[kBloomLevels];
@@ -359,8 +410,8 @@ private:
     bool ui_nearest_ = false;
     wgpu::Buffer quad_index_buffer_;
     wgpu::Buffer frame_uniforms_, globals_uniforms_, post_uniforms_, post_mat_uniforms_;
-    std::vector<float> morph_data_{0, 0, 0, 0};   // every skinned mesh's morph deltas (vec4s; one dummy)
-    wgpu::Buffer morph_buffer_;                   // morph_data_ on the GPU (object group binding 2)
+    std::vector<float> morph_data_{0, 0, 0, 0}; // every skinned mesh's morph deltas (vec4s; one dummy)
+    wgpu::Buffer morph_buffer_;                 // morph_data_ on the GPU (object group binding 2)
     bool morphs_dirty_ = true;
     wgpu::Buffer instance_buffer_, joint_uniforms_, camera_uniforms_, vertex_buffer_, ui_uniforms_;
     uint64_t instance_capacity_ = 0, joint_capacity_ = 0, vertex_capacity_ = 0, ui_uniform_capacity_ = 0;

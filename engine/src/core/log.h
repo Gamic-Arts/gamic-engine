@@ -6,7 +6,13 @@
 
 namespace gamic {
 
-enum class LogLevel { Debug = 0, Info = 1, Warn = 2, Error = 3 };
+enum class LogLevel
+{
+    Debug = 0,
+    Info = 1,
+    Warn = 2,
+    Error = 3
+};
 
 void log_set_json(bool enabled);
 void log_set_min_level(LogLevel level);

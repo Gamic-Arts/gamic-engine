@@ -21,33 +21,43 @@ using namespace gamic;
 
 namespace {
 
-struct Health {
+struct Health
+{
     float current = 100;
     float max = 100;
 };
 GAMIC_REFLECT(Health, GAMIC_F(Health, current), GAMIC_F(Health, max))
 
-struct Tag {
+struct Tag
+{
     char label[16] = "none";
     uint32_t kind = 0;
     GamicEntity target = 0;
     Vec3 offsets[2];
 };
-GAMIC_REFLECT(Tag, GAMIC_F(Tag, label), GAMIC_F_ENUM(Tag, kind, "alpha|beta|gamma"), GAMIC_F_ENTITY(Tag, target),
-             GAMIC_F(Tag, offsets))
+GAMIC_REFLECT(Tag, GAMIC_F(Tag, label), GAMIC_F_ENUM(Tag, kind, "alpha|beta|gamma"),
+              GAMIC_F_ENTITY(Tag, target), GAMIC_F(Tag, offsets))
 
 // "Version 2" of Health: field added, field removed, field type changed.
-struct HealthV2 {
+struct HealthV2
+{
     float shield = 5;
     float current = 0;
     int32_t max = 0; // was float
 };
-GAMIC_REFLECT_EX(HealthV2, "Health", HealthV2{}, GAMIC_F(HealthV2, shield), GAMIC_F(HealthV2, current), GAMIC_F(HealthV2, max))
+GAMIC_REFLECT_EX(HealthV2, "Health", HealthV2{}, GAMIC_F(HealthV2, shield), GAMIC_F(HealthV2, current),
+                 GAMIC_F(HealthV2, max))
 
-struct FakeAssets : AssetResolver {
-    uint32_t resolve(GamicFieldType, const std::string& path, std::string* error) override {
-        if (path == "missing.png") {
-            if (error) *error = "not found: " + path;
+struct FakeAssets : AssetResolver
+{
+    uint32_t resolve(GamicFieldType, const std::string& path, std::string* error) override
+    {
+        if (path == "missing.png")
+        {
+            if (error)
+            {
+                *error = "not found: " + path;
+            }
             return 0;
         }
         return 7;
@@ -55,13 +65,18 @@ struct FakeAssets : AssetResolver {
     std::string path_of(GamicFieldType, uint32_t id) const override { return id == 7 ? "x.png" : "?"; }
 };
 
-struct Fixture {
+struct Fixture
+{
     World world;
     FakeAssets assets;
     Serializer ser{world, assets, std::filesystem::temp_directory_path().string()};
-    Fixture() {
-        for (const GamicTypeDesc* d : {&type_desc<GamicTransform>(), &type_desc<GamicRigidBody>(), &type_desc<GamicMeshRenderer>()})
+    Fixture()
+    {
+        for (const GamicTypeDesc* d :
+             {&type_desc<GamicTransform>(), &type_desc<GamicRigidBody>(), &type_desc<GamicMeshRenderer>()})
+        {
             world.register_type(type_from_desc(*d, true), nullptr, nullptr);
+        }
         world.register_type(type_from_desc(type_desc<Health>(), false), nullptr, nullptr);
         world.register_type(type_from_desc(type_desc<Tag>(), false), nullptr, nullptr);
     }
@@ -69,7 +84,8 @@ struct Fixture {
 
 } // namespace
 
-TEST_CASE("entities: create, destroy, generation reuse") {
+TEST_CASE("entities: create, destroy, generation reuse")
+{
     World w;
     GamicEntity a = w.create("a");
     GamicEntity b = w.create("b");
@@ -84,7 +100,8 @@ TEST_CASE("entities: create, destroy, generation reuse") {
     CHECK(w.entity_count() == 2);
 }
 
-TEST_CASE("components: add/get/remove/query") {
+TEST_CASE("components: add/get/remove/query")
+{
     Fixture f;
     World& w = f.world;
     const GamicComponentId kH = component_id<Health>(), kT = component_id<GamicTransform>();
@@ -111,7 +128,8 @@ TEST_CASE("components: add/get/remove/query") {
     CHECK(w.query(just_h, 1).empty());
 }
 
-TEST_CASE("layout migration keeps matching fields") {
+TEST_CASE("layout migration keeps matching fields")
+{
     World w;
     REQUIRE(w.register_type(type_from_desc(type_desc<Health>(), false), nullptr, nullptr));
     GamicEntity e = w.create();
@@ -122,16 +140,20 @@ TEST_CASE("layout migration keeps matching fields") {
     std::vector<std::string> notes;
     REQUIRE(w.register_type(type_from_desc(type_desc<HealthV2>(), false), &notes, nullptr));
     auto* h2 = static_cast<HealthV2*>(w.get(e, component_id<Health>()));
-    CHECK(h2->current == 42);   // kept
-    CHECK(h2->shield == 5);     // new field -> default
-    CHECK(h2->max == 0);        // type changed -> default
+    CHECK(h2->current == 42); // kept
+    CHECK(h2->shield == 5);   // new field -> default
+    CHECK(h2->max == 0);      // type changed -> default
     std::string all;
-    for (auto& n : notes) all += n + ";";
+    for (auto& n : notes)
+    {
+        all += n + ";";
+    }
     CHECK(all.find("+shield") != std::string::npos);
     CHECK(all.find("~max") != std::string::npos);
 }
 
-TEST_CASE("serializer: field formats round-trip and errors are actionable") {
+TEST_CASE("serializer: field formats round-trip and errors are actionable")
+{
     Fixture f;
     GamicEntity target = f.world.create("target");
     GamicEntity e = f.world.create("thing");
@@ -141,7 +163,8 @@ TEST_CASE("serializer: field formats round-trip and errors are actionable") {
         "RigidBody": {"motion": "dynamic", "shape": "sphere", "radius": 0.25},
         "MeshRenderer": {"texture": "a.png", "color": "#ff8000"},
         "Tag": {"label": "hello", "kind": "gamma", "target": "target", "offsets": [[1,0,0],[0,1,0]]}
-    })"), &err));
+    })"),
+                                   &err));
     auto* t = static_cast<GamicTransform*>(f.world.get(e, component_id<GamicTransform>()));
     CHECK(t->scale.y == 2.0f);
     CHECK(t->rotation.y == doctest::Approx(0.7071).epsilon(1e-3));
@@ -164,13 +187,16 @@ TEST_CASE("serializer: field formats round-trip and errors are actionable") {
     CHECK(err.find("known:") != std::string::npos);
     CHECK_FALSE(f.ser.apply_components(e, json::parse(R"({"RigidBody": {"motion": "flying"}})"), &err));
     CHECK(err.find("static|dynamic|kinematic") != std::string::npos);
-    CHECK_FALSE(f.ser.apply_components(e, json::parse(R"({"MeshRenderer": {"texture": "missing.png"}})"), &err));
-    CHECK_FALSE(f.ser.apply_components(e, json::parse(R"({"Tag": {"label": "this label is far too long"}})"), &err));
+    CHECK_FALSE(
+        f.ser.apply_components(e, json::parse(R"({"MeshRenderer": {"texture": "missing.png"}})"), &err));
+    CHECK_FALSE(
+        f.ser.apply_components(e, json::parse(R"({"Tag": {"label": "this label is far too long"}})"), &err));
     // A failed apply must not have half-modified the component.
     CHECK(t->position.x == 1.0f);
 }
 
-TEST_CASE("scenes: prefab merge, forward references, dump keys") {
+TEST_CASE("scenes: prefab merge, forward references, dump keys")
+{
     Fixture f;
     auto dir = std::filesystem::temp_directory_path();
     std::ofstream(dir / "gamic_test_prefab.json") << R"({"name": "box", "components": {
@@ -181,7 +207,8 @@ TEST_CASE("scenes: prefab merge, forward references, dump keys") {
         {"name": "b", "prefab": "gamic_test_prefab.json", "components": {"Transform": {"position": [5,0,0]}}},
         {"prefab": "gamic_test_prefab.json"},
         {"prefab": "gamic_test_prefab.json"}
-    ]})"), &err));
+    ]})"),
+                             &err));
     GamicEntity b = f.world.find("b");
     auto* t = static_cast<GamicTransform*>(f.world.get(b, component_id<GamicTransform>()));
     CHECK(t->position.x == 5.0f); // scene override
@@ -194,45 +221,62 @@ TEST_CASE("scenes: prefab merge, forward references, dump keys") {
     CHECK(dump.contains("box#3"));
     CHECK(dump["b"]["Health"]["max"] == 50.0);
 
-    CHECK_FALSE(f.ser.load_scene(json::parse(R"({"entities": [{"name": "x", "prefab": "nope.json"}]})"), &err));
+    CHECK_FALSE(
+        f.ser.load_scene(json::parse(R"({"entities": [{"name": "x", "prefab": "nope.json"}]})"), &err));
     CHECK(err.find("nope.json") != std::string::npos);
 }
 
-TEST_CASE("builtin meshes are well formed") {
-    for (const char* name : {"cube", "plane", "sphere", "capsule"}) {
+TEST_CASE("builtin meshes are well formed")
+{
+    for (const char* name : {"cube", "plane", "sphere", "capsule"})
+    {
         MeshData m;
         REQUIRE(Assets::builtin_mesh(name, m));
         CHECK(m.indices.size() % 3 == 0);
-        for (uint32_t i : m.indices) CHECK(i < m.vertices.size());
+        for (uint32_t i : m.indices)
+        {
+            CHECK(i < m.vertices.size());
+        }
     }
     MeshData m;
     CHECK_FALSE(Assets::builtin_mesh("teapot", m));
 }
 
 // ---- skeletal animation ----------------------------------------------------------------------
-TEST_CASE("skinned glTF: skeleton, clips, pose evaluation") {
+TEST_CASE("skinned glTF: skeleton, clips, pose evaluation")
+{
     SkinnedMeshData mesh;
     Skeleton sk;
     bool skinned = false;
     std::string err;
-    REQUIRE(load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/plant.gltf", mesh, sk, &skinned, &err));
+    REQUIRE(
+        load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/plant.gltf", mesh, sk, &skinned, &err));
     REQUIRE(skinned);
     CHECK(sk.joints.size() == 4);
     CHECK(sk.joints[2].parent == 1);
     REQUIRE(sk.clip("sway"));
     CHECK(sk.clip("sway")->duration == doctest::Approx(1.6f));
     CHECK(sk.clip("nope") == nullptr);
-    for (const auto& v : mesh.vertices) CHECK(v.weights[0] + v.weights[1] + v.weights[2] + v.weights[3] == doctest::Approx(1.0f));
+    for (const auto& v : mesh.vertices)
+    {
+        CHECK(v.weights[0] + v.weights[1] + v.weights[2] + v.weights[3] == doctest::Approx(1.0f));
+    }
 
     std::vector<Mat4> rest, posed;
     evaluate_pose(sk, nullptr, 0, rest);
     for (const Mat4& m : rest) // rest pose: global * inverse_bind == identity
-        for (int i = 0; i < 16; ++i) CHECK(m.m[i] == doctest::Approx(Mat4{}.m[i]).epsilon(1e-4));
+    {
+        for (int i = 0; i < 16; ++i)
+        {
+            CHECK(m.m[i] == doctest::Approx(Mat4{}.m[i]).epsilon(1e-4));
+        }
+    }
     evaluate_pose(sk, sk.clip("sway"), 0.4f, posed);
     Vec3 tip_rest = transform_point(rest[3], {0, 2, 0}), tip_posed = transform_point(posed[3], {0, 2, 0});
     CHECK(std::fabs(tip_posed.x - tip_rest.x) > 0.1f); // the stalk tip swings sideways
     bool not_skinned = true;
     MeshData dummy;
-    CHECK(load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/gem.gltf", mesh, sk, &not_skinned, &err));
+    CHECK(
+        load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/gem.gltf", mesh, sk, &not_skinned, &err));
     CHECK_FALSE(not_skinned);
 }

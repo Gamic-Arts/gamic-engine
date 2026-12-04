@@ -91,7 +91,9 @@ them in JSON. Renaming one is a data change; update the JSON and the scenarios w
   void play_sound(const char* path, float volume = 1.0f) const;
   ```
 
-  A getter whose name already says everything (`float width() const`) needs no comment.
+  A getter whose name already says everything (`float width() const`) needs no comment. In the C function
+  table (`GamicEngineAPI`), one comment may describe a group of entries that work together (the `ws_*` or
+  `music_*` calls); the C++ layer over it (`gamic.h` and the headers it includes) comments each function.
 - **Every file starts with a comment** saying what the module is for and, for a header, how to use it.
 - **Comments in function bodies explain why**, not what: the reason for an order, a constant, a workaround,
   a platform quirk. If a comment only restates the next line, delete it; if a block needs a "what" comment,
@@ -117,5 +119,15 @@ them in JSON. Renaming one is a data change; update the JSON and the scenarios w
 
 The project rules in `CLAUDE.md` still apply: C++20, engine code in `namespace gamic`, actionable error
 messages, deterministic `update`, no mutable globals in game code, trivially copyable state and components.
+
+## Tools for a pass
+
+- `tools/lint.py --fix` formats, then lists what is left (names, function size, file length).
+- `tools/rename.py renames.json` renames local variables and parameters exactly, the way the compiler sees
+  them (libclang), and refuses a new name that would clash. Members, types and functions: rename by hand or
+  with your editor's rename.
+- A function over the limit splits by step. When the steps need much of a class's private state (the debug
+  commands, a scenario run), a `friend struct` in the `.cpp` keeps the header short (`DebugCommands`,
+  `ScenarioRun` in `engine/src/app`).
 
 When a tool and this document disagree, fix the one that is wrong in the same change.

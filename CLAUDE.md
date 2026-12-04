@@ -12,7 +12,8 @@ and **orbs** (2D). Engine changes must keep both working: `ctest --preset dev`.
 ```bash
 cmake --preset dev                      # configure (first time / after CMakeLists changes)
 cmake --build --preset dev              # build engine + sample games + tests
-ctest --preset dev                      # unit + every scenario + validation + determinism
+ctest --preset dev                      # unit + every scenario + validation + determinism + lint
+python3 tools/lint.py --fix                                        # format, then check names/size (docs/CONVENTIONS.md)
 ./build/dev/bin/gamic                   # play testbed (windowed, hot reload, debug server :7777)
 ./build/dev/bin/gamic --game orbs
 ./build/dev/bin/gamic --scenario assets/scenarios/testbed_character.json   # headless; JSON summary on stdout
@@ -31,7 +32,9 @@ binaries in build/xcode/bin/Debug; agents should keep using `dev`).
 
 ## The verification loop — do this after every change
 
-1. Build: `cmake --build --preset dev`. Fix all warnings in our code.
+1. Build: `cmake --build --preset dev`. Fix all warnings in our code. Run `python3 tools/lint.py --fix`:
+   the code must follow docs/CONVENTIONS.md (braces on their own lines, readable names, short functions,
+   a comment on every API function); ctest's lint.* tests fail otherwise.
 2. Run the relevant scenario headless. Last stdout line is a JSON summary (`result`, `failures`,
    `screenshots`). Exit codes: 0 pass, 1 expectation failed, 2 setup error, 3 game crashed.
 3. For visual changes, **open the screenshot PNGs** under `out/` and look at them.
@@ -54,8 +57,9 @@ With the MCP server (`.mcp.json`) you get `gamic_run_scenario`, `gamic_serve`, `
 ## Layout
 
 ```
-engine/include/gamic/game_api.h   C ABI between engine and games (the ONLY contract)
-engine/include/gamic/gamic.h      game-facing C++ layer: Game/View contexts, GAMIC_COMPONENT/STATE/GAME
+engine/include/gamic/game_api.h   C ABI between engine and games (the ONLY contract; + game_types.h, game_components.h)
+engine/include/gamic/gamic.h      game-facing C++ layer: Game, GAMIC_COMPONENT/STATE/GAME (includes gamic_text.h:
+                                  format/Input/UiAction, gamic_world.h, gamic_platform.h, gamic_view.h: View)
 engine/include/gamic/game.h       lower-level helpers: GAMIC_REFLECT, Entity, gamic::Ecs, Rng, debug draw, aliases
 engine/include/gamic/math.h       Vec2/Vec3/Quat/Mat4 (RH, +Y up, -Z forward, depth 0..1)
 engine/include/gamic/ui.h         immediate-mode in-game UI (panels, labels, progress bars, buttons)
@@ -174,7 +178,11 @@ The engine owns game state and the world and keeps them across reloads.
 
 ## Conventions
 
-- C++20, `.clang-format`, engine code in `namespace gamic`, files < ~500 lines, one module per folder.
+- **Read docs/CONVENTIONS.md before writing code** (engine and games): Allman braces on every `if`/loop,
+  descriptive short names (no `e`, `t`, `cc`), functions under ~50 lines, files under ~500 (800 fails), a
+  comment on every API function. Enforced by `tools/lint.py` (clang-format + clang-tidy; ctest `lint.*`).
+  Renaming locals: `tools/rename.py` (libclang, exact).
+- C++20, engine code in `namespace gamic`, one module per folder.
 - Errors must be actionable: say what failed, where, and list valid alternatives.
 - Engine logging: `GAMIC_INFO/WARN/ERROR("category", fmt, ...)`. Game: `gamic::logf(api, level, ...)`.
 - Input is action-based (`assets/config/input.json`); never read raw keys in game code. Gamepads bind there too

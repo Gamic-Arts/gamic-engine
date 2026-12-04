@@ -21,7 +21,11 @@ Game code doesn't use that C API directly. `gamic/gamic.h` is a header-only C++ 
 the game: `GAMIC_GAME` generates the exports from the state struct's `init`/`update`/`render`/
 `on_reload` methods (detected at compile time; missing optional ones become no-ops), and wraps each
 call in a `Game` or read-only `View` context over the API table. `game.h` holds the lower-level
-pieces it builds on (reflection macros, `Entity`, `Ecs`, `Rng`).
+pieces it builds on (reflection macros, `Entity`, `Ecs`, `Rng`). `gamic.h` is split by area into
+`gamic_text.h` (format, `Input`, `UiAction`), `gamic_world.h` (world access shared by `Game` and `View`),
+`gamic_platform.h` (sockets, saves, platform services, speech, mic) and `gamic_view.h` (`View`); games still
+include only `gamic.h`. Likewise `game_api.h` includes `game_types.h` (basic types, reflection) and
+`game_components.h` (built-in components).
 
 ## Engine and game repos
 
@@ -29,7 +33,7 @@ This repo builds the engine (`gamic` executable + `gamic_engine` library), its s
 tests. A game repo includes it with `add_subdirectory(gamic)` (git submodule) and uses
 `cmake/Gamic.cmake`: `gamic_add_game` builds `libgame_<name>.dylib` into `<build>/bin` next to
 `gamic`, and `gamic_add_game_tests` registers scenario, validation, determinism and asset tests for
-the project's `assets/`. `GAMIC_ASSET_DIR` (default `${CMAKE_SOURCE_DIR}/assets`) and
+the project's `assets/`, and lint tests that hold the game's code to docs/CONVENTIONS.md. `GAMIC_ASSET_DIR` (default `${CMAKE_SOURCE_DIR}/assets`) and
 `GAMIC_DEFAULT_GAME` are compiled into the executable, so the top-level project decides both.
 
 ## Reflection and the ECS

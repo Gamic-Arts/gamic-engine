@@ -45,7 +45,7 @@ set(GAMIC_DEFAULT_GAME mygame CACHE STRING "")   # assets default to ${CMAKE_SOU
 add_subdirectory(gamic)
 gamic_add_game(mygame src/mygame.cpp)            # -> build/<preset>/bin/libgame_mygame.dylib
 enable_testing()
-gamic_add_game_tests(GAMES mygame DETERMINISM some_scenario)
+gamic_add_game_tests(GAMES mygame DETERMINISM some_scenario)   # also lint.* (docs/CONVENTIONS.md)
 ```
 
 Game code is one reflected struct whose methods are the callbacks:

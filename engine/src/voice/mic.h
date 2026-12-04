@@ -17,16 +17,31 @@ public:
     MicMeter(const MicMeter&) = delete;
     MicMeter& operator=(const MicMeter&) = delete;
 
-    void set_simulated(bool on) { simulated_ = on; }
-    bool open(); // false when there is no microphone (or permission was refused before)
+    // Headless: no microphone; the level comes only from set_level (scenarios, the debug server).
+    void set_simulated(bool simulated) { simulated_ = simulated; }
+
+    // Starts measuring (the first time, the platform may ask the player for permission). Returns false when
+    // there is no microphone, or permission was refused before.
+    bool open();
     void close();
+
+    // The latest peak amplitude 0..1; -1 while closed or unavailable.
     float level() const { return open_ ? level_.load() : -1.0f; }
     bool is_open() const { return open_; }
-    void poll(); // main thread, every tick (the browser backend reads its analyser here)
 
-    void set_level(float v) { level_ = v; }       // backends (any thread), and the simulated meter
-    void failed() { open_ = false, level_ = -1; } // a backend that could not get the microphone
-    void* backend = nullptr;
+    // Call on the main thread every tick (the browser backend reads its analyser here).
+    void poll();
+
+    // Backends (any thread) and the simulated meter: the latest peak amplitude, 0..1.
+    void set_level(float level) { level_ = level; }
+
+    // Backends: the microphone could not be opened (permission refused, no device).
+    void failed()
+    {
+        open_ = false;
+        level_ = -1;
+    }
+    void* backend = nullptr; // the platform's handle, owned by the backend
 
 private:
     bool simulated_ = false;
@@ -35,8 +50,8 @@ private:
 };
 
 // Backend hooks: mic_apple.mm, or mic.cpp (Emscripten; the fallback has no microphone).
-bool mic_backend_open(MicMeter& m);
-void mic_backend_close(MicMeter& m);
-void mic_backend_poll(MicMeter& m);
+bool mic_backend_open(MicMeter& meter);
+void mic_backend_close(MicMeter& meter);
+void mic_backend_poll(MicMeter& meter);
 
 } // namespace gamic

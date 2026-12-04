@@ -471,7 +471,8 @@ ImageDiff compare_images(const std::string& a, const std::string& b, const std::
                 }
             }
             else if (!vis.empty())
-            { // dim unchanged pixels so differences stand out
+            {
+                // dim unchanged pixels so differences stand out
                 for (int c = 0; c < 3; ++c)
                 {
                     vis[i * 4 + c] = static_cast<stbi_uc>(vis[i * 4 + c] / 3);

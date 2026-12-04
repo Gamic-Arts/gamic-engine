@@ -41,7 +41,7 @@ CheckOptions:
   readability-identifier-length.MinimumParameterNameLength: 3
   readability-identifier-length.MinimumLoopCounterNameLength: 1
   readability-identifier-length.MinimumExceptionNameLength: 2
-  readability-identifier-length.IgnoredVariableNames: '^(x|y|z|w|t|a|b|g|v|i|j|it|uv|dt|id|ui|ok|fd|io)$'
+  readability-identifier-length.IgnoredVariableNames: '^(x|y|z|w|t|a|b|g|v|i|j|it|uv|dt|id|ui|ok|fd|io|dx|dy|dz)$'
   readability-identifier-length.IgnoredParameterNames: '^(x|y|z|w|t|a|b|g|v|i|uv|dt|id|ui|fd)$'
   readability-function-size.LineThreshold: 80
   readability-function-size.NestingThreshold: 5
@@ -51,3 +51,4 @@ CheckOptions:
   readability-identifier-naming.ClassIgnoredRegexp: '^(Rml|JPH|wgpu|SDL|ImGui).*'
   readability-identifier-naming.StructIgnoredRegexp: '^(Rml|JPH|wgpu|SDL|ImGui|Im).*'
   readability-identifier-naming.UnionIgnoredRegexp: '^(SDL).*'
+  readability-identifier-naming.MemberIgnoredRegexp: '^_[a-z][A-Za-z]*$' # Objective-C properties' synthesized ivars

@@ -187,7 +187,9 @@ json Serializer::field_to_json(const FieldInfo& f, const uint8_t* base) const
             return assets_.path_of(f.type, id);
         }
         case GAMIC_FIELD_STRING:
-        { // valid UTF-8 always: a char[N] cut mid-character (snprintf) or holding junk would make JSON throw
+        {
+            // valid UTF-8 always: a char[N] cut mid-character (snprintf) or holding junk would make JSON
+            // throw
             const char* s = reinterpret_cast<const char*>(p);
             return utf8_clean(std::string(s, strnlen(s, f.element_size())));
         }

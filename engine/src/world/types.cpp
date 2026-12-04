@@ -138,7 +138,8 @@ void migrate_instance(const TypeInfo& from, const uint8_t* src, const TypeInfo& 
             continue;
         }
         if (nf.type == GAMIC_FIELD_STRING && nf.count <= 1 && of->count <= 1)
-        { // one string: keep its prefix
+        {
+            // one string: keep its prefix
             uint32_t n = std::min(of->size, nf.size);
             std::memcpy(dst + nf.offset, src + of->offset, n);
             if (nf.size)

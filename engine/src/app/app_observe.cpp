@@ -21,7 +21,8 @@ json App::observe(int max_entities)
     Vec3 eye{0, 8, 16};
     const GamicComponentId cam_ids[] = {kT, kCam};
     for (GamicEntity e : world_.query(cam_ids, 2))
-    { // as render_frame: the first active camera
+    {
+        // as render_frame: the first active camera
         auto& cam = *static_cast<GamicCamera*>(world_.get(e, kCam));
         if (!cam.active)
         {

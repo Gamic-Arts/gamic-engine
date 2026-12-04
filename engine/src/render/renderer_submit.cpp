@@ -287,7 +287,8 @@ bool Renderer::end_frame(const std::string& screenshot_path)
         const uint64_t joint_bytes = std::max<uint64_t>(1, joint_data_.size() / kMaxJoints) * kJointBlock;
         bool regroup = !object_group_ || inst_bytes > instance_capacity_ || joint_bytes > joint_capacity_;
         if (morphs_dirty_)
-        { // a new skinned mesh with morph targets: re-upload them all
+        {
+            // a new skinned mesh with morph targets: re-upload them all
             morph_buffer_ = create_buffer(wgpu::BufferUsage::Storage, morph_data_.data(),
                                           morph_data_.size() * sizeof(float), "morphs");
             morphs_dirty_ = false;
@@ -402,7 +403,8 @@ bool Renderer::end_frame(const std::string& screenshot_path)
     // ---- post into the display image, then screen-space UI on top
     run_post(enc);
     if (!ui_draws_.empty())
-    { // per-draw uniforms for retained UI geometry
+    {
+        // per-draw uniforms for retained UI geometry
         const uint64_t bytes = ui_draws_.size() * kUniformStride;
         if (!ui_uniforms_ || bytes > ui_uniform_capacity_)
         {

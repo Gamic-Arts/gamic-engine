@@ -321,7 +321,8 @@ int App::run_headless()
                 continue;
             }
             if (!ev.click.empty())
-            { // press on the element's center now, release next tick
+            {
+                // press on the element's center now, release next tick
                 Vec2 c;
                 std::string err;
                 if (!ui_.element_center(ev.click, c, &err))

@@ -471,7 +471,8 @@ GamicMesh api_create_mesh(const char* name, const GamicVertex* v, uint32_t nv, c
 {
     MeshData data;
     if (v && nv)
-    { // game vertices have no color: white
+    {
+        // game vertices have no color: white
         data.vertices.reserve(nv);
         for (uint32_t i = 0; i < nv; ++i)
         {

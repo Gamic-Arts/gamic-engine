@@ -173,7 +173,8 @@ void Renderer::set_skinned_mesh(uint32_t id, const SkinnedMeshData& mesh)
     g.skinned = true;
     g.morph_targets = 0;
     if (mesh.morph_targets > 0)
-    { // appended (a reloaded mesh leaves its old block unused)
+    {
+        // appended (a reloaded mesh leaves its old block unused)
         g.morph_base = static_cast<uint32_t>(morph_data_.size() / 4);
         g.morph_vertices = static_cast<uint32_t>(mesh.vertices.size());
         g.morph_targets = mesh.morph_targets;

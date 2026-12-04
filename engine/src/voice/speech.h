@@ -37,29 +37,42 @@ public:
     Speech(const Speech&) = delete;
     Speech& operator=(const Speech&) = delete;
 
-    void set_simulated(bool on) { simulated_ = on; } // headless: no microphone, injected results only
+    // Headless: no microphone; results come only from inject (scenarios, the debug server).
+    void set_simulated(bool simulated) { simulated_ = simulated; }
     bool simulated() const { return simulated_; }
 
     // Starts listening for one utterance in `lang` (BCP 47, e.g. "ja-JP"; "" = the system's). False when it
     // cannot (no recogniser on this platform, permission denied): state() is Unavailable and reason() says
     // why.
     bool start(const std::string& lang);
+
+    // Stops listening; the state becomes Idle with reason "stopped".
     void stop();
     SpeechState state() const { return static_cast<SpeechState>(state_.load()); }
+
+    // Why the last session ended or couldn't start ("end", "stopped", "not-allowed (...)", ...).
     std::string reason() const;
 
-    // Called once per tick on the main thread: this tick's results, and the end of an utterance that went
-    // quiet.
+    // Call once per tick on the main thread: collects this tick's results and ends an utterance that has
+    // gone quiet.
     void begin_tick(double now_seconds);
+
+    // This tick's results, oldest first.
     const std::vector<SpeechResult>& results() const { return tick_; }
 
-    void inject(SpeechResult r); // scenarios / debug server: as if heard (any state)
+    // Scenarios and the debug server: delivers a result as if heard (in any state).
+    void inject(SpeechResult result);
 
-    // backend side (any thread)
-    void push(SpeechResult r);
+    // Backends (any thread): a result heard.
+    void push(SpeechResult result);
+
+    // Backends: the session is over; unavailable marks it as unable to run at all (no permission, no
+    // recognizer).
     void ended(const std::string& reason, bool unavailable = false);
+
+    // Backends: something was heard at this time (keeps the utterance from timing out as quiet).
     void heard_at(double now_seconds) { last_heard_ = now_seconds; }
-    void* backend = nullptr; // platform handle (owned by the backend)
+    void* backend = nullptr; // the platform's handle, owned by the backend
 
 private:
     bool simulated_ = false;
@@ -74,10 +87,11 @@ private:
 };
 
 // Backend hooks: speech_apple.mm, or speech.cpp (Emscripten; the fallback says "unsupported").
-bool speech_backend_start(Speech& s, const std::string& lang, std::string& why);
-void speech_backend_stop(Speech& s);
-void speech_backend_finish(
-    Speech& s);                      // the speaker went quiet: finish the utterance (a final result follows)
-void speech_backend_poll(Speech& s); // main thread, every tick (the browser backend drains its queue here)
+bool speech_backend_start(Speech& speech, const std::string& lang, std::string& why);
+void speech_backend_stop(Speech& speech);
+// The speaker went quiet: finish the utterance (a final result follows).
+void speech_backend_finish(Speech& speech);
+// Main thread, every tick (the browser backend drains its queue here).
+void speech_backend_poll(Speech& speech);
 
 } // namespace gamic

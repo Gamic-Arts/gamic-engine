@@ -36,6 +36,9 @@ void Physics::step(float dt)
   `std::erase_if(items, [](const Item& item) { return item.dead; });`.
 - 4-space indent, 110 columns. Run `tools/lint.py --fix` (or your editor's clang-format) rather than
   formatting by hand.
+- Code in another language inside C++ (browser JavaScript in `EM_JS` / `EM_ASM`) goes between
+  `// clang-format off` and `// clang-format on`: the formatter would treat it as C++ and break it
+  (`!==` becomes `!= =`).
 
 ## Names
 
@@ -46,6 +49,7 @@ Names say what a thing is, in plain words, and are as short as that allows: `ent
   - loop counters `i`, `j`, and `it` for an iterator;
   - coordinates and math: `x`, `y`, `z`, `w`, `uv`, `a`/`b` for the two operands of `min`, `lerp`, `dot`, and
     `t` for an interpolation fraction;
+  - `dx`, `dy`, `dz` for a change in x, y, z;
   - `dt` (tick length), `id`, `ui`, `ok`, `fd` (a file descriptor), `io` (ImGui's IO);
   - `g` and `v`: the `Game&` and `View&` a game's callbacks receive (every game uses them, everywhere).
 

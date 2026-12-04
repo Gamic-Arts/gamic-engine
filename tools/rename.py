@@ -15,6 +15,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -23,6 +24,7 @@ from collections import defaultdict
 for candidate in sorted(glob.glob("/opt/homebrew/opt/llvm/lib/python3*/site-packages")):
     sys.path.insert(0, candidate)
 from clang import cindex  # noqa: E402
+from ctypes import byref, c_uint  # noqa: E402
 
 for library in ("/opt/homebrew/opt/llvm/lib/libclang.dylib", "/usr/local/opt/llvm/lib/libclang.dylib"):
     if os.path.exists(library):
@@ -89,6 +91,18 @@ def unit_for(path, database):
     sys.exit(f"rename: no translation unit in compile_commands.json includes {path}")
 
 
+def spelling_position(location):
+    """(file, offset) where a location's text is written. For a name passed to a macro (GAMIC_INFO(..., c)) that
+    is the argument, not the macro's name, which is what cursor.location reports."""
+    file_handle = cindex.c_object_p()
+    line, column, offset = c_uint(), c_uint(), c_uint()
+    cindex.conf.lib.clang_getSpellingLocation(location, byref(file_handle), byref(line), byref(column),
+                                              byref(offset))
+    if not file_handle:
+        return None, 0
+    return os.path.realpath(cindex.File(file_handle).name), offset.value
+
+
 def enclosing_function(cursor):
     parent = cursor.semantic_parent
     while parent is not None and parent.kind not in FUNCTION_KINDS:
@@ -123,6 +137,7 @@ def plan_unit(source, requests, database, index):
             found[key] = decl
     edits = []
     errors = []
+    warnings = []
     for key, request in wanted.items():
         decl = found.get(key)
         if decl is None:
@@ -146,28 +161,50 @@ def plan_unit(source, requests, database, index):
             if cursor != decl and referenced is not None and referenced.get_usr() == usr \
                     and cursor.spelling == request["old"]:
                 targets.append(cursor)
+        # the old name may still be used in code this build doesn't compile (#if TARGET_OS_IOS, __EMSCRIPTEN__):
+        # those can't be renamed safely here, so say where they are
+        covered = {spelling_position(target.location) for target in targets}
+        if function is not None:
+            start, end = scope.start.offset, scope.end.offset
+            path = os.path.realpath(scope.start.file.name)
+            with open(path, "rb") as handle:
+                text = handle.read()[start:end].decode(errors="replace")
+            for match in re.finditer(r"(?<![\w.>:])" + re.escape(request["old"]) + r"\b", text):
+                if (path, start + match.start()) not in covered:
+                    line = text[:match.start()].count("\n") + scope.start.line
+                    warnings.append(f"{os.path.relpath(path)}:{line}: '{request['old']}' left as is (in code this "
+                                    "build doesn't compile, a comment, or a string?): check it by hand")
         for target in targets:
-            location = target.location
-            if target.kind == cindex.CursorKind.MEMBER_REF_EXPR or location.file is None:
+            if target.kind == cindex.CursorKind.MEMBER_REF_EXPR:
                 continue
-            edits.append((os.path.realpath(location.file.name), location.offset, request["old"], request["new"]))
-    return edits, errors
+            path, offset = spelling_position(target.location)
+            if path is not None:
+                edits.append((path, offset, request["old"], request["new"]))
+    return edits, errors, warnings
 
 
 def apply_edits(edits):
+    """Checks every edit against the files first and writes nothing if any does not match (a reference written
+    inside a macro's definition, say); then writes all of them."""
     by_file = defaultdict(set)
     for path, offset, old, new in edits:
         by_file[path].add((offset, old, new))
+    contents = {}
     for path, items in by_file.items():
         with open(path, "rb") as handle:
             data = bytearray(handle.read())
         for offset, old, new in sorted(items, reverse=True):
-            if data[offset:offset + len(old)].decode() != old:
-                sys.exit(f"rename: {path} offset {offset} does not read '{old}'; nothing written for this file")
+            found = data[offset:offset + len(old)].decode(errors="replace")
+            if found != old:
+                line = data[:offset].count(b"\n") + 1
+                sys.exit(f"rename: {path}:{line} reads '{found}', not '{old}' (a reference inside a macro "
+                         f"definition?); nothing written")
             data[offset:offset + len(old)] = new.encode()
+        contents[path] = data
+    for path, data in contents.items():
         with open(path, "wb") as handle:
             handle.write(data)
-    return len(by_file)
+    return len(contents)
 
 
 def main():
@@ -186,16 +223,20 @@ def main():
     index = cindex.Index.create()
     all_edits = []
     all_errors = []
+    all_warnings = []
     for source, unit_requests in by_unit.items():
-        edits, errors = plan_unit(source, unit_requests, database, index)
+        edits, errors, warnings = plan_unit(source, unit_requests, database, index)
         all_edits += edits
         all_errors += errors
+        all_warnings += warnings
     for error in all_errors:
         print(error)
     if all_errors:
         print(f"rename: {len(all_errors)} refused; nothing written")
         return 1
     files = apply_edits(all_edits)
+    for warning in sorted(set(all_warnings)):
+        print("warning: " + warning)
     print(f"rename: {len(requests)} names, {len(set(all_edits))} places in {files} files")
     return 0
 

@@ -55,12 +55,14 @@ FontInfo font_info(const std::vector<uint8_t>& d)
         const size_t rec = 12 + size_t(t) * 16;
         const uint32_t tag = be32(d, rec), off = be32(d, rec + 8);
         if (tag == 0x4f532f32)
-        { // 'OS/2'
+        {
+            // 'OS/2'
             fi.weight = be16(d, off + 4);
             fi.italic = (be16(d, off + 62) & 1) != 0;
         }
         else if (tag == 0x6e616d65)
-        { // 'name'
+        {
+            // 'name'
             const uint16_t count = be16(d, off + 2), strings = be16(d, off + 4);
             for (uint16_t k = 0; k < count; ++k)
             {
@@ -165,7 +167,8 @@ public:
             return 0;
         }
         for (int k = 0; k < w * h; ++k)
-        { // RmlUi expects premultiplied alpha
+        {
+            // RmlUi expects premultiplied alpha
             const int a = px[k * 4 + 3];
             for (int c = 0; c < 3; ++c)
             {
@@ -563,7 +566,8 @@ void UiSystem::set_back_swipe(float shown, float progress, Vec2 at)
     }
     auto* doc = static_cast<Rml::ElementDocument*>(back_doc_);
     if (!doc)
-    { // an engine document above the game's: pointer-events none, drawn only
+    {
+        // an engine document above the game's: pointer-events none, drawn only
         static const char* kRml = R"(<rml><head><style>
             body { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10000; }
             #disc { position: absolute; width: 52dp; height: 52dp; border-radius: 26dp; background-color: #1d1822d9;
@@ -893,7 +897,8 @@ nlohmann::json UiSystem::visible_elements()
         return out;
     }
     for (int di = ctx->GetNumDocuments() - 1; di >= 0; --di)
-    { // topmost first
+    {
+        // topmost first
         Rml::ElementDocument* doc = ctx->GetDocument(di);
         if (!doc || !doc->IsVisible())
         {
@@ -999,7 +1004,8 @@ nlohmann::json UiSystem::dump()
                 e["scroll_left"] = el->GetScrollLeft(); // horizontal scroll containers
             }
             if (el->GetScrollHeight() > el->GetClientHeight() + 1.0f || (stretched && !across))
-            { // vertical ones
+            {
+                // vertical ones
                 e["scroll_top"] = el->GetScrollTop();
                 e["overscroll"] =
                     stretched ? over : 0.0f; // pulled past an end (+ the top, - the bottom), context px

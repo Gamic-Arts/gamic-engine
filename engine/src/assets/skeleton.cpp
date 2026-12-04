@@ -112,7 +112,8 @@ std::string Skeleton::clip_names() const
 
 namespace {
 Quat quat_from_mat(const Mat4& m)
-{ // rotation part (columns normalised: tolerates scale)
+{
+    // rotation part (columns normalised: tolerates scale)
     Vec3 x = normalize_or_zero(transform_dir(m, {1, 0, 0})),
          y = normalize_or_zero(transform_dir(m, {0, 1, 0})),
          z = normalize_or_zero(transform_dir(m, {0, 0, 1}));
@@ -145,7 +146,8 @@ Quat conj(Quat q)
     return {-q.x, -q.y, -q.z, q.w};
 }
 Quat from_to(Vec3 a, Vec3 b)
-{ // shortest arc
+{
+    // shortest arc
     a = normalize_or_zero(a), b = normalize_or_zero(b);
     float d = dot(a, b);
     if (d < -0.9999f)
@@ -463,7 +465,8 @@ bool load_gltf_skinned(const std::string& path, SkinnedMeshData& mesh, Skeleton&
         sk.joints.push_back(j);
     }
     for (cgltf_size i = 0; i < skin->joints_count; ++i)
-    { // spring settings and the tail joint
+    {
+        // spring settings and the tail joint
         const cgltf_node* n = skin->joints[i];
         if (n->children_count > 0)
         {

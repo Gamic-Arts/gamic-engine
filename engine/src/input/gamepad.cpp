@@ -36,21 +36,36 @@ const Control kControls[] = {
 };
 // clang-format on
 constexpr int kControlCount = static_cast<int>(sizeof kControls / sizeof kControls[0]);
+constexpr float kDeadZone = 0.15f;  // stick deflection below this reads as centered
+constexpr float kPressPoint = 0.5f; // a trigger or stick direction past this counts as a held button
 
-float axis(SDL_Gamepad* p, int a)
+// An axis as -1..1 (sticks) or 0..1 (triggers).
+float axis(SDL_Gamepad* pad, int axis_index)
 {
-    return static_cast<float>(SDL_GetGamepadAxis(p, static_cast<SDL_GamepadAxis>(a))) / 32767.0f;
+    return static_cast<float>(SDL_GetGamepadAxis(pad, static_cast<SDL_GamepadAxis>(axis_index))) / 32767.0f;
 }
 
+// A stick with a radial dead zone, rescaled so it still reaches 1; +y is up.
 GamicVec2 stick(float x, float y)
-{ // radial dead zone, rescaled; +y up
-    const float m = std::sqrt(x * x + y * y);
-    if (m < 0.15f)
+{
+    const float length = std::sqrt(x * x + y * y);
+    if (length < kDeadZone)
     {
         return {0, 0};
     }
-    const float k = std::min(1.0f, (m - 0.15f) / 0.85f) / m;
-    return {x * k, -y * k};
+    const float scale = std::min(1.0f, (length - kDeadZone) / (1.0f - kDeadZone)) / length;
+    return {x * scale, -y * scale};
+}
+
+// Whether a control is held on this pad.
+bool held(SDL_Gamepad* pad, const Control& control)
+{
+    if (control.button >= 0)
+    {
+        return SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(control.button));
+    }
+    const float value = axis(pad, control.axis);
+    return control.sign == 0 ? value > kPressPoint : value * static_cast<float>(control.sign) > kPressPoint;
 }
 
 } // namespace
@@ -61,10 +76,10 @@ int pad_code(const std::string& name)
     {
         return -1;
     }
-    const std::string n = name.substr(4);
+    const std::string control = name.substr(4);
     for (int i = 0; i < kControlCount; ++i)
     {
-        if (n == kControls[i].name)
+        if (control == kControls[i].name)
         {
             return kPadCodeBase + i;
         }
@@ -74,28 +89,28 @@ int pad_code(const std::string& name)
 
 std::string pad_names()
 {
-    std::string s;
+    std::string names;
     for (int i = 0; i < kControlCount; ++i)
     {
-        s += (i ? ", Pad:" : "Pad:") + std::string(kControls[i].name);
+        names += (i ? ", Pad:" : "Pad:") + std::string(kControls[i].name);
     }
-    return s;
+    return names;
 }
 
 Gamepads::~Gamepads()
 {
-    for (void* p : pads_)
+    for (void* pad : pads_)
     {
-        SDL_CloseGamepad(static_cast<SDL_Gamepad*>(p));
+        SDL_CloseGamepad(static_cast<SDL_Gamepad*>(pad));
     }
 }
 
 void Gamepads::added(uint32_t id)
 {
-    if (SDL_Gamepad* p = SDL_OpenGamepad(id))
+    if (SDL_Gamepad* pad = SDL_OpenGamepad(id))
     {
-        pads_.push_back(p);
-        GAMIC_INFO("input", "gamepad connected: %s", SDL_GetGamepadName(p) ? SDL_GetGamepadName(p) : "?");
+        pads_.push_back(pad);
+        GAMIC_INFO("input", "gamepad connected: %s", SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "?");
     }
 }
 
@@ -115,18 +130,14 @@ void Gamepads::removed(uint32_t id)
 
 bool Gamepads::down(int code) const
 {
-    const int i = code - kPadCodeBase;
-    if (i < 0 || i >= kControlCount)
+    const int index = code - kPadCodeBase;
+    if (index < 0 || index >= kControlCount)
     {
         return false;
     }
-    const Control& c = kControls[i];
-    for (void* v : pads_)
+    for (void* pad : pads_)
     {
-        auto* p = static_cast<SDL_Gamepad*>(v);
-        if (c.button >= 0 ? SDL_GetGamepadButton(p, static_cast<SDL_GamepadButton>(c.button))
-            : c.sign == 0 ? axis(p, c.axis) > 0.5f
-                          : axis(p, c.axis) * static_cast<float>(c.sign) > 0.5f)
+        if (held(static_cast<SDL_Gamepad*>(pad), kControls[index]))
         {
             return true;
         }
@@ -134,11 +145,11 @@ bool Gamepads::down(int code) const
     return false;
 }
 
-int Gamepads::code_of_button(int b) const
+int Gamepads::code_of_button(int sdl_button) const
 {
     for (int i = 0; i < kControlCount; ++i)
     {
-        if (kControls[i].button == b)
+        if (kControls[i].button == sdl_button)
         {
             return kPadCodeBase + i;
         }
@@ -148,28 +159,34 @@ int Gamepads::code_of_button(int b) const
 
 GamicGamepad Gamepads::state() const
 {
-    GamicGamepad g{};
-    g.left = sim_left_, g.right = sim_right_;
-    g.connected = !pads_.empty();
-    for (void* v : pads_)
+    GamicGamepad result{};
+    result.left = simulated_left_;
+    result.right = simulated_right_;
+    result.connected = !pads_.empty();
+    for (void* handle : pads_)
     {
-        auto* p = static_cast<SDL_Gamepad*>(v);
-        const GamicVec2 l = stick(axis(p, SDL_GAMEPAD_AXIS_LEFTX), axis(p, SDL_GAMEPAD_AXIS_LEFTY));
-        const GamicVec2 r = stick(axis(p, SDL_GAMEPAD_AXIS_RIGHTX), axis(p, SDL_GAMEPAD_AXIS_RIGHTY));
-        const float lt = std::max(0.0f, axis(p, SDL_GAMEPAD_AXIS_LEFT_TRIGGER)),
-                    rt = std::max(0.0f, axis(p, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
-        if (l.x != 0 || l.y != 0 || r.x != 0 || r.y != 0 || lt > 0 || rt > 0)
-        { // the pad being used
-            g.left = l, g.right = r, g.left_trigger = lt, g.right_trigger = rt;
+        auto* pad = static_cast<SDL_Gamepad*>(handle);
+        const GamicVec2 left = stick(axis(pad, SDL_GAMEPAD_AXIS_LEFTX), axis(pad, SDL_GAMEPAD_AXIS_LEFTY));
+        const GamicVec2 right = stick(axis(pad, SDL_GAMEPAD_AXIS_RIGHTX), axis(pad, SDL_GAMEPAD_AXIS_RIGHTY));
+        const float left_trigger = std::max(0.0f, axis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
+        const float right_trigger = std::max(0.0f, axis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
+        const bool in_use = left.x != 0 || left.y != 0 || right.x != 0 || right.y != 0 || left_trigger > 0 ||
+                            right_trigger > 0;
+        if (in_use)
+        {
+            result.left = left;
+            result.right = right;
+            result.left_trigger = left_trigger;
+            result.right_trigger = right_trigger;
             break;
         }
     }
-    return g;
+    return result;
 }
 
-void Gamepads::simulate(bool left, GamicVec2 v)
+void Gamepads::simulate(bool left, GamicVec2 value)
 {
-    (left ? sim_left_ : sim_right_) = v;
+    (left ? simulated_left_ : simulated_right_) = value;
 }
 
 } // namespace gamic

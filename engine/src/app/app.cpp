@@ -18,15 +18,14 @@
 // The page's safe-area insets (CSS env(safe-area-inset-*): a phone's notch, rounded corners and home
 // indicator, given viewport-fit=cover), in CSS px: left, top, right, bottom. SDL's window safe rect is the
 // whole canvas in a browser.
+// clang-format off
 EM_JS(void, gamic_web_safe_insets, (float* out), {
     let p = document.getElementById('gamic-safe-probe');
-    if (!p)
-    {
+    if (!p) {
         p = document.createElement('div');
         p.id = 'gamic-safe-probe';
-        p.style.cssText =
-            'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-            'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+        p.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+                          'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
         document.body.appendChild(p);
     }
     const s = getComputedStyle(p);
@@ -35,6 +34,7 @@ EM_JS(void, gamic_web_safe_insets, (float* out), {
     HEAPF32[(out >> 2) + 2] = parseFloat(s.paddingRight) || 0;
     HEAPF32[(out >> 2) + 3] = parseFloat(s.paddingBottom) || 0;
 });
+// clang-format on
 #endif
 
 #ifndef GAMIC_DEFAULT_ASSET_DIR
@@ -170,7 +170,8 @@ void App::update_animators(float dt)
         }
         const Skeleton* src = assets_->clip_source(mr.mesh.id, an.library.id); // its own clips or a library's
         if (std::strncmp(an.clip, an.last, sizeof an.clip) != 0)
-        { // a new clip: fade the old one out
+        {
+            // a new clip: fade the old one out
             if (an.fade > 0 && an.last[0] && src->clip(an.last))
             {
                 std::memcpy(an.fading, an.last, sizeof an.fading);
@@ -422,7 +423,8 @@ bool App::setup(std::string* error)
         return false;
     }
     platform_.init(game_.exports()->name, args_.headless);
-    { // the platform services; headless: simulated as the scenario says
+    {
+        // the platform services; headless: simulated as the scenario says
         ServicesSim sim;
         const nlohmann::json& sv = scenario_.services;
         if (sv.is_object())
@@ -701,7 +703,8 @@ bool App::tick()
 {
     snapshot_transforms();
     if (back_fire_)
-    { // the back swipe completed last tick: its actions are pressed now
+    {
+        // the back swipe completed last tick: its actions are pressed now
         std::vector<uint8_t> raw = raw_actions_;
         for (int a = 0; a < action_map_.count(); ++a)
         {
@@ -854,7 +857,8 @@ void App::update_safe_area()
         return;
     }
 #ifdef __EMSCRIPTEN__
-    { // the browser's insets (window size is in CSS px there)
+    {
+        // the browser's insets (window size is in CSS px there)
         float in[4] = {};
         gamic_web_safe_insets(in);
         const int x0 = std::max(r.x, static_cast<int>(in[0])), y0 = std::max(r.y, static_cast<int>(in[1]));
@@ -1043,7 +1047,8 @@ static bool on_lifecycle_event(void* flag, SDL_Event* e)
 void App::windowed_begin()
 {
     SDL_AddEventWatch(on_lifecycle_event, &background_);
-    { // the player's calendar clock: now, in the local time zone
+    {
+        // the player's calendar clock: now, in the local time zone
         const time_t now = std::time(nullptr);
         std::tm tm{};
         localtime_r(&now, &tm);
@@ -1072,7 +1077,8 @@ bool App::windowed_frame()
     std::string& screenshot_request = screenshot_request_;
     fit_to_window();
     if (const bool typing = ui_.text_focused(); typing != text_active_)
-    { // a text field took or lost focus: the OS keyboard
+    {
+        // a text field took or lost focus: the OS keyboard
         text_active_ = typing;
         if (typing)
         {
@@ -1092,7 +1098,8 @@ bool App::windowed_frame()
                 ui_.queue_text(e.text.text);
             }
             if (text_active_ && e.type == SDL_EVENT_KEY_DOWN)
-            { // editing keys (repeats too: hold Backspace)
+            {
+                // editing keys (repeats too: hold Backspace)
                 switch (e.key.scancode)
                 {
                 case SDL_SCANCODE_BACKSPACE:
@@ -1201,7 +1208,8 @@ bool App::windowed_frame()
                 gamepads_.removed(e.gdevice.which);
             }
             if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_UP)
-            { // like keys: timestamped, and a tap between ticks still counts
+            {
+                // like keys: timestamped, and a tap between ticks still counts
                 const int code = gamepads_.code_of_button(e.gbutton.button);
                 for (int a = 0; a < action_map_.count() && code >= 0; ++a)
                 {
@@ -1355,7 +1363,8 @@ bool App::windowed_frame()
             renderer_.recreate_surface();
         }
         if (services_.ad_showing() != ad_hold_)
-        { // a full-screen ad: the game waits, silent; no time jump after
+        {
+            // a full-screen ad: the game waits, silent; no time jump after
             ad_hold_ = services_.ad_showing();
             audio_.set_muted(ad_hold_);
             loop_last_ = now_seconds();

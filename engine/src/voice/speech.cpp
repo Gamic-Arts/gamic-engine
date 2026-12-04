@@ -73,19 +73,19 @@ void Speech::stop()
     }
 }
 
-void Speech::push(SpeechResult r)
+void Speech::push(SpeechResult result)
 {
-    if (r.alternatives.size() > kMaxSpeechAlternatives)
+    if (result.alternatives.size() > kMaxSpeechAlternatives)
     {
-        r.alternatives.resize(kMaxSpeechAlternatives);
+        result.alternatives.resize(kMaxSpeechAlternatives);
     }
     std::lock_guard lock(mutex_);
-    inbox_.push_back(std::move(r));
+    inbox_.push_back(std::move(result));
 }
 
-void Speech::inject(SpeechResult r)
+void Speech::inject(SpeechResult result)
 {
-    push(std::move(r));
+    push(std::move(result));
 }
 
 void Speech::ended(const std::string& why, bool unavailable)
@@ -110,19 +110,21 @@ void Speech::begin_tick(double now)
     }
     if (start_pending_)
     {
-        started_ = now, start_pending_ = false;
+        started_ = now;
+        start_pending_ = false;
     }
     bool final = false;
-    for (const auto& r : tick_)
+    for (const auto& result : tick_)
     {
-        if (!r.alternatives.empty())
+        if (!result.alternatives.empty())
         {
             last_heard_ = now;
         }
-        final = final || r.final;
+        final = final || result.final;
     }
     if (final && state() == SpeechState::Listening)
-    { // the utterance is over
+    {
+        // the utterance is over
         if (!simulated_ && backend)
         {
             speech_backend_stop(*this);
@@ -150,145 +152,88 @@ void Speech::begin_tick(double now)
 #if defined(__EMSCRIPTEN__)
 // ---- the browser's SpeechRecognition (Chrome, Edge, Safari): continuous = false ends the utterance itself
 
+// clang-format off
 EM_JS(int, gamic_js_speech_start, (const char* lang), {
     var R = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!R)
-    {
-        return 0;
-    }
-    var g = (Module.gamicSpeech = Module.gamicSpeech || {q : [], r : null});
-    if (g.r)
-    {
-        try
-        {
-            g.r.onresult = g.r.onerror = g.r.onend = null;
-            g.r.abort();
-        }
-        catch (e)
-        {}
-    }
+    if (!R) return 0;
+    var g = (Module.gamicSpeech = Module.gamicSpeech || {q: [], r: null});
+    if (g.r) { try { g.r.onresult = g.r.onerror = g.r.onend = null; g.r.abort(); } catch (e) {} }
     var r = new R();
-    r.lang = UTF8ToString(lang);
-    r.interimResults = true;
-    r.continuous = false;
-    r.maxAlternatives = 5;
-    r.onresult = function(ev)
-    {
+    r.lang = UTF8ToString(lang); r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
+    r.onresult = function (ev) {
         var res = ev.results[ev.results.length - 1], alts = [];
-        for (var i = 0; i < res.length; i++)
-        {
-            alts.push(res[i].transcript);
-        }
-        g.q.push(JSON.stringify({final : !!res.isFinal, alternatives : alts}));
+        for (var i = 0; i < res.length; i++) alts.push(res[i].transcript);
+        g.q.push(JSON.stringify({final: !!res.isFinal, alternatives: alts}));
     };
-    r.onerror = function(ev)
-    {
-        g.q.push(JSON.stringify({end : String(ev.error || "error")}));
-    };
-    r.onend = function()
-    {
-        if (g.r == = r)
-        {
-            g.r = null;
-            g.q.push(JSON.stringify({end : "end"}));
-        }
-    };
+    r.onerror = function (ev) { g.q.push(JSON.stringify({end: String(ev.error || "error")})); };
+    r.onend = function () { if (g.r === r) { g.r = null; g.q.push(JSON.stringify({end: "end"})); } };
     g.r = r;
-    try
-    {
-        r.start();
-    }
-    catch (e)
-    {
-        g.r = null;
-        return 0;
-    }
+    try { r.start(); } catch (e) { g.r = null; return 0; }
     return 1;
 });
+// clang-format on
+// clang-format off
 EM_JS(void, gamic_js_speech_stop, (int finish), {
-    var g = Module.gamicSpeech;
-    if (!g || !g.r)
-    {
-        return;
-    }
-    try
-    {
-        if (finish)
-        {
-            g.r.stop();
-        }
-        else
-        {
-            g.r.onresult = g.r.onerror = g.r.onend = null;
-            g.r.abort();
-            g.r = null;
-        }
-    }
-    catch (e)
-    {}
+    var g = Module.gamicSpeech; if (!g || !g.r) return;
+    try { if (finish) g.r.stop(); else { g.r.onresult = g.r.onerror = g.r.onend = null; g.r.abort(); g.r = null; } } catch (e) {}
 });
+// clang-format on
+// clang-format off
 EM_JS(int, gamic_js_speech_take, (char* out, int cap), {
-    var g = Module.gamicSpeech;
-    if (!g || !g.q.length)
-    {
-        return 0;
-    }
+    var g = Module.gamicSpeech; if (!g || !g.q.length) return 0;
     var s = g.q[0], n = lengthBytesUTF8(s) + 1;
-    if (n > cap)
-    {
-        g.q.shift();
-        return -1;
-    }
-    g.q.shift();
-    stringToUTF8(s, out, cap);
-    return n;
+    if (n > cap) { g.q.shift(); return -1; }
+    g.q.shift(); stringToUTF8(s, out, cap); return n;
 });
+// clang-format on
 
-bool speech_backend_start(Speech& s, const std::string& lang, std::string& why)
+bool speech_backend_start(Speech& speech, const std::string& lang, std::string& why)
 {
     if (!gamic_js_speech_start(lang.c_str()))
     {
         why = "this browser has no SpeechRecognition (try Chrome, Edge or Safari)";
         return false;
     }
-    s.backend = &s;
+    speech.backend = &speech;
     return true;
 }
-void speech_backend_stop(Speech& s)
+void speech_backend_stop(Speech& speech)
 {
     gamic_js_speech_stop(0);
-    s.backend = nullptr;
+    speech.backend = nullptr;
 }
 void speech_backend_finish(Speech&)
-{} // the browser ends the utterance itself
-void speech_backend_poll(Speech& s)
 {
-    char buf[4096];
-    for (int n; (n = gamic_js_speech_take(buf, sizeof buf)) != 0;)
+    // the browser ends the utterance itself
+}
+void speech_backend_poll(Speech& speech)
+{
+    char json_text[4096];
+    for (int length = 0; (length = gamic_js_speech_take(json_text, sizeof json_text)) != 0;)
     {
-        if (n < 0)
+        if (length < 0)
         {
             continue;
         }
-        auto j = nlohmann::json::parse(buf, nullptr, false);
-        if (j.is_discarded())
+        auto message = nlohmann::json::parse(json_text, nullptr, false);
+        if (message.is_discarded())
         {
             continue;
         }
-        if (j.contains("end"))
+        if (message.contains("end"))
         {
-            const std::string why = j["end"].get<std::string>();
-            s.backend = nullptr;
-            s.ended(why, why == "not-allowed" || why == "service-not-allowed" || why == "audio-capture");
+            const std::string why = message["end"].get<std::string>();
+            speech.backend = nullptr;
+            speech.ended(why, why == "not-allowed" || why == "service-not-allowed" || why == "audio-capture");
             continue;
         }
-        SpeechResult r;
-        r.final = j.value("final", false);
-        for (const auto& a : j["alternatives"])
+        SpeechResult result;
+        result.final = message.value("final", false);
+        for (const auto& alternative : message["alternatives"])
         {
-            r.alternatives.push_back(a.get<std::string>());
+            result.alternatives.push_back(alternative.get<std::string>());
         }
-        s.push(std::move(r));
+        speech.push(std::move(result));
     }
 }
 

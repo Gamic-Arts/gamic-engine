@@ -20,117 +20,118 @@ namespace gamic {
 
 namespace {
 
-void start(MicMeter* m, GamicMicSession* ms)
+void start(MicMeter* meter, GamicMicSession* session)
 {
-    if (ms.cancelled)
+    if (session.cancelled)
     {
         return;
     }
 #if TARGET_OS_IOS
-    AVAudioSession* av = [AVAudioSession sharedInstance];
-    [av setCategory:AVAudioSessionCategoryPlayAndRecord
+    AVAudioSession* audio_session = [AVAudioSession sharedInstance];
+    [audio_session
+        setCategory:AVAudioSessionCategoryPlayAndRecord
                mode:AVAudioSessionModeDefault
             options:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionMixWithOthers |
                     AVAudioSessionCategoryOptionAllowBluetooth
               error:nil];
-    [av setActive:YES error:nil];
+    [audio_session setActive:YES error:nil];
 #endif
-    ms.engine = [[AVAudioEngine alloc] init];
-    AVAudioInputNode* input = ms.engine.inputNode;
+    session.engine = [[AVAudioEngine alloc] init];
+    AVAudioInputNode* input = session.engine.inputNode;
     AVAudioFormat* format = [input outputFormatForBus:0];
     if (format.sampleRate <= 0)
     {
-        m->failed();
+        meter->failed();
         return;
     }
     [input installTapOnBus:0
                 bufferSize:1024
                     format:format
                      block:^(AVAudioPCMBuffer* buffer, AVAudioTime*) {
-                       if (ms.cancelled || !buffer.floatChannelData)
+                       if (session.cancelled || !buffer.floatChannelData)
                        {
                            return;
                        }
                        float peak = 0;
-                       const float* s = buffer.floatChannelData[0];
+                       const float* samples = buffer.floatChannelData[0];
                        for (AVAudioFrameCount i = 0; i < buffer.frameLength; ++i)
                        {
-                           peak = std::max(peak, std::fabs(s[i]));
+                           peak = std::max(peak, std::fabs(samples[i]));
                        }
-                       m->set_level(std::min(1.0f, peak));
+                       meter->set_level(std::min(1.0f, peak));
                      }];
-    [ms.engine prepare];
-    if (![ms.engine startAndReturnError:nil])
+    [session.engine prepare];
+    if (![session.engine startAndReturnError:nil])
     {
-        m->failed();
+        meter->failed();
     }
 }
 
 } // namespace
 
-bool mic_backend_open(MicMeter& m)
+bool mic_backend_open(MicMeter& meter)
 {
     if (!NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"])
     {
         return false;
     }
-    GamicMicSession* ms = [[GamicMicSession alloc] init];
-    m.backend = (__bridge_retained void*)ms;
-    MicMeter* mp = &m;
+    GamicMicSession* session = [[GamicMicSession alloc] init];
+    meter.backend = (__bridge_retained void*)session;
+    MicMeter* meter_pointer = &meter;
 #if TARGET_OS_IOS
     [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
       if (granted)
       {
-          start(mp, ms);
+          start(meter_pointer, session);
       }
-      else if (!ms.cancelled)
+      else if (!session.cancelled)
       {
-          mp->failed();
+          meter_pointer->failed();
       }
     }];
 #else
-    const AVAuthorizationStatus st = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
-    if (st == AVAuthorizationStatusAuthorized)
+    const AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+    if (status == AVAuthorizationStatusAuthorized)
     {
-        start(mp, ms);
+        start(meter_pointer, session);
     }
-    else if (st == AVAuthorizationStatusNotDetermined)
+    else if (status == AVAuthorizationStatusNotDetermined)
     {
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio
                                  completionHandler:^(BOOL granted) {
                                    if (granted)
                                    {
-                                       start(mp, ms);
+                                       start(meter_pointer, session);
                                    }
-                                   else if (!ms.cancelled)
+                                   else if (!session.cancelled)
                                    {
-                                       mp->failed();
+                                       meter_pointer->failed();
                                    }
                                  }];
     }
     else
     {
-        mic_backend_close(m);
+        mic_backend_close(meter);
         return false;
     }
 #endif
     return true;
 }
 
-void mic_backend_close(MicMeter& m)
+void mic_backend_close(MicMeter& meter)
 {
-    if (!m.backend)
+    if (!meter.backend)
     {
         return;
     }
-    GamicMicSession* ms = (__bridge_transfer GamicMicSession*)m.backend;
-    m.backend = nullptr;
-    ms.cancelled = YES;
-    if (ms.engine.isRunning)
+    GamicMicSession* session = (__bridge_transfer GamicMicSession*)meter.backend;
+    meter.backend = nullptr;
+    session.cancelled = YES;
+    if (session.engine.isRunning)
     {
-        [ms.engine stop];
+        [session.engine stop];
     }
-    [ms.engine.inputNode removeTapOnBus:0];
+    [session.engine.inputNode removeTapOnBus:0];
 }
 
 void mic_backend_poll(MicMeter&)

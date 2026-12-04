@@ -17,21 +17,26 @@ namespace gamic {
 class InputEventQueue
 {
 public:
+    // deliver_tick value meaning "the tick its timestamp falls in"
     static constexpr uint64_t kByTime = std::numeric_limits<uint64_t>::max();
 
-    void push(const GamicInputEvent& ev, uint64_t deliver_tick = kByTime);
-    // Moves the events due for `tick` into current() (time-ordered). `music_time_at(t)` fills music_time.
+    // Queues an event. deliver_tick forces a later delivery (scenarios emulating a hitch); the event keeps
+    // its own time either way.
+    void push(const GamicInputEvent& event, uint64_t deliver_tick = kByTime);
+
+    // Moves the events due for tick into current(), ordered by time. music_time_at(time) fills each event's
+    // music_time (the song position when it happened).
     template <class MusicTimeAt> void begin_tick(uint64_t tick, double dt, MusicTimeAt music_time_at)
     {
         current_.clear();
         const double end = static_cast<double>(tick + 1) * dt;
         for (size_t i = 0; i < pending_.size();)
         {
-            const Pending& p = pending_[i];
-            if (p.ev.time < end || (p.deliver != kByTime && p.deliver <= tick))
+            const Pending& pending = pending_[i];
+            if (pending.event.time < end || (pending.deliver != kByTime && pending.deliver <= tick))
             {
-                current_.push_back(p.ev);
-                current_.back().music_time = music_time_at(p.ev.time);
+                current_.push_back(pending.event);
+                current_.back().music_time = music_time_at(pending.event.time);
                 pending_.erase(pending_.begin() + static_cast<long>(i));
             }
             else
@@ -41,7 +46,10 @@ public:
         }
         sort_current();
     }
+    // This tick's events, oldest first.
     const std::vector<GamicInputEvent>& current() const { return current_; }
+
+    // How many events wait for a later tick.
     size_t pending() const { return pending_.size(); }
     void clear()
     {
@@ -52,8 +60,8 @@ public:
 private:
     struct Pending
     {
-        GamicInputEvent ev;
-        uint64_t deliver;
+        GamicInputEvent event;
+        uint64_t deliver; // a forced delivery tick, or kByTime
     };
     void sort_current();
     std::vector<Pending> pending_;

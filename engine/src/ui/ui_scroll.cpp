@@ -53,7 +53,8 @@ bool scrollable(Rml::Element* e, Axis ax)
 }
 
 bool is_control(Rml::Element* e)
-{ // inputs and sliders keep their own drags
+{
+    // inputs and sliders keep their own drags
     const Rml::String& tag = e->GetTagName();
     return tag == "input" || tag == "select" || tag == "textarea" || tag == "sliderbar" ||
            tag == "slidertrack";
@@ -105,7 +106,8 @@ struct DragScroll::State
         const bool was = shown_start > 0 || shown_end > 0, now = lo > 0 || hi > 0;
         const float max = max_scroll(e);
         if (!was && now)
-        { // the stretch begins: remember the container as it is
+        {
+            // the stretch begins: remember the container as it is
             const Rml::Box& box = e->GetBox();
             base_start = box.GetEdge(Rml::BoxArea::Padding, ax.start());
             base_end = box.GetEdge(Rml::BoxArea::Padding, ax.end());
@@ -129,7 +131,8 @@ struct DragScroll::State
                                          Rml::Unit::PX));
         }
         else
-        { // over: its own values back
+        {
+            // over: its own values back
             for (int i = 0; i < 3; ++i)
             {
                 if (own[i])
@@ -184,7 +187,8 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
     }
     State& s = *s_;
     if (down && !was_down)
-    { // a press: find the scroll containers under it (catching one still springing back)
+    {
+        // a press: find the scroll containers under it (catching one still springing back)
         Rml::Element* prev = s.el.get();
         Rml::Element* found[2] = {nullptr, nullptr};
         for (Rml::Element* e = ctx->GetHoverElement(); e; e = e->GetParentNode())
@@ -223,7 +227,8 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
         return false;
     }
     if (down && s.pressed && !s.dragging)
-    { // past the slop: scroll the container along the drag's main direction
+    {
+        // past the slop: scroll the container along the drag's main direction
         // (in points: on a 3x phone 10 px is a finger's wobble as it lands, which would pick the axis at
         // random)
         const Vec2 d = pointer - s.start;
@@ -294,7 +299,8 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
         return s.swallow;
     }
     if (was_down)
-    { // release: spring back if stretched, else coast if it was a drag
+    {
+        // release: spring back if stretched, else coast if it was a drag
         const bool swallowed = s.swallow;
         s.swallow = s.pressed = false;
         if (el && std::fabs(s.over) > 0.5f)
@@ -309,10 +315,12 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
         return swallowed;
     }
     if (el && !s.springing && std::fabs(s.velocity) > kStop)
-    { // coasting
+    {
+        // coasting
         const float max = s.max_scroll(el), next = s.ax.scroll(el) + s.velocity;
         if (next < 0 || next > max)
-        { // ran into an end: the rest of its speed stretches it, then it springs back
+        {
+            // ran into an end: the rest of its speed stretches it, then it springs back
             s.ax.set_scroll(el, next < 0 ? 0 : max);
             s.springing = true;
             s.over = 0, s.over_v = -s.velocity * kFling;
@@ -329,7 +337,8 @@ bool DragScroll::update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_dow
         }
     }
     if (el && s.springing)
-    { // the spring back to the end
+    {
+        // the spring back to the end
         s.over_v += -kSpring * s.over - kDamp * s.over_v;
         s.over += s.over_v;
         const float cap = kMaxBounce * s.ax.client(el);

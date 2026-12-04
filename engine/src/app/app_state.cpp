@@ -61,7 +61,8 @@ bool App::save_state(const std::string& path, std::string* error, const std::vec
     j["state"] = serializer_->instance_to_json(state_type_, state_.data());
     json ents = json::array();
     for (GamicEntity e : world_.entities())
-    { // unnamed entities keep their dump key as a name, so references resolve
+    {
+        // unnamed entities keep their dump key as a name, so references resolve
         json c = serializer_->entity_to_json(e);
         c.erase("id");
         c.erase("name");

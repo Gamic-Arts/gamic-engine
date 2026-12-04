@@ -290,7 +290,8 @@ void Renderer::set_graphics(int msaa, int shadow_quality)
         return;
     }
     if (map_changed)
-    { // every texture's material group binds the shadow map
+    {
+        // every texture's material group binds the shadow map
         create_shadow_map();
         for (GpuTexture& t : textures_)
         {
@@ -303,7 +304,8 @@ void Renderer::set_graphics(int msaa, int shadow_quality)
         }
     }
     if (msaa_changed)
-    { // the scene targets and every pipeline drawn into them
+    {
+        // the scene targets and every pipeline drawn into them
         create_size_targets();
         std::string err;
         if (!build_pipelines(&err))

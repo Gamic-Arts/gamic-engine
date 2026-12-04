@@ -321,7 +321,8 @@ uint32_t Assets::mesh(const std::string& path, std::string* error)
     if (path.rfind("gen:", 0) == 0)
     {
         if (placeholder_gen_)
-        { // --validate: the game would create it at runtime
+        {
+            // --validate: the game would create it at runtime
             id = static_cast<uint32_t>(meshes_.paths.size());
             meshes_.paths.push_back(path);
             meshes_.ids[path] = id;

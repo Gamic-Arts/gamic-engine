@@ -350,7 +350,8 @@ public:
         return {static_cast<T*>(api_->blob_alloc(name, count * sizeof(T))), count};
     }
     template <class T> std::span<T> blob(const char* name) const
-    { // empty if missing
+    {
+        // empty if missing
         uint64_t bytes = 0;
         void* p = api_->blob_get(name, &bytes);
         return p ? std::span<T>{static_cast<T*>(p), static_cast<size_t>(bytes / sizeof(T))} : std::span<T>{};
@@ -371,7 +372,8 @@ public:
         return api_->ws_send(ws, text.data(), static_cast<uint32_t>(text.size()));
     }
     std::optional<std::string> ws_receive(uint32_t ws) const
-    { // the oldest waiting message, if any
+    {
+        // the oldest waiting message, if any
         char small[1024];
         uint32_t n = api_->ws_receive(ws, small, sizeof small);
         if (n == 0)
@@ -416,7 +418,8 @@ public:
         api_->open_file_dialog(filter_name, extensions);
     }
     std::optional<std::string> take_picked_file() const
-    { // a picked or dropped file, once
+    {
+        // a picked or dropped file, once
         char buf[1024];
         if (api_->take_picked_file(buf, sizeof(buf)))
         {
@@ -430,7 +433,8 @@ public:
         return api_->save_data(name, &value, sizeof(T));
     }
     template <class T> bool load(const char* name, T& value) const
-    { // false if missing or a different size
+    {
+        // false if missing or a different size
         static_assert(std::is_trivially_copyable_v<T>, "load() reads raw bytes: use a POD struct");
         T tmp;
         if (api_->load_data(name, &tmp, sizeof(T)) != sizeof(T))
@@ -509,7 +513,8 @@ public:
         return api_->cloud_set(key, data, bytes);
     }
     std::string cloud_get(const char* key) const
-    { // "" if none
+    {
+        // "" if none
         std::string s(api_->cloud_get(key, nullptr, 0), '\0');
         if (!s.empty())
         {
@@ -535,7 +540,8 @@ public:
     }
     void notify_cancel(const char* id_prefix) const { api_->notify_cancel(id_prefix); }
     std::string read_app_file(const char* name) const
-    { // "" if none
+    {
+        // "" if none
         std::string s(api_->read_app_file(name, nullptr, 0), '\0');
         if (!s.empty())
         {
@@ -552,7 +558,8 @@ public:
     bool speech_start(const char* lang = "") const { return api_->speech_start(lang); }
     void speech_stop() const { api_->speech_stop(); }
     uint32_t speech_status(std::string* reason = nullptr) const
-    { // 0 idle, 1 listening, 2 unavailable
+    {
+        // 0 idle, 1 listening, 2 unavailable
         char buf[256] = {};
         const uint32_t s = api_->speech_status(buf, sizeof buf);
         if (reason)
@@ -634,7 +641,8 @@ public:
         return out;
     }
     std::vector<UiAction> ui_actions() const
-    { // this tick's clicks, in order
+    {
+        // this tick's clicks, in order
         std::vector<UiAction> out;
         GamicUiAction buf[32];
         const uint32_t n = api_->ui_actions(buf, 32);

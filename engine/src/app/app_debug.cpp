@@ -163,7 +163,8 @@ json App::handle_command(const json& req, int client, bool* deferred)
         return {{"ok", true}, {"path", path}, {"tick", tick_}};
     }
     if (cmd == "step_until")
-    { // run until a dump condition holds (same ops as scenario expect), or "max" ticks
+    {
+        // run until a dump condition holds (same ops as scenario expect), or "max" ticks
         ScenarioExpect x;
         x.path = req.value("path", "");
         x.op = req.value("op", "==");
@@ -326,7 +327,8 @@ json App::handle_command(const json& req, int client, bool* deferred)
         return {{"ok", true}, {"action", action}, {"down", injected_[idx] != 0}};
     }
     if (cmd == "game")
-    { // a game command (game_api.h game_command), delivered on the next tick
+    {
+        // a game command (game_api.h game_command), delivered on the next tick
         const std::string text = req.value("text", "");
         if (text.empty())
         {
@@ -336,7 +338,8 @@ json App::handle_command(const json& req, int client, bool* deferred)
         return {{"ok", true}, {"queued", text}};
     }
     if (cmd == "speech")
-    { // as if the microphone heard this (a voice-input game under test)
+    {
+        // as if the microphone heard this (a voice-input game under test)
         SpeechResult r;
         r.final = req.value("final", true);
         if (req.contains("alternatives") && req["alternatives"].is_array())
@@ -359,7 +362,8 @@ json App::handle_command(const json& req, int client, bool* deferred)
         return {{"ok", true}};
     }
     if (cmd == "mic")
-    { // the simulated microphone's loudness (headless / --serve)
+    {
+        // the simulated microphone's loudness (headless / --serve)
         if (!req.contains("level"))
         {
             return err("mic: give \"level\": 0..1");

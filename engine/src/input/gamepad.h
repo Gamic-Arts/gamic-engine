@@ -13,25 +13,42 @@ namespace gamic {
 
 constexpr int kPadCodeBase = 1000; // action codes at or above this are pad controls, below are SDL scancodes
 
-// "Pad:A" -> its code (kPadCodeBase + n), -1 if unknown; the valid names for error messages.
+// The action code of a gamepad binding name ("Pad:A" -> kPadCodeBase + its index); -1 if unknown.
 int pad_code(const std::string& name);
+
+// Every valid binding name, comma-separated, for error messages.
 std::string pad_names();
 
 class Gamepads
 {
 public:
     ~Gamepads();
+
+    // Opens a pad SDL reports as connected.
     void added(uint32_t joystick_id);
+
+    // Closes a pad SDL reports as disconnected.
     void removed(uint32_t joystick_id);
-    bool down(int code) const;                // a pad control held on any pad
-    int code_of_button(int sdl_button) const; // the code an SDL button event is, -1 if none
-    GamicGamepad state() const;               // sticks (+y up, dead zone applied) and triggers 0..1
-    void simulate(bool left, GamicVec2 v);    // headless: a stick held at v until changed
+
+    // Whether a pad control (an action code from pad_code) is held on any pad.
+    bool down(int code) const;
+
+    // The action code of an SDL gamepad button; -1 if it has none.
+    int code_of_button(int sdl_button) const;
+
+    // The analog state: sticks (+y up, dead zone applied) and triggers 0..1, from the first pad with input.
+    GamicGamepad state() const;
+
+    // Headless: holds the left or right stick at value until changed (scenario "pad_left" / "pad_right").
+    void simulate(bool left, GamicVec2 value);
+
+    // How many pads are connected.
     size_t count() const { return pads_.size(); }
 
 private:
     std::vector<void*> pads_; // SDL_Gamepad*
-    GamicVec2 sim_left_{0, 0}, sim_right_{0, 0};
+    GamicVec2 simulated_left_{0, 0};
+    GamicVec2 simulated_right_{0, 0};
 };
 
 } // namespace gamic

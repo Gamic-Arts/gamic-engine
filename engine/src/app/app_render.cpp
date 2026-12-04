@@ -354,7 +354,8 @@ bool App::render_frame(float alpha, const std::string& screenshot_path)
             {
                 Vec3 c = t->position, h = Vec3(t->scale) * 0.55f;
                 for (int i = 0; i < 4; ++i)
-                { // axis-aligned highlight box
+                {
+                    // axis-aligned highlight box
                     float sx = (i & 1) ? 1.f : -1.f, sz = (i & 2) ? 1.f : -1.f;
                     renderer_.debug_line(c + Vec3{h.x * sx, -h.y, h.z * sz},
                                          c + Vec3{h.x * sx, h.y, h.z * sz}, rgba(1, 1, 0));

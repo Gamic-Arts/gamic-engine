@@ -149,7 +149,8 @@ struct Testbed
                 g.ui_show(menu, c == "menu_show");
             }
             else if (c.rfind("clip ", 0) == 0)
-            { // "clip ENTITY NAME": switch an Animator's clip (crossfades)
+            {
+                // "clip ENTITY NAME": switch an Animator's clip (crossfades)
                 const size_t sp = c.find(' ', 5);
                 if (sp == std::string::npos)
                 {
@@ -234,7 +235,8 @@ struct Testbed
                 labels = true;
             }
             else if (c == "bgm_a" || c == "bgm_b")
-            { // background music: a generated loop, crossfading from the other
+            {
+                // background music: a generated loop, crossfading from the other
                 const bool a = c == "bgm_a";
                 std::span<float> pcm = g.blob_alloc<float>(a ? "bgm/a" : "bgm/b", 22050);
                 for (size_t i = 0; i < pcm.size(); i++)
@@ -252,13 +254,15 @@ struct Testbed
                 g.bgm_play("", 1, 22050);
             }
             else if (c == "lang")
-            { // languages: the scenario's "locale" as the device's, its string table, tr()
+            {
+                // languages: the scenario's "locale" as the device's, its string table, tr()
                 std::snprintf(device_lang, sizeof device_lang, "%s", g.language().c_str());
                 g.set_language(device_lang);
                 std::snprintf(hello, sizeof hello, "%s", g.tr("Hello"));
             }
             else if (c == "clock")
-            { // the calendar clock (daily challenges): deterministic, the scenario's "clock"
+            {
+                // the calendar clock (daily challenges): deterministic, the scenario's "clock"
                 const GamicLocalTime t = g.local_time();
                 date = t.year * 10000 + t.month * 100 + t.day, clock_hm = t.hour * 100 + t.minute;
                 day_number = t.day_number, weekday = t.weekday;
@@ -280,21 +284,24 @@ struct Testbed
                 g.ui_navigate(Game::Nav::Accept); // the UI's dp unit x1.5 (accessibility text size)
             }
             else if (c == "graphics_high" || c == "graphics_low" || c == "graphics_half")
-            { // graphics quality: 4x MSAA +
+            {
+                // graphics quality: 4x MSAA +
                 const bool hi =
                     c == "graphics_high"; // high shadows, or neither; half: the scene at half resolution
                 g.set_graphics({hi ? 4 : 1, c == "graphics_half" ? 0.5f : 1.0f, hi ? 3 : 0});
                 msaa = g.graphics().msaa, shadows = g.graphics().shadows;
             }
             else if (c == "jointpos")
-            { // joint_position: the IK plant's tip as its sway posed it (scenes/testbed_ik.json)
+            {
+                // joint_position: the IK plant's tip as its sway posed it (scenes/testbed_ik.json)
                 if (auto p = g.joint_position(g.find("plant_ik"), "j3"))
                 {
                     tip_y = p->y;
                 }
             } // render tags world objects (world_to_screen)
             else if (c == "beep")
-            { // play_samples: a generated 440 Hz blip (procedural audio)
+            {
+                // play_samples: a generated 440 Hz blip (procedural audio)
                 float pcm[2205];
                 for (int i = 0; i < 2205; ++i)
                 {
@@ -310,7 +317,8 @@ struct Testbed
             }
         }
         for (const GamicSpeechResult& r : g.speech_results())
-        { // speech: interim results, then the final one
+        {
+            // speech: interim results, then the final one
             if (!r.final)
             {
                 ++interim;
@@ -443,7 +451,8 @@ struct Testbed
         v.globals({rgba(float(v.time()), 0, 0, 0), rgba(0.02f, 0.03f, 0.08f), rgba(0.35f, 0.12f, 0.45f)});
         ui::Style style;
         if (v.find("streak"))
-        { // scenes/testbed_fx.json: additive screen streak + TrueType text
+        {
+            // scenes/testbed_fx.json: additive screen streak + TrueType text
             v.quad({{180, 560}, {1100, 600}, {1100, 612}, {180, 574}}, rgba(0.4f, 0.9f, 1.0f, 0.8f), true);
             style.font = v.font("fonts/rajdhani-semibold.ttf");
             v.text(style.font, {40, 96}, "GAMIC  FX  \u2014  materials, bloom, particles", 40,
@@ -463,14 +472,16 @@ struct Testbed
             }
         }
         if (v.find("quad_nearest_demo"))
-        { // scenes/testbed_quad_nearest.json: a 16 px sprite at 12x, linear vs nearest
+        {
+            // scenes/testbed_quad_nearest.json: a 16 px sprite at 12x, linear vs nearest
             const GamicTexture t = v.texture("textures/player.png");
             v.image(t, {150, 200}, {192, 192});
             v.image(t, {938, 200}, {192, 192}, {0, 0}, {1, 1}, kWhite, false, true);
             return;
         }
         if (v.find("pixel_demo"))
-        { // scenes/testbed_pixel.json: TrueType at a pixel size (crisp with "pixel_text")
+        {
+            // scenes/testbed_pixel.json: TrueType at a pixel size (crisp with "pixel_text")
             const GamicFont f = v.font("fonts/rajdhani-semibold.ttf");
             v.text(f, {8, 6}, "Pixel text: 12 px, hard edges", 12, rgba(1, 0.95f, 0.6f));
             v.text(f, {8, 196}, "384 x 216, integer zoom", 12);

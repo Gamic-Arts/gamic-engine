@@ -47,7 +47,8 @@ uint32_t api_speech_results(GamicSpeechResult* out, uint32_t max)
             {
                 break;
             }
-            std::snprintf(result.alternatives[result.count++], sizeof result.alternatives[0], "%s", a.c_str());
+            std::snprintf(result.alternatives[result.count++], sizeof result.alternatives[0], "%s",
+                          a.c_str());
         }
     }
     return count;

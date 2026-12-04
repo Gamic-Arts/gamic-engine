@@ -46,9 +46,9 @@ struct Orbs
             t.position.y += orb.velocity.y * g.dt;
             bounce(t, orb);
 
-            Vec3 d = Vec3(t.position) - player_pos;
+            Vec3 offset = Vec3(t.position) - player_pos;
             float reach = (kPlayerSize + kOrbSize) / 2;
-            if (d.x * d.x + d.y * d.y < reach * reach)
+            if (offset.x * offset.x + offset.y * offset.y < reach * reach)
             {
                 score++;
                 place_randomly(t, orb);
@@ -81,12 +81,12 @@ struct Orbs
 
     void spawn_orb(Game& g)
     {
-        Entity e = g.create("orb");
-        auto* sprite = g.add<Sprite>(e);
+        Entity orb = g.create("orb");
+        auto* sprite = g.add<Sprite>(orb);
         sprite->texture = g.texture("textures/orb.png");
         sprite->size = {kOrbSize, kOrbSize};
         sprite->color = rgba(1.0f, 0.85f, 0.3f);
-        place_randomly(*g.add<Transform>(e), *g.add<Orb>(e));
+        place_randomly(*g.add<Transform>(orb), *g.add<Orb>(orb));
     }
 
     void place_randomly(Transform& t, Orb& orb)

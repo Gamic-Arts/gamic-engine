@@ -6,9 +6,6 @@
 #include <gamic/math.h>
 
 #include <algorithm>
-#include <initializer_list>
-
-#include <algorithm>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
@@ -19,24 +16,28 @@
 namespace gamic {
 
 // ---- Hashing / ids ----------------------------------------------------------------------------
-constexpr uint32_t fnv1a(const char* s)
+// The 32-bit FNV-1a hash of a string: component and action ids are hashes of their names.
+constexpr uint32_t fnv1a(const char* text)
 {
-    uint32_t h = 2166136261u;
-    while (*s)
+    uint32_t hash = 2166136261u;
+    while (*text)
     {
-        h ^= static_cast<uint8_t>(*s++);
-        h *= 16777619u;
+        hash ^= static_cast<uint8_t>(*text++);
+        hash *= 16777619u;
     }
-    return h;
+    return hash;
 }
+
+// The id of an input action (assets/config/input.json) by name.
 constexpr GamicActionId action_id(const char* name)
 {
     return fnv1a(name);
 }
 
-constexpr GamicColor rgba(float r, float g, float b, float a = 1.0f)
+// A color from its channels, 0..1 each (above 1 glows with bloom).
+constexpr GamicColor rgba(float red, float green, float blue, float alpha = 1.0f)
 {
-    return {r, g, b, a};
+    return {red, green, blue, alpha};
 }
 constexpr GamicColor kWhite = rgba(1, 1, 1);
 
@@ -57,8 +58,8 @@ template <class T> struct FieldTraits; // unsupported field type: use GAMIC_F_BY
 #define GAMIC_DETAIL_TRAIT(CType, Enum)                                                                      \
     template <> struct FieldTraits<CType>                                                                    \
     {                                                                                                        \
-        static constexpr GamicFieldType type = Enum;                                                         \
-        static constexpr uint32_t count = 1;                                                                 \
+        static constexpr GamicFieldType kType = Enum;                                                        \
+        static constexpr uint32_t kCount = 1;                                                                \
     };
 GAMIC_DETAIL_TRAIT(float, GAMIC_FIELD_F32)
 GAMIC_DETAIL_TRAIT(int32_t, GAMIC_FIELD_I32)
@@ -80,23 +81,23 @@ GAMIC_DETAIL_TRAIT(Entity, GAMIC_FIELD_ENTITY)
 #undef GAMIC_DETAIL_TRAIT
 template <class T, size_t N> struct FieldTraits<T[N]>
 {
-    static constexpr GamicFieldType type = FieldTraits<T>::type;
-    static constexpr uint32_t count = static_cast<uint32_t>(N);
+    static constexpr GamicFieldType kType = FieldTraits<T>::kType;
+    static constexpr uint32_t kCount = static_cast<uint32_t>(N);
 };
 template <size_t N> struct FieldTraits<char[N]>
 {
-    static constexpr GamicFieldType type = GAMIC_FIELD_STRING;
-    static constexpr uint32_t count = 1;
+    static constexpr GamicFieldType kType = GAMIC_FIELD_STRING;
+    static constexpr uint32_t kCount = 1;
 };
 
 template <class F>
 constexpr GamicFieldDesc make_field(const char* name, size_t offset, const char* enums = nullptr)
 {
     return {name,
-            FieldTraits<F>::type,
+            FieldTraits<F>::kType,
             static_cast<uint32_t>(offset),
             static_cast<uint32_t>(sizeof(F)),
-            FieldTraits<F>::count,
+            FieldTraits<F>::kCount,
             enums};
 }
 template <class F>
@@ -158,14 +159,17 @@ constexpr GamicFieldDesc make_field_as(const char* name, size_t offset, GamicFie
     m(T, a) __VA_OPT__(, GAMIC_DETAIL_FOR_EACH_AGAIN GAMIC_DETAIL_PARENS(m, T, __VA_ARGS__))
 #define GAMIC_DETAIL_FOR_EACH_AGAIN() GAMIC_DETAIL_FOR_EACH_1
 
+// The reflection of a type declared with GAMIC_REFLECT / GAMIC_COMPONENT / GAMIC_STATE.
 template <class T> const GamicTypeDesc& type_desc()
 {
     return gamic_reflect(static_cast<T*>(nullptr));
 }
+
+// The component id of a reflected type (the hash of its name).
 template <class T> GamicComponentId component_id()
 {
-    static const GamicComponentId id = fnv1a(type_desc<T>().name);
-    return id;
+    static const GamicComponentId kId = fnv1a(type_desc<T>().name);
+    return kId;
 }
 
 // ---- Deterministic RNG (PCG32). Trivially copyable: store it in game state (GAMIC_F_BYTES). --------
@@ -174,6 +178,7 @@ struct Rng
     uint64_t state = 0x853c49e6748fea9bULL;
     uint64_t inc = 0xda3e39cb94b95bdbULL;
 
+    // Restarts the sequence from a seed; different streams give unrelated sequences for the same seed.
     void seed(uint64_t seed_value, uint64_t stream = 54u)
     {
         state = 0;
@@ -182,6 +187,7 @@ struct Rng
         state += seed_value;
         next_u32();
     }
+    // The next number, uniform over all 32-bit values.
     uint32_t next_u32()
     {
         uint64_t old = state;
@@ -190,15 +196,20 @@ struct Rng
         auto rot = static_cast<uint32_t>(old >> 59u);
         return (xorshifted >> rot) | (xorshifted << ((~rot + 1u) & 31u));
     }
-    float next_float() { return static_cast<float>(next_u32() >> 8) * (1.0f / 16777216.0f); } // [0,1)
-    float range(float lo, float hi) { return lo + (hi - lo) * next_float(); }
+    // The next number in [0, 1).
+    float next_float() { return static_cast<float>(next_u32() >> 8) * (1.0f / 16777216.0f); }
+    // The next number in [min_value, max_value).
+    float range(float min_value, float max_value)
+    {
+        return min_value + (max_value - min_value) * next_float();
+    }
 };
 
 namespace detail {
 template <> struct FieldTraits<Rng>
 {
-    static constexpr GamicFieldType type = GAMIC_FIELD_BYTES;
-    static constexpr uint32_t count = 1;
+    static constexpr GamicFieldType kType = GAMIC_FIELD_BYTES;
+    static constexpr uint32_t kCount = 1;
 };
 } // namespace detail
 
@@ -206,14 +217,15 @@ template <> struct FieldTraits<Rng>
 #if defined(__clang__) || defined(__GNUC__)
 __attribute__((format(printf, 3, 4)))
 #endif
+// Logs a printf-style message (up to 1 KB) under the "game" category.
 inline void logf(const GamicEngineAPI* api, GamicLogLevel level, const char* fmt, ...)
 {
-    char buf[1024];
+    char message[1024];
     va_list args;
     va_start(args, fmt);
-    std::vsnprintf(buf, sizeof(buf), fmt, args);
+    std::vsnprintf(message, sizeof(message), fmt, args);
     va_end(args);
-    api->log(level, buf);
+    api->log(level, message);
 }
 
 // ---- Typed ECS access -------------------------------------------------------------------------
@@ -222,84 +234,99 @@ struct Ecs
 {
     const GamicEngineAPI* api;
 
+    // Creates an empty entity (name optional, for find and dumps).
     GamicEntity create(const char* name = nullptr) const { return api->create_entity(name); }
-    void destroy(GamicEntity e) const { api->destroy_entity(e); }
-    bool alive(GamicEntity e) const { return api->is_alive(e); }
+    // Destroys an entity and its components.
+    void destroy(GamicEntity entity) const { api->destroy_entity(entity); }
+    // Whether the entity still exists.
+    bool alive(GamicEntity entity) const { return api->is_alive(entity); }
+    // The entity with this name, or 0.
     GamicEntity find(const char* name) const { return api->find_entity(name); }
 
-    template <class T> T* get(GamicEntity e) const
+    // The entity's T, or nullptr.
+    template <class T> T* get(GamicEntity entity) const
     {
-        return static_cast<T*>(api->get_component(e, component_id<T>()));
+        return static_cast<T*>(api->get_component(entity, component_id<T>()));
     }
-    template <class T> T* add(GamicEntity e) const
+    // Adds a T with its defaults (or returns the existing one).
+    template <class T> T* add(GamicEntity entity) const
     {
-        return static_cast<T*>(api->add_component(e, component_id<T>()));
+        return static_cast<T*>(api->add_component(entity, component_id<T>()));
     }
-    template <class T> bool remove(GamicEntity e) const
+    // Removes the entity's T; false if it had none.
+    template <class T> bool remove(GamicEntity entity) const
     {
-        return api->remove_component(e, component_id<T>());
+        return api->remove_component(entity, component_id<T>());
     }
-    template <class T> bool has(GamicEntity e) const { return get<T>(e) != nullptr; }
+    template <class T> bool has(GamicEntity entity) const { return get<T>(entity) != nullptr; }
 
+    // The entities that have all of Ts, in entity order.
     template <class... Ts> std::vector<GamicEntity> query() const
     {
         const GamicComponentId ids[] = {component_id<Ts>()...};
         std::vector<GamicEntity> out(64);
-        uint32_t n = api->query(ids, sizeof...(Ts), out.data(), static_cast<uint32_t>(out.size()));
-        if (n > out.size())
+        uint32_t count = api->query(ids, sizeof...(Ts), out.data(), static_cast<uint32_t>(out.size()));
+        if (count > out.size())
         {
-            out.resize(n);
-            n = api->query(ids, sizeof...(Ts), out.data(), static_cast<uint32_t>(out.size()));
+            out.resize(count);
+            count = api->query(ids, sizeof...(Ts), out.data(), static_cast<uint32_t>(out.size()));
         }
-        out.resize(n);
+        out.resize(count);
         return out;
     }
-    // f(entity, T1&, T2&, ...). Components are re-fetched per entity, so f may add/remove/destroy.
-    template <class... Ts, class F> void each(F&& f) const
+    // callback(entity, T1&, T2&, ...). Components are re-fetched per entity, so callback may
+    // add/remove/destroy.
+    template <class... Ts, class F> void each(F&& callback) const
     {
-        for (GamicEntity e : query<Ts...>())
+        for (GamicEntity entity : query<Ts...>())
         {
-            if (!((get<Ts>(e) != nullptr) && ...))
+            if (!((get<Ts>(entity) != nullptr) && ...))
             {
                 continue;
             }
-            f(e, *get<Ts>(e)...);
+            callback(entity, *get<Ts>(entity)...);
         }
     }
 };
 
-inline void debug_box(const GamicEngineAPI* api, Vec3 center, Vec3 half, Quat rot, GamicColor color)
+// Debug lines (this frame only) along the edges of a box: its center, half extents and rotation.
+inline void debug_box(const GamicEngineAPI* api, Vec3 center, Vec3 half, Quat rotation, GamicColor color)
 {
-    Vec3 c[8];
+    Vec3 corners[8];
     for (int i = 0; i < 8; ++i)
     {
-        c[i] = center + rotate(rot, Vec3{(i & 1) ? half.x : -half.x, (i & 2) ? half.y : -half.y,
-                                         (i & 4) ? half.z : -half.z});
+        corners[i] = center + rotate(rotation, Vec3{(i & 1) ? half.x : -half.x, (i & 2) ? half.y : -half.y,
+                                                    (i & 4) ? half.z : -half.z});
     }
     const int edges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3},
                               {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-    for (auto& e : edges)
+    for (const auto& edge : edges)
     {
-        api->debug_line(c[e[0]], c[e[1]], color);
+        api->debug_line(corners[edge[0]], corners[edge[1]], color);
     }
 }
-inline void debug_circle(const GamicEngineAPI* api, Vec3 center, Vec3 axis_a, Vec3 axis_b, float r,
+
+// A debug circle (this frame only) in the plane of two perpendicular unit axes.
+inline void debug_circle(const GamicEngineAPI* api, Vec3 center, Vec3 axis_a, Vec3 axis_b, float radius,
                          GamicColor color)
 {
-    const int n = 24;
-    for (int i = 0; i < n; ++i)
+    constexpr int kSegments = 24;
+    for (int i = 0; i < kSegments; ++i)
     {
-        float a0 = static_cast<float>(i) / n * 2 * kPi;
-        float a1 = static_cast<float>(i + 1) / n * 2 * kPi;
-        api->debug_line(center + (axis_a * std::cos(a0) + axis_b * std::sin(a0)) * r,
-                        center + (axis_a * std::cos(a1) + axis_b * std::sin(a1)) * r, color);
+        const float start_angle = static_cast<float>(i) / kSegments * 2 * kPi;
+        const float end_angle = static_cast<float>(i + 1) / kSegments * 2 * kPi;
+        api->debug_line(center + (axis_a * std::cos(start_angle) + axis_b * std::sin(start_angle)) * radius,
+                        center + (axis_a * std::cos(end_angle) + axis_b * std::sin(end_angle)) * radius,
+                        color);
     }
 }
-inline void debug_sphere(const GamicEngineAPI* api, Vec3 center, float r, GamicColor color)
+
+// A debug sphere (this frame only): three circles, one around each axis.
+inline void debug_sphere(const GamicEngineAPI* api, Vec3 center, float radius, GamicColor color)
 {
-    debug_circle(api, center, {1, 0, 0}, {0, 1, 0}, r, color);
-    debug_circle(api, center, {1, 0, 0}, {0, 0, 1}, r, color);
-    debug_circle(api, center, {0, 1, 0}, {0, 0, 1}, r, color);
+    debug_circle(api, center, {1, 0, 0}, {0, 1, 0}, radius, color);
+    debug_circle(api, center, {1, 0, 0}, {0, 0, 1}, radius, color);
+    debug_circle(api, center, {0, 1, 0}, {0, 0, 1}, radius, color);
 }
 
 } // namespace gamic
@@ -415,22 +442,27 @@ using LimbIK = GamicLimbIK;
 
 // Plays a clip (sheet frame indices) on a SpriteAnimator. Restarts it only when it differs from the current
 // clip, so calling it every tick with the same walk keeps the walk going.
-inline void sprite_play(SpriteAnimator& a, std::initializer_list<int> frames, float fps, bool loop = true)
+inline void sprite_play(SpriteAnimator& animator, std::initializer_list<int> frames, float fps,
+                        bool loop = true)
 {
-    const int n = static_cast<int>(std::min<size_t>(frames.size(), 16));
-    bool same = n == a.count && fps == a.fps && loop == a.loop && a.playing;
-    for (int i = 0; i < n && same; ++i)
+    const int count = static_cast<int>(std::min<size_t>(frames.size(), 16));
+    bool same = count == animator.count && fps == animator.fps && loop == animator.loop && animator.playing;
+    for (int i = 0; i < count && same; ++i)
     {
-        same = a.frames[i] == frames.begin()[i];
+        same = animator.frames[i] == frames.begin()[i];
     }
     if (same)
     {
         return;
     }
-    for (int i = 0; i < n; ++i)
+    for (int i = 0; i < count; ++i)
     {
-        a.frames[i] = frames.begin()[i];
+        animator.frames[i] = frames.begin()[i];
     }
-    a.count = n, a.fps = fps, a.loop = loop, a.playing = true, a.time = 0;
+    animator.count = count;
+    animator.fps = fps;
+    animator.loop = loop;
+    animator.playing = true;
+    animator.time = 0;
 }
 } // namespace gamic

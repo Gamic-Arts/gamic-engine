@@ -16,19 +16,29 @@
 
 namespace gamic::ui {
 
+// A rectangle in virtual px: top-left corner (x, y), width w, height h.
 struct Rect
 {
     float x = 0;
     float y = 0;
     float w = 0;
     float h = 0;
-    bool contains(Vec2 p) const { return p.x >= x && p.y >= y && p.x < x + w && p.y < y + h; }
+    // Whether a point is inside (the right and bottom edges are outside).
+    bool contains(Vec2 point) const
+    {
+        return point.x >= x && point.y >= y && point.x < x + w && point.y < y + h;
+    }
     Vec2 pos() const { return {x, y}; }
     Vec2 size() const { return {w, h}; }
     Vec2 center() const { return {x + w * 0.5f, y + h * 0.5f}; }
-    Rect inset(float d) const { return {x + d, y + d, std::max(0.0f, w - 2 * d), std::max(0.0f, h - 2 * d)}; }
+    // The rect shrunk by `margin` on every side (never below zero size).
+    Rect inset(float margin) const
+    {
+        return {x + margin, y + margin, std::max(0.0f, w - 2 * margin), std::max(0.0f, h - 2 * margin)};
+    }
 };
 
+// A point of the screen to place a rect at (anchor()).
 enum class Anchor
 {
     TopLeft,
@@ -41,6 +51,8 @@ enum class Anchor
     BottomCenter,
     BottomRight
 };
+
+// Horizontal text alignment in a rect (label_in()).
 enum class Align
 {
     Left,
@@ -48,6 +60,7 @@ enum class Align
     Right
 };
 
+// Colors and sizes of the widgets.
 struct Style
 {
     GamicColor panel{0.02f, 0.03f, 0.06f, 0.55f};
@@ -69,14 +82,17 @@ struct Style
 class Ui
 {
 public:
+    // Input (in update): widgets report clicks and draw nothing. Draw (in render): they draw and report none.
     enum class Mode
     {
         Input,
         Draw
     };
 
+    // A UI over a screen of width x height virtual px (the tick's or the frame's).
     Ui(const GamicEngineAPI* api, int32_t width, int32_t height, Mode mode, Style style = {})
-        : api_(api), w_(static_cast<float>(width)), h_(static_cast<float>(height)), mode_(mode), style_(style)
+        : api_(api), width_(static_cast<float>(width)), height_(static_cast<float>(height)), mode_(mode),
+          style_(style)
     {
         api_->pointer(&pointer_);
     }
@@ -84,108 +100,119 @@ public:
     // Safe-area insets (notch, home indicator): anchor() keeps its margins from these edges.
     Ui& safe_area(float left, float top, float right, float bottom)
     {
-        safe_[0] = left, safe_[1] = top, safe_[2] = right, safe_[3] = bottom;
+        safe_[0] = left;
+        safe_[1] = top;
+        safe_[2] = right;
+        safe_[3] = bottom;
         return *this;
     }
 
     const Style& style() const { return style_; }
     bool drawing() const { return mode_ == Mode::Draw; }
-    Rect screen() const { return {0, 0, w_, h_}; }
+    Rect screen() const { return {0, 0, width_, height_}; }
     const GamicPointer& pointer() const { return pointer_; }
-    bool hovered(Rect r) const { return r.contains(pointer_.position); }
+    // Whether the pointer is over the rect.
+    bool hovered(Rect area) const { return area.contains(pointer_.position); }
 
     // A rect of `size` placed at an anchor of the screen with `margin` from the edges.
-    Rect anchor(Anchor a, Vec2 size, Vec2 margin = {16, 16}) const
+    Rect anchor(Anchor anchor_point, Vec2 size, Vec2 margin = {16, 16}) const
     {
-        int col = static_cast<int>(a) % 3;
-        int row = static_cast<int>(a) / 3;
-        float x = col == 0   ? safe_[0] + margin.x
-                  : col == 1 ? (w_ - size.x) * 0.5f
-                             : w_ - safe_[2] - size.x - margin.x;
-        float y = row == 0   ? safe_[1] + margin.y
-                  : row == 1 ? (h_ - size.y) * 0.5f
-                             : h_ - safe_[3] - size.y - margin.y;
+        const int col = static_cast<int>(anchor_point) % 3;
+        const int row = static_cast<int>(anchor_point) / 3;
+        const float x =
+            place(col, safe_[0] + margin.x, (width_ - size.x) * 0.5f, width_ - safe_[2] - size.x - margin.x);
+        const float y = place(row, safe_[1] + margin.y, (height_ - size.y) * 0.5f,
+                              height_ - safe_[3] - size.y - margin.y);
         return {x, y, size.x, size.y};
     }
 
+    // The size of text at a scale (0: the style's).
     Vec2 measure(const char* text, float scale = 0) const
     {
-        const float s = scale > 0 ? scale : style_.text_scale;
+        const float text_scale = scale > 0 ? scale : style_.text_scale;
         if (style_.font.id)
         {
-            return api_->measure_text_font(style_.font, s * style_.font_px_per_scale, text);
+            return api_->measure_text_font(style_.font, text_scale * style_.font_px_per_scale, text);
         }
-        return api_->measure_text(text, s);
+        return api_->measure_text(text, text_scale);
     }
 
     // ---- widgets (no-ops for drawing in Input mode)
-    void rect(Rect r, GamicColor c) const
+    // A filled rect.
+    void rect(Rect area, GamicColor color) const
     {
         if (drawing())
         {
-            api_->draw_rect(r.pos(), r.size(), c, GamicTexture{0});
+            api_->draw_rect(area.pos(), area.size(), color, GamicTexture{0});
         }
     }
-    void panel(Rect r) const
+    // A panel: the style's background with a border.
+    void panel(Rect area) const
     {
         if (!drawing())
         {
             return;
         }
-        float b = style_.border_width;
-        rect(r, style_.panel);
-        rect({r.x, r.y, r.w, b}, style_.border);
-        rect({r.x, r.y + r.h - b, r.w, b}, style_.border);
-        rect({r.x, r.y, b, r.h}, style_.border);
-        rect({r.x + r.w - b, r.y, b, r.h}, style_.border);
+        const float border = style_.border_width;
+        rect(area, style_.panel);
+        rect({area.x, area.y, area.w, border}, style_.border);
+        rect({area.x, area.y + area.h - border, area.w, border}, style_.border);
+        rect({area.x, area.y, border, area.h}, style_.border);
+        rect({area.x + area.w - border, area.y, border, area.h}, style_.border);
     }
+    // Text with its top-left at pos (scale 0: the style's; color nullptr: the style's text color).
     void label(Vec2 pos, const char* text, float scale = 0, const GamicColor* color = nullptr) const
     {
         if (!drawing())
         {
             return;
         }
-        const float s = scale > 0 ? scale : style_.text_scale;
-        const GamicColor c = color ? *color : style_.text;
+        const float text_scale = scale > 0 ? scale : style_.text_scale;
+        const GamicColor text_color = color ? *color : style_.text;
         if (style_.font.id)
         {
-            api_->draw_text_font(style_.font, pos, s * style_.font_px_per_scale, c, text);
+            api_->draw_text_font(style_.font, pos, text_scale * style_.font_px_per_scale, text_color, text);
         }
         else
         {
-            api_->draw_text(pos, s, c, text);
+            api_->draw_text(pos, text_scale, text_color, text);
         }
     }
-    // Text vertically centered in r, aligned horizontally.
-    void label_in(Rect r, const char* text, Align align = Align::Left, float scale = 0,
+    // Text vertically centered in the rect, aligned horizontally.
+    void label_in(Rect area, const char* text, Align align = Align::Left, float scale = 0,
                   const GamicColor* color = nullptr) const
     {
-        Vec2 sz = measure(text, scale);
-        float x = align == Align::Left     ? r.x
-                  : align == Align::Center ? r.x + (r.w - sz.x) * 0.5f
-                                           : r.x + r.w - sz.x;
-        label({x, r.y + (r.h - sz.y) * 0.5f + 1}, text, scale, color);
+        const Vec2 size = measure(text, scale);
+        const float x = place(static_cast<int>(align), area.x, area.x + (area.w - size.x) * 0.5f,
+                              area.x + area.w - size.x);
+        label({x, area.y + (area.h - size.y) * 0.5f + 1}, text, scale, color);
     }
-    void progress(Rect r, float t, const GamicColor* fill = nullptr) const
+    // A bar filled a fraction t (0..1) of the way (fill nullptr: the style's accent).
+    void progress(Rect area, float t, const GamicColor* fill = nullptr) const
     {
-        rect(r, style_.track);
-        rect({r.x, r.y, r.w * clampf(t, 0.0f, 1.0f), r.h}, fill ? *fill : style_.accent);
+        rect(area, style_.track);
+        rect({area.x, area.y, area.w * clampf(t, 0.0f, 1.0f), area.h}, fill ? *fill : style_.accent);
     }
-    // Returns true (Input mode only) on the tick the pointer is pressed inside r.
-    bool button(Rect r, const char* text) const
+    // Returns true (Input mode only) on the tick the pointer is pressed inside the rect.
+    bool button(Rect area, const char* text) const
     {
-        bool over = hovered(r);
+        const bool over = hovered(area);
         if (drawing())
         {
-            rect(r, over ? (pointer_.down ? style_.button_down : style_.button_hover) : style_.button);
-            rect({r.x, r.y + r.h - 2, r.w, 2}, over ? style_.accent : style_.border);
-            label_in(r, text, Align::Center);
+            GamicColor background = style_.button;
+            if (over)
+            {
+                background = pointer_.down ? style_.button_down : style_.button_hover;
+            }
+            rect(area, background);
+            rect({area.x, area.y + area.h - 2, area.w, 2}, over ? style_.accent : style_.border);
+            label_in(area, text, Align::Center);
             return false;
         }
         return over && pointer_.pressed;
     }
 
-    // Simple vertical layout inside an area: `next(h)` returns the next row.
+    // Simple vertical layout inside an area: `next(height)` returns the next row.
     struct Column
     {
         Rect area;
@@ -193,21 +220,32 @@ public:
         float y;
         Rect next(float height)
         {
-            Rect r{area.x, y, area.w, height};
+            const Rect row{area.x, y, area.w, height};
             y += height + spacing;
-            return r;
+            return row;
         }
     };
+    // A column inside the area, inset by the style's padding.
     Column column(Rect area, float spacing = 6) const
     {
-        Rect inner = area.inset(style_.padding);
+        const Rect inner = area.inset(style_.padding);
         return {inner, spacing, inner.y};
     }
 
 private:
+    // One of three positions by index: 0 start, 1 middle, 2 end (columns, rows, alignments).
+    static float place(int index, float start, float middle, float end)
+    {
+        if (index == 0)
+        {
+            return start;
+        }
+        return index == 1 ? middle : end;
+    }
+
     const GamicEngineAPI* api_;
-    float w_;
-    float h_;
+    float width_;
+    float height_;
     Mode mode_;
     Style style_;
     float safe_[4] = {};

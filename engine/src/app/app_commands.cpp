@@ -3,8 +3,6 @@
 // kCommands maps names to them. The server loop and validation: app_debug.cpp.
 #include "app/app.h"
 
-#include "core/log.h"
-
 #include <gamic/game.h>
 
 #include <algorithm>
@@ -91,10 +89,7 @@ struct DebugCommands
         app.tick();
     }
 
-    static json help(App&, const CommandRequest&)
-    {
-        return {{"ok", true}, {"help", kHelp}};
-    }
+    static json help(App&, const CommandRequest&) { return {{"ok", true}, {"help", kHelp}}; }
 
     static json status(App& app, const CommandRequest&)
     {
@@ -169,7 +164,8 @@ struct DebugCommands
                 break;
             }
         }
-        json reply = {{"ok", met && !app.game_.faulted()}, {"met", met}, {"ticks", ticks}, {"tick", app.tick_}};
+        json reply = {
+            {"ok", met && !app.game_.faulted()}, {"met", met}, {"ticks", ticks}, {"tick", app.tick_}};
         if (!met)
         {
             reply["error"] = "condition not met after " + std::to_string(ticks) + " ticks";
@@ -219,22 +215,20 @@ struct DebugCommands
         return {{"ok", true}, {"path", path}, {"tick", app.tick_}};
     }
 
-    static json dump(App& app, const CommandRequest&)
-    {
-        return {{"ok", true}, {"dump", app.dump()}};
-    }
+    static json dump(App& app, const CommandRequest&) { return {{"ok", true}, {"dump", app.dump()}}; }
 
     static json state(App& app, const CommandRequest&)
     {
-        return {{"ok", true}, {"state", app.serializer_->instance_to_json(app.state_type_, app.state_.data())}};
+        return {{"ok", true},
+                {"state", app.serializer_->instance_to_json(app.state_type_, app.state_.data())}};
     }
 
     static json set_state(App& app, const CommandRequest& request)
     {
         std::string error;
         std::vector<uint8_t> scratch = app.state_;
-        if (!app.serializer_->instance_from_json(app.state_type_, request.body.value("values", json::object()),
-                                                 scratch.data(), &error))
+        if (!app.serializer_->instance_from_json(
+                app.state_type_, request.body.value("values", json::object()), scratch.data(), &error))
         {
             return err(error);
         }
@@ -265,7 +259,8 @@ struct DebugCommands
             {
                 components.push_back(app.world_.type(id)->name);
             }
-            list.push_back({{"key", app.serializer_->entity_key(entity)}, {"id", entity}, {"components", components}});
+            list.push_back(
+                {{"key", app.serializer_->entity_key(entity)}, {"id", entity}, {"components", components}});
         }
         return {{"ok", true}, {"entities", list}};
     }
@@ -308,14 +303,16 @@ struct DebugCommands
         const json& body = request.body;
         std::string error;
         const std::string name = body.value("name", "");
-        GamicEntity entity = body.contains("prefab")
-                                 ? app.serializer_->spawn_prefab(body["prefab"].get<std::string>(), name, &error)
-                                 : app.world_.create(name);
+        GamicEntity entity =
+            body.contains("prefab")
+                ? app.serializer_->spawn_prefab(body["prefab"].get<std::string>(), name, &error)
+                : app.world_.create(name);
         if (!entity)
         {
             return err(error);
         }
-        if (body.contains("components") && !app.serializer_->apply_components(entity, body["components"], &error))
+        if (body.contains("components") &&
+            !app.serializer_->apply_components(entity, body["components"], &error))
         {
             app.world_.destroy(entity);
             return err(error);
@@ -350,7 +347,8 @@ struct DebugCommands
             return err("unknown action \"" + action + "\" (known: " + known + ")");
         }
         app.injected_[index] = request.body.value("down", true) ? 1 : 0;
-        app.push_action_event(index, app.injected_[index] != 0, static_cast<double>(app.tick_) * app.timestep_.step);
+        app.push_action_event(index, app.injected_[index] != 0,
+                              static_cast<double>(app.tick_) * app.timestep_.step);
         return {{"ok", true}, {"action", action}, {"down", app.injected_[index] != 0}};
     }
 
@@ -418,15 +416,16 @@ struct DebugCommands
             }
             if (app.pointer_raw_ != was_down)
             {
-                app.push_pointer_event(app.pointer_raw_ ? GAMIC_POINTER_DOWN : GAMIC_POINTER_UP, 0, app.pointer_pos_,
-                                       now);
+                app.push_pointer_event(app.pointer_raw_ ? GAMIC_POINTER_DOWN : GAMIC_POINTER_UP, 0,
+                                       app.pointer_pos_, now);
             }
         }
         else if (app.pointer_raw_)
         {
             app.push_pointer_event(GAMIC_POINTER_MOVE, 0, app.pointer_pos_, now);
         }
-        return {{"ok", true}, {"x", app.pointer_pos_.x}, {"y", app.pointer_pos_.y}, {"down", app.pointer_raw_}};
+        return {
+            {"ok", true}, {"x", app.pointer_pos_.x}, {"y", app.pointer_pos_.y}, {"down", app.pointer_raw_}};
     }
 
     // Replied to after the next frame is drawn (render_and_reply).
@@ -465,8 +464,9 @@ struct DebugCommands
         json reply = {{"ok", true}, {"hit", found}};
         if (found)
         {
-            reply["result"] = {{"entity", app.world_.alive(hit.entity) ? json(app.serializer_->entity_key(hit.entity))
-                                                                       : json(hit.entity)},
+            reply["result"] = {{"entity", app.world_.alive(hit.entity)
+                                              ? json(app.serializer_->entity_key(hit.entity))
+                                              : json(hit.entity)},
                                {"point", {hit.point.x, hit.point.y, hit.point.z}},
                                {"normal", {hit.normal.x, hit.normal.y, hit.normal.z}},
                                {"distance", hit.distance}};

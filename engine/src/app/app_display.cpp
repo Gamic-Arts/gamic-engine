@@ -94,7 +94,8 @@ bool App::apply_display_config(const nlohmann::json& config, const std::string& 
     {
         if (std::none_of(std::begin(kKeys), std::end(kKeys), [&](const char* known) { return key == known; }))
         {
-            return fail("unknown key \"" + key + "\" (valid: fit, resolution, pixel_text, pixel_ui, fallback_fonts)");
+            return fail("unknown key \"" + key +
+                        "\" (valid: fit, resolution, pixel_text, pixel_ui, fallback_fonts)");
         }
     }
     const std::string fit = config.value("fit", "letterbox");
@@ -117,8 +118,8 @@ bool App::apply_display_config(const nlohmann::json& config, const std::string& 
     if (config.contains("resolution"))
     {
         const auto& size = config["resolution"];
-        if (!size.is_array() || size.size() != 2 || !size[0].is_number_integer() || !size[1].is_number_integer() ||
-            size[0].get<int>() <= 0 || size[1].get<int>() <= 0)
+        if (!size.is_array() || size.size() != 2 || !size[0].is_number_integer() ||
+            !size[1].is_number_integer() || size[0].get<int>() <= 0 || size[1].get<int>() <= 0)
         {
             return fail("\"resolution\" must be [width, height] in whole virtual pixels, e.g. [384, 216]");
         }
@@ -169,8 +170,8 @@ void App::fit_to_window()
         {
             renderer_.set_resolution(width, height);
             ui_.resize(renderer_.width(), renderer_.height());
-            GAMIC_INFO("render", "virtual resolution %dx%d (window %dx%d px)", renderer_.width(), renderer_.height(),
-                       pixel_width, pixel_height);
+            GAMIC_INFO("render", "virtual resolution %dx%d (window %dx%d px)", renderer_.width(),
+                       renderer_.height(), pixel_width, pixel_height);
         }
     }
     if (fit_ == Fit::Integer)
@@ -182,9 +183,10 @@ void App::fit_to_window()
     // graphics resolution only shrinks the 3D scene (set_scene_fraction), the UI stays at the window's
     // density (clamped here as the renderer clamps it: compared unclamped, a 3.28x phone re-applied it every
     // frame)
-    const float scale = std::clamp(std::min(static_cast<float>(pixel_width) / static_cast<float>(renderer_.width()),
-                                            static_cast<float>(pixel_height) / static_cast<float>(renderer_.height())),
-                                   Renderer::kMinRenderScale, Renderer::kMaxRenderScale);
+    const float scale =
+        std::clamp(std::min(static_cast<float>(pixel_width) / static_cast<float>(renderer_.width()),
+                            static_cast<float>(pixel_height) / static_cast<float>(renderer_.height())),
+                   Renderer::kMinRenderScale, Renderer::kMaxRenderScale);
     if (std::fabs(scale - renderer_.render_scale()) > 1e-3f)
     {
         renderer_.set_render_scale(scale);
@@ -205,8 +207,8 @@ void App::update_safe_area()
     SDL_Rect rect{};
     int window_width = 0;
     int window_height = 0;
-    if (!SDL_GetWindowSafeArea(window_, &rect) || !SDL_GetWindowSize(window_, &window_width, &window_height) ||
-        window_width <= 0 || window_height <= 0)
+    if (!SDL_GetWindowSafeArea(window_, &rect) ||
+        !SDL_GetWindowSize(window_, &window_width, &window_height) || window_width <= 0 || window_height <= 0)
     {
         return;
     }

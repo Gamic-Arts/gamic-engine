@@ -72,10 +72,10 @@ struct Fixture
     Serializer ser{world, assets, std::filesystem::temp_directory_path().string()};
     Fixture()
     {
-        for (const GamicTypeDesc* d :
+        for (const GamicTypeDesc* desc :
              {&type_desc<GamicTransform>(), &type_desc<GamicRigidBody>(), &type_desc<GamicMeshRenderer>()})
         {
-            world.register_type(type_from_desc(*d, true), nullptr, nullptr);
+            world.register_type(type_from_desc(*desc, true), nullptr, nullptr);
         }
         world.register_type(type_from_desc(type_desc<Health>(), false), nullptr, nullptr);
         world.register_type(type_from_desc(type_desc<Tag>(), false), nullptr, nullptr);
@@ -102,32 +102,32 @@ TEST_CASE("entities: create, destroy, generation reuse")
 
 TEST_CASE("components: add/get/remove/query")
 {
-    Fixture f;
-    World& w = f.world;
-    const GamicComponentId kH = component_id<Health>();
-    const GamicComponentId kT = component_id<GamicTransform>();
-    GamicEntity e1 = w.create("e1");
-    GamicEntity e2 = w.create("e2");
-    GamicEntity e3 = w.create("e3");
-    auto* h = static_cast<Health*>(w.add(e1, kH));
-    REQUIRE(h);
-    CHECK(h->current == 100); // defaults from member initializers
-    w.add(e2, kH);
-    w.add(e2, kT);
-    w.add(e3, kT);
-    auto* t = static_cast<GamicTransform*>(w.get(e3, kT));
+    Fixture fixture;
+    World& w = fixture.world;
+    const GamicComponentId health_id = component_id<Health>();
+    const GamicComponentId transform_id = component_id<GamicTransform>();
+    GamicEntity first = w.create("e1");
+    GamicEntity second = w.create("e2");
+    GamicEntity third = w.create("e3");
+    auto* health = static_cast<Health*>(w.add(first, health_id));
+    REQUIRE(health);
+    CHECK(health->current == 100); // defaults from member initializers
+    w.add(second, health_id);
+    w.add(second, transform_id);
+    w.add(third, transform_id);
+    auto* t = static_cast<GamicTransform*>(w.get(third, transform_id));
     CHECK(t->rotation.w == 1.0f);
     CHECK(t->scale.x == 1.0f);
 
-    GamicComponentId both[] = {kH, kT};
-    CHECK(w.query(both, 2) == std::vector<GamicEntity>{e2});
-    GamicComponentId just_h[] = {kH};
+    GamicComponentId both[] = {health_id, transform_id};
+    CHECK(w.query(both, 2) == std::vector<GamicEntity>{second});
+    GamicComponentId just_h[] = {health_id};
     CHECK(w.query(just_h, 1).size() == 2);
 
-    CHECK(w.remove(e1, kH));
-    CHECK_FALSE(w.get(e1, kH));
-    CHECK(w.get(e2, kH)); // swap-remove kept e2 intact
-    w.destroy(e2);
+    CHECK(w.remove(first, health_id));
+    CHECK_FALSE(w.get(first, health_id));
+    CHECK(w.get(second, health_id)); // swap-remove kept the second entity intact
+    w.destroy(second);
     CHECK(w.query(just_h, 1).empty());
 }
 
@@ -135,21 +135,21 @@ TEST_CASE("layout migration keeps matching fields")
 {
     World w;
     REQUIRE(w.register_type(type_from_desc(type_desc<Health>(), false), nullptr, nullptr));
-    GamicEntity e = w.create();
-    auto* h = static_cast<Health*>(w.add(e, component_id<Health>()));
-    h->current = 42;
-    h->max = 77;
+    GamicEntity entity = w.create();
+    auto* health = static_cast<Health*>(w.add(entity, component_id<Health>()));
+    health->current = 42;
+    health->max = 77;
 
     std::vector<std::string> notes;
     REQUIRE(w.register_type(type_from_desc(type_desc<HealthV2>(), false), &notes, nullptr));
-    auto* h2 = static_cast<HealthV2*>(w.get(e, component_id<Health>()));
-    CHECK(h2->current == 42); // kept
-    CHECK(h2->shield == 5);   // new field -> default
-    CHECK(h2->max == 0);      // type changed -> default
+    auto* migrated = static_cast<HealthV2*>(w.get(entity, component_id<Health>()));
+    CHECK(migrated->current == 42); // kept
+    CHECK(migrated->shield == 5);   // new field -> default
+    CHECK(migrated->max == 0);      // type changed -> default
     std::string all;
-    for (auto& n : notes)
+    for (auto& note : notes)
     {
-        all += n + ";";
+        all += note + ";";
     }
     CHECK(all.find("+shield") != std::string::npos);
     CHECK(all.find("~max") != std::string::npos);
@@ -157,75 +157,77 @@ TEST_CASE("layout migration keeps matching fields")
 
 TEST_CASE("serializer: field formats round-trip and errors are actionable")
 {
-    Fixture f;
-    GamicEntity target = f.world.create("target");
-    GamicEntity e = f.world.create("thing");
+    Fixture fixture;
+    GamicEntity target = fixture.world.create("target");
+    GamicEntity entity = fixture.world.create("thing");
     std::string err;
-    REQUIRE(f.ser.apply_components(e, json::parse(R"({
+    REQUIRE(fixture.ser.apply_components(entity, json::parse(R"({
         "Transform": {"position": [1, 2, 3], "rotation": {"euler": [0, 90, 0]}, "scale": 2},
         "RigidBody": {"motion": "dynamic", "shape": "sphere", "radius": 0.25},
         "MeshRenderer": {"texture": "a.png", "color": "#ff8000"},
         "Tag": {"label": "hello", "kind": "gamma", "target": "target", "offsets": [[1,0,0],[0,1,0]]}
     })"),
-                                   &err));
-    auto* t = static_cast<GamicTransform*>(f.world.get(e, component_id<GamicTransform>()));
+                                         &err));
+    auto* t = static_cast<GamicTransform*>(fixture.world.get(entity, component_id<GamicTransform>()));
     CHECK(t->scale.y == 2.0f);
     CHECK(t->rotation.y == doctest::Approx(0.7071).epsilon(1e-3));
-    auto* tag = static_cast<Tag*>(f.world.get(e, component_id<Tag>()));
+    auto* tag = static_cast<Tag*>(fixture.world.get(entity, component_id<Tag>()));
     CHECK(std::string(tag->label) == "hello");
     CHECK(tag->kind == 2);
     CHECK(tag->target == target);
     CHECK(tag->offsets[1].y == 1.0f);
 
-    json j = f.ser.entity_to_json(e);
+    json j = fixture.ser.entity_to_json(entity);
     CHECK(j["RigidBody"]["motion"] == "dynamic");
     CHECK(j["Tag"]["target"] == "target");
     CHECK(j["MeshRenderer"]["texture"] == "x.png");
     CHECK(j["MeshRenderer"]["color"][1].get<float>() == doctest::Approx(128.0 / 255));
 
-    CHECK_FALSE(f.ser.apply_components(e, json::parse(R"({"Transform": {"positon": [0,0,0]}})"), &err));
+    CHECK_FALSE(
+        fixture.ser.apply_components(entity, json::parse(R"({"Transform": {"positon": [0,0,0]}})"), &err));
     CHECK(err.find("positon") != std::string::npos);
     CHECK(err.find("position") != std::string::npos); // lists valid fields
-    CHECK_FALSE(f.ser.apply_components(e, json::parse(R"({"Transfrom": {}})"), &err));
+    CHECK_FALSE(fixture.ser.apply_components(entity, json::parse(R"({"Transfrom": {}})"), &err));
     CHECK(err.find("known:") != std::string::npos);
-    CHECK_FALSE(f.ser.apply_components(e, json::parse(R"({"RigidBody": {"motion": "flying"}})"), &err));
+    CHECK_FALSE(
+        fixture.ser.apply_components(entity, json::parse(R"({"RigidBody": {"motion": "flying"}})"), &err));
     CHECK(err.find("static|dynamic|kinematic") != std::string::npos);
-    CHECK_FALSE(
-        f.ser.apply_components(e, json::parse(R"({"MeshRenderer": {"texture": "missing.png"}})"), &err));
-    CHECK_FALSE(
-        f.ser.apply_components(e, json::parse(R"({"Tag": {"label": "this label is far too long"}})"), &err));
+    CHECK_FALSE(fixture.ser.apply_components(
+        entity, json::parse(R"({"MeshRenderer": {"texture": "missing.png"}})"), &err));
+    CHECK_FALSE(fixture.ser.apply_components(
+        entity, json::parse(R"({"Tag": {"label": "this label is far too long"}})"), &err));
     // A failed apply must not have half-modified the component.
     CHECK(t->position.x == 1.0f);
 }
 
 TEST_CASE("scenes: prefab merge, forward references, dump keys")
 {
-    Fixture f;
+    Fixture fixture;
     auto dir = std::filesystem::temp_directory_path();
     std::ofstream(dir / "gamic_test_prefab.json") << R"({"name": "box", "components": {
         "Transform": {"scale": 3}, "Health": {"max": 50}}})";
     std::string err;
-    REQUIRE(f.ser.load_scene(json::parse(R"({"entities": [
+    REQUIRE(fixture.ser.load_scene(json::parse(R"({"entities": [
         {"name": "a", "components": {"Tag": {"target": "b"}}},
         {"name": "b", "prefab": "gamic_test_prefab.json", "components": {"Transform": {"position": [5,0,0]}}},
         {"prefab": "gamic_test_prefab.json"},
         {"prefab": "gamic_test_prefab.json"}
     ]})"),
-                             &err));
-    GamicEntity b = f.world.find("b");
-    auto* t = static_cast<GamicTransform*>(f.world.get(b, component_id<GamicTransform>()));
+                                   &err));
+    GamicEntity b = fixture.world.find("b");
+    auto* t = static_cast<GamicTransform*>(fixture.world.get(b, component_id<GamicTransform>()));
     CHECK(t->position.x == 5.0f); // scene override
     CHECK(t->scale.x == 3.0f);    // prefab value kept
-    auto* tag = static_cast<Tag*>(f.world.get(f.world.find("a"), component_id<Tag>()));
+    auto* tag = static_cast<Tag*>(fixture.world.get(fixture.world.find("a"), component_id<Tag>()));
     CHECK(tag->target == b); // forward reference resolved
-    json dump = f.ser.world_to_json();
+    json dump = fixture.ser.world_to_json();
     CHECK(dump.contains("b"));
     CHECK(dump.contains("box#2")); // duplicate names get unique keys
     CHECK(dump.contains("box#3"));
     CHECK(dump["b"]["Health"]["max"] == 50.0);
 
     CHECK_FALSE(
-        f.ser.load_scene(json::parse(R"({"entities": [{"name": "x", "prefab": "nope.json"}]})"), &err));
+        fixture.ser.load_scene(json::parse(R"({"entities": [{"name": "x", "prefab": "nope.json"}]})"), &err));
     CHECK(err.find("nope.json") != std::string::npos);
 }
 
@@ -233,33 +235,33 @@ TEST_CASE("builtin meshes are well formed")
 {
     for (const char* name : {"cube", "plane", "sphere", "capsule"})
     {
-        MeshData m;
-        REQUIRE(Assets::builtin_mesh(name, m));
-        CHECK(m.indices.size() % 3 == 0);
-        for (uint32_t i : m.indices)
+        MeshData mesh;
+        REQUIRE(Assets::builtin_mesh(name, mesh));
+        CHECK(mesh.indices.size() % 3 == 0);
+        for (uint32_t i : mesh.indices)
         {
-            CHECK(i < m.vertices.size());
+            CHECK(i < mesh.vertices.size());
         }
     }
-    MeshData m;
-    CHECK_FALSE(Assets::builtin_mesh("teapot", m));
+    MeshData mesh;
+    CHECK_FALSE(Assets::builtin_mesh("teapot", mesh));
 }
 
 // ---- skeletal animation ----------------------------------------------------------------------
 TEST_CASE("skinned glTF: skeleton, clips, pose evaluation")
 {
     SkinnedMeshData mesh;
-    Skeleton sk;
+    Skeleton skeleton;
     bool skinned = false;
     std::string err;
-    REQUIRE(
-        load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/plant.gltf", mesh, sk, &skinned, &err));
+    REQUIRE(load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/plant.gltf", mesh, skeleton, &skinned,
+                              &err));
     REQUIRE(skinned);
-    CHECK(sk.joints.size() == 4);
-    CHECK(sk.joints[2].parent == 1);
-    REQUIRE(sk.clip("sway"));
-    CHECK(sk.clip("sway")->duration == doctest::Approx(1.6f));
-    CHECK(sk.clip("nope") == nullptr);
+    CHECK(skeleton.joints.size() == 4);
+    CHECK(skeleton.joints[2].parent == 1);
+    REQUIRE(skeleton.clip("sway"));
+    CHECK(skeleton.clip("sway")->duration == doctest::Approx(1.6f));
+    CHECK(skeleton.clip("nope") == nullptr);
     for (const auto& v : mesh.vertices)
     {
         CHECK(v.weights[0] + v.weights[1] + v.weights[2] + v.weights[3] == doctest::Approx(1.0f));
@@ -267,20 +269,21 @@ TEST_CASE("skinned glTF: skeleton, clips, pose evaluation")
 
     std::vector<Mat4> rest;
     std::vector<Mat4> posed;
-    evaluate_pose(sk, nullptr, 0, rest);
-    for (const Mat4& m : rest) // rest pose: global * inverse_bind == identity
+    evaluate_pose(skeleton, nullptr, 0, rest);
+    for (const Mat4& matrix : rest) // rest pose: global * inverse_bind == identity
     {
         for (int i = 0; i < 16; ++i)
         {
-            CHECK(m.m[i] == doctest::Approx(Mat4{}.m[i]).epsilon(1e-4));
+            CHECK(matrix.m[i] == doctest::Approx(Mat4{}.m[i]).epsilon(1e-4));
         }
     }
-    evaluate_pose(sk, sk.clip("sway"), 0.4f, posed);
-    Vec3 tip_rest = transform_point(rest[3], {0, 2, 0}), tip_posed = transform_point(posed[3], {0, 2, 0});
+    evaluate_pose(skeleton, skeleton.clip("sway"), 0.4f, posed);
+    const Vec3 tip_rest = transform_point(rest[3], {0, 2, 0});
+    const Vec3 tip_posed = transform_point(posed[3], {0, 2, 0});
     CHECK(std::fabs(tip_posed.x - tip_rest.x) > 0.1f); // the stalk tip swings sideways
     bool not_skinned = true;
     MeshData dummy;
-    CHECK(
-        load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/gem.gltf", mesh, sk, &not_skinned, &err));
+    CHECK(load_gltf_skinned(std::string(GAMIC_TEST_ASSETS) + "/models/gem.gltf", mesh, skeleton, &not_skinned,
+                            &err));
     CHECK_FALSE(not_skinned);
 }

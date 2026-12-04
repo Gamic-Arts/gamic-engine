@@ -25,9 +25,11 @@ struct BoundField
     uint32_t size = 0;
 };
 
+// Binds every field of the game state type that RmlUi can show (numbers, bools, strings, enums, and arrays
+// of them) to the data model, by name. state: the state bytes, re-read on every access.
 // `defs` owns the variable definitions; keep it alive (and unchanged) as long as the model exists.
 // `bound` receives every field that was bound.
-void bind_state_fields(Rml::DataModelConstructor& ctor, const TypeInfo& type, std::vector<uint8_t>* state,
+void bind_state_fields(Rml::DataModelConstructor& model, const TypeInfo& type, std::vector<uint8_t>* state,
                        std::vector<std::unique_ptr<Rml::VariableDefinition>>& defs,
                        std::vector<BoundField>& bound);
 

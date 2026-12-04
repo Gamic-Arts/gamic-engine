@@ -1,253 +1,67 @@
+// RmlUi documents on the engine: setup, documents, the "game" data model, per-tick input and drawing (see
+// ui_system.h). Bridges to the renderer: ui_bridges.cpp. Inspection for scenarios: ui_inspect.cpp.
 #include "ui/ui_system.h"
-#include "core/i18n.h"
-#include "world/serialize.h"
 
 #include "assets/assets.h"
+#include "core/i18n.h"
 #include "core/log.h"
 #include "render/renderer.h"
+#include "ui/ui_bridges.h"
 #include "ui/ui_model.h"
 
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Weverything" // third-party headers
-#include <RmlUi/Core.h>
-#pragma clang diagnostic pop
-#include <nlohmann/json.hpp>
-#include <stb_image.h>
-
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <fstream>
-#include <functional>
 
 namespace gamic {
 namespace fs = std::filesystem;
 
 namespace {
 
-void copy_text(char* dst, size_t cap, const std::string& s)
+void copy_text(char* dst, size_t capacity, const std::string& text)
 {
-    std::strncpy(dst, s.c_str(), cap - 1);
-    dst[cap - 1] = '\0';
-}
-
-// Font naming for documents: one family per typeface ("Orbitron"), weight/style from the OS/2 table, so
-// `font-family: Orbitron; font-weight: 900` works whatever per-weight names the files carry.
-struct FontInfo
-{
-    std::string family;
-    int weight = 400;
-    bool italic = false;
-};
-uint16_t be16(const std::vector<uint8_t>& d, size_t o)
-{
-    return o + 2 <= d.size() ? uint16_t(d[o] << 8 | d[o + 1]) : 0;
-}
-uint32_t be32(const std::vector<uint8_t>& d, size_t o)
-{
-    return o + 4 <= d.size() ? uint32_t(be16(d, o)) << 16 | be16(d, o + 2) : 0;
-}
-FontInfo font_info(const std::vector<uint8_t>& d)
-{
-    FontInfo fi;
-    std::string names[17];
-    for (uint16_t t = 0, n = be16(d, 4); t < n; ++t)
-    {
-        const size_t rec = 12 + size_t(t) * 16;
-        const uint32_t tag = be32(d, rec), off = be32(d, rec + 8);
-        if (tag == 0x4f532f32)
-        {
-            // 'OS/2'
-            fi.weight = be16(d, off + 4);
-            fi.italic = (be16(d, off + 62) & 1) != 0;
-        }
-        else if (tag == 0x6e616d65)
-        {
-            // 'name'
-            const uint16_t count = be16(d, off + 2), strings = be16(d, off + 4);
-            for (uint16_t k = 0; k < count; ++k)
-            {
-                const size_t r = off + 6 + size_t(k) * 12;
-                const uint16_t plat = be16(d, r), id = be16(d, r + 6), len = be16(d, r + 8),
-                               so = be16(d, r + 10);
-                if (id > 16 || !names[id].empty())
-                {
-                    continue;
-                }
-                std::string s;
-                const size_t base = off + strings + so;
-                for (size_t i = 0; base + i < d.size() && i < len; i += (plat == 0 || plat == 3) ? 2 : 1)
-                {
-                    s += static_cast<char>((plat == 0 || plat == 3) ? d[base + i + 1] : d[base + i]);
-                }
-                names[id] = s;
-            }
-        }
-    }
-    fi.family = !names[16].empty() ? names[16] : names[1];
-    for (const char* w : {" ExtraLight", " UltraLight", " SemiBold", " DemiBold", " ExtraBold", " UltraBold",
-                          " Thin", " Light", " Regular", " Medium", " Bold", " Black", " Heavy"})
-    {
-        const size_t n = std::strlen(w);
-        if (fi.family.size() > n && fi.family.compare(fi.family.size() - n, n, w) == 0)
-        {
-            fi.family.resize(fi.family.size() - n);
-        }
-    }
-    if (fi.weight < 100 || fi.weight > 1000)
-    {
-        fi.weight = 400;
-    }
-    return fi;
+    std::strncpy(dst, text.c_str(), capacity - 1);
+    dst[capacity - 1] = '\0';
 }
 
 std::filesystem::file_time_type newest_mtime(const std::string& dir)
 {
-    std::filesystem::file_time_type t{};
-    std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator();
-         it.increment(ec))
+    std::filesystem::file_time_type newest{};
+    std::error_code ignored;
+    for (auto it = fs::recursive_directory_iterator(dir, ignored);
+         !ignored && it != fs::recursive_directory_iterator(); it.increment(ignored))
     {
-        if (it->is_regular_file(ec))
+        if (it->is_regular_file(ignored))
         {
-            t = std::max(t, it->last_write_time(ec));
+            newest = std::max(newest, it->last_write_time(ignored));
         }
     }
-    return t;
+    return newest;
 }
 
-// RmlUi draws through the engine renderer; geometry and textures live in the renderer.
-class RenderBridge final : public Rml::RenderInterface
+Rml::ElementDocument* as_document(void* element)
 {
-public:
-    Renderer* renderer = nullptr;
-    Assets* assets = nullptr;
-    bool scissor = false;
-    int region[4] = {};
-    bool has_transform = false;
-    Mat4 transform;
-    uint32_t next_texture = 0;
+    return static_cast<Rml::ElementDocument*>(element);
+}
 
-    static constexpr Rml::CompiledGeometryHandle kNoGeometry = 0xFFFFFFFFu;
-
-    Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> v,
-                                                Rml::Span<const int> i) override
-    {
-        static_assert(sizeof(Rml::Vertex) == sizeof(UiVertex));
-        const uint32_t h = renderer->ui_create_geometry(reinterpret_cast<const UiVertex*>(v.data()),
-                                                        static_cast<uint32_t>(v.size()), i.data(),
-                                                        static_cast<uint32_t>(i.size()));
-        // No GPU (--no-gpu) or empty geometry: hand RmlUi a non-zero handle (0 is its error value) that draws
-        // nothing.
-        return h ? h : kNoGeometry;
-    }
-    void RenderGeometry(Rml::CompiledGeometryHandle g, Rml::Vector2f t, Rml::TextureHandle tex) override
-    {
-        if (g == kNoGeometry)
-        {
-            return;
-        }
-        renderer->ui_draw(static_cast<uint32_t>(g), {t.x, t.y}, static_cast<uint32_t>(tex),
-                          has_transform ? &transform : nullptr, scissor ? region : nullptr);
-    }
-    void ReleaseGeometry(Rml::CompiledGeometryHandle g) override
-    {
-        if (g != kNoGeometry)
-        {
-            renderer->ui_release_geometry(static_cast<uint32_t>(g));
-        }
-    }
-
-    Rml::TextureHandle LoadTexture(Rml::Vector2i& dims, const Rml::String& source) override
-    {
-        int w = 0;
-        int h = 0;
-        int n = 0;
-        stbi_uc* px = stbi_load(source.c_str(), &w, &h, &n, 4);
-        if (!px)
-        {
-            Rml::Log::Message(Rml::Log::LT_WARNING, "cannot load image %s", source.c_str());
-            return 0;
-        }
-        for (int k = 0; k < w * h; ++k)
-        {
-            // RmlUi expects premultiplied alpha
-            const int a = px[k * 4 + 3];
-            for (int c = 0; c < 3; ++c)
-            {
-                px[k * 4 + c] = static_cast<stbi_uc>(px[k * 4 + c] * a / 255);
-            }
-        }
-        dims = {w, h};
-        const Rml::TextureHandle id = make(px, w, h);
-        stbi_image_free(px);
-        return id;
-    }
-    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> src, Rml::Vector2i dims) override
-    {
-        return make(src.data(), dims.x, dims.y);
-    }
-    void ReleaseTexture(Rml::TextureHandle tex) override
-    {
-        renderer->release_texture(static_cast<uint32_t>(tex));
-    }
-    void EnableScissorRegion(bool enable) override { scissor = enable; }
-    void SetScissorRegion(Rml::Rectanglei r) override
-    {
-        region[0] = r.Left(), region[1] = r.Top(), region[2] = r.Width(), region[3] = r.Height();
-    }
-    void SetTransform(const Rml::Matrix4f* m) override
-    {
-        has_transform = m != nullptr;
-        if (m)
-        {
-            std::memcpy(transform.m, m->data(), sizeof(transform.m));
-        }
-    }
-
-private:
-    Rml::TextureHandle make(const uint8_t* rgba, int w, int h)
-    {
-        const uint32_t id = assets->reserve_texture("internal:ui-texture-" + std::to_string(next_texture++));
-        renderer->set_texture(id, rgba, w, h);
-        return id;
-    }
-};
-
-class SystemBridge final : public Rml::SystemInterface
+void press_key(Rml::Context* context, Rml::Input::KeyIdentifier key)
 {
-public:
-    double time = 0;
-    const I18n* i18n = nullptr;
-    int TranslateString(Rml::String& translated, const Rml::String& input) override
-    {
-        if (i18n && i18n->translate(input, translated))
-        {
-            return 1;
-        }
-        translated = input;
-        return 0;
-    }
-    std::vector<std::string> messages;
-    double GetElapsedTime() override { return time; }
-    bool LogMessage(Rml::Log::Type type, const Rml::String& msg) override
-    {
-        if (type == Rml::Log::LT_ERROR || type == Rml::Log::LT_ASSERT)
-        {
-            GAMIC_ERROR("ui", "%s", msg.c_str());
-            messages.push_back("error: " + msg);
-        }
-        else if (type == Rml::Log::LT_WARNING)
-        {
-            GAMIC_WARN("ui", "%s", msg.c_str());
-            messages.push_back("warning: " + msg);
-        }
-        else
-        {
-            GAMIC_DEBUG("ui", "%s", msg.c_str());
-        }
-        return true;
-    }
-};
+    context->ProcessKeyDown(key, 0);
+    context->ProcessKeyUp(key, 0);
+}
+
+// The back swipe's indicator: an engine document above the game's, pointer-events none, drawn only.
+const char* const kBackSwipeRml = R"(<rml><head><style>
+    body { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10000; }
+    #disc { position: absolute; width: 52dp; height: 52dp; border-radius: 26dp; background-color: #1d1822d9;
+            border: 2dp #ffffff40; pointer-events: none; }
+    #disc.armed { background-color: #fffffff2; border-color: #ffffff; }
+    .bar { position: absolute; left: 17dp; width: 17dp; height: 4dp; border-radius: 2dp; background-color: #ffffff; }
+    #disc.armed .bar { background-color: #1d1822; }
+    #c1 { top: 18dp; transform: rotate(-45deg); }
+    #c2 { top: 28dp; transform: rotate(45deg); }
+</style></head><body><div id="disc"><div class="bar" id="c1"></div><div class="bar" id="c2"></div></div></body></rml>)";
 
 } // namespace
 
@@ -266,6 +80,7 @@ struct UiSystem::Impl
 
 UiSystem::UiSystem() : impl_(std::make_unique<Impl>())
 {}
+
 UiSystem::~UiSystem()
 {
     shutdown();
@@ -273,13 +88,14 @@ UiSystem::~UiSystem()
 
 void UiSystem::set_safe_area(const float insets[4])
 {
-    std::copy(insets, insets + 4, safe_);
+    std::copy(insets, insets + 4, safe_area_);
     impl_->dirty_all = true;
 }
 
 void UiSystem::resize(int width, int height)
 {
-    vw_ = width, vh_ = height;
+    width_ = width;
+    height_ = height;
     if (context_)
     {
         static_cast<Rml::Context*>(context_)->SetDimensions(
@@ -288,31 +104,31 @@ void UiSystem::resize(int width, int height)
     }
 }
 
-void UiSystem::set_scale(float s)
+void UiSystem::set_scale(float scale)
 {
-    if (std::fabs(s - scale_) < 1e-3f)
+    if (std::fabs(scale - scale_) < 1e-3f)
     {
         return;
     }
-    scale_ = s;
-    if (auto* ctx = static_cast<Rml::Context*>(context_))
+    scale_ = scale;
+    if (auto* context = static_cast<Rml::Context*>(context_))
     {
-        ctx->SetDensityIndependentPixelRatio(s * text_scale_);
+        context->SetDensityIndependentPixelRatio(scale * text_scale_);
     }
-    resize(vw_, vh_);
+    resize(width_, height_);
 }
 
-void UiSystem::set_text_scale(float k)
+void UiSystem::set_text_scale(float scale)
 {
-    k = std::clamp(k, 0.75f, 1.5f);
-    if (std::fabs(k - text_scale_) < 1e-3f)
+    scale = std::clamp(scale, 0.75f, 1.5f);
+    if (std::fabs(scale - text_scale_) < 1e-3f)
     {
         return;
     }
-    text_scale_ = k;
-    if (auto* ctx = static_cast<Rml::Context*>(context_))
+    text_scale_ = scale;
+    if (auto* context = static_cast<Rml::Context*>(context_))
     {
-        ctx->SetDensityIndependentPixelRatio(scale_ * text_scale_);
+        context->SetDensityIndependentPixelRatio(scale_ * text_scale_);
     }
 }
 
@@ -333,33 +149,9 @@ bool UiSystem::init(Renderer* renderer, Assets* assets, int width, int height, c
         return false;
     }
     impl_->initialised = true;
-    // Every font under assets/fonts is available to documents by its family name.
-    std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(fs::path(assets_dir) / "fonts", ec);
-         !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-    {
-        const std::string ext = it->path().extension().string();
-        if (ext != ".ttf" && ext != ".otf")
-        {
-            continue;
-        }
-        std::ifstream f(it->path(), std::ios::binary);
-        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        const FontInfo fi = font_info(bytes);
-        const std::string rel = fs::relative(it->path(), assets_dir, ec).generic_string();
-        const bool fallback =
-            std::find(fallback_fonts_.begin(), fallback_fonts_.end(), rel) != fallback_fonts_.end();
-        impl_->font_data.push_back(std::move(bytes));
-        const auto& data = impl_->font_data.back();
-        if (Rml::LoadFontFace(Rml::Span<const Rml::byte>(data.data(), data.size()), fi.family,
-                              fi.italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal,
-                              static_cast<Rml::Style::FontWeight>(fi.weight), fallback))
-        {
-            GAMIC_INFO("ui", "font %s: family \"%s\", weight %d%s", it->path().filename().string().c_str(),
-                       fi.family.c_str(), fi.weight, fi.italic ? ", italic" : "");
-        }
-    }
-    vw_ = width, vh_ = height;
+    load_fonts(assets_dir);
+    width_ = width;
+    height_ = height;
     context_ = Rml::CreateContext("main", Rml::Vector2i(width, height));
     if (!context_)
     {
@@ -371,6 +163,36 @@ bool UiSystem::init(Renderer* renderer, Assets* assets, int width, int height, c
     }
     ui_mtime_ = newest_mtime((fs::path(assets_dir) / "ui").string());
     return true;
+}
+
+// Every font under assets/fonts is available to documents by its family name.
+void UiSystem::load_fonts(const std::string& assets_dir)
+{
+    std::error_code ignored;
+    for (auto it = fs::recursive_directory_iterator(fs::path(assets_dir) / "fonts", ignored);
+         !ignored && it != fs::recursive_directory_iterator(); it.increment(ignored))
+    {
+        const std::string extension = it->path().extension().string();
+        if (extension != ".ttf" && extension != ".otf")
+        {
+            continue;
+        }
+        std::ifstream file(it->path(), std::ios::binary);
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        const FontInfo info = font_info(bytes);
+        const std::string relative = fs::relative(it->path(), assets_dir, ignored).generic_string();
+        const bool fallback =
+            std::find(fallback_fonts_.begin(), fallback_fonts_.end(), relative) != fallback_fonts_.end();
+        impl_->font_data.push_back(std::move(bytes));
+        const auto& data = impl_->font_data.back();
+        if (Rml::LoadFontFace(Rml::Span<const Rml::byte>(data.data(), data.size()), info.family,
+                              info.italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal,
+                              static_cast<Rml::Style::FontWeight>(info.weight), fallback))
+        {
+            GAMIC_INFO("ui", "font %s: family \"%s\", weight %d%s", it->path().filename().string().c_str(),
+                       info.family.c_str(), info.weight, info.italic ? ", italic" : "");
+        }
+    }
 }
 
 void UiSystem::shutdown()
@@ -387,64 +209,67 @@ void UiSystem::shutdown()
 
 void UiSystem::bind_state(const TypeInfo* type, std::vector<uint8_t>* state)
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx)
+    auto* context = static_cast<Rml::Context*>(context_);
+    if (!context)
     {
         return;
     }
     state_type_ = type;
     state_ = state;
     // Documents hold the old model: close them, rebuild the model, reload them.
-    for (Doc& d : docs_)
+    for (Doc& doc : docs_)
     {
-        if (d.element)
+        if (doc.element)
         {
-            static_cast<Rml::ElementDocument*>(d.element)->Close(), d.element = nullptr;
+            as_document(doc.element)->Close();
+            doc.element = nullptr;
         }
     }
-    ctx->Update(); // finishes closing
-    ctx->RemoveDataModel("game");
-    Rml::DataModelConstructor ctor = ctx->CreateDataModel("game");
+    context->Update(); // finishes closing
+    context->RemoveDataModel("game");
+    Rml::DataModelConstructor model = context->CreateDataModel("game");
     impl_->defs.clear();
     impl_->bound.clear();
-    bind_state_fields(ctor, *type, state, impl_->defs, impl_->bound);
+    bind_state_fields(model, *type, state, impl_->defs, impl_->bound);
     impl_->dirty_all = true;
-    // Engine values: safe-area insets (e.g. data-style-padding-top="safe_top + 'px'"), unless the state
-    // has fields of the same name.
+    bind_engine_values(model);
+    impl_->model = model.GetModelHandle();
+    reload_documents();
+}
+
+// What the engine adds to the "game" model: the safe-area insets (e.g. data-style-padding-top="safe_top +
+// 'px'") unless the state has fields of the same name, and action(name, args...) for clicks.
+void UiSystem::bind_engine_values(Rml::DataModelConstructor& model)
+{
     static const char* const kSafe[4] = {"safe_left", "safe_top", "safe_right", "safe_bottom"};
     for (int i = 0; i < 4; ++i)
     {
-        bool taken = false;
-        for (const FieldInfo& f : type->fields)
-        {
-            taken |= f.name == kSafe[i];
-        }
+        const bool taken = std::any_of(state_type_->fields.begin(), state_type_->fields.end(),
+                                       [&](const FieldInfo& field) { return field.name == kSafe[i]; });
         if (!taken)
         {
-            ctor.BindFunc(kSafe[i], [this, i](Rml::Variant& v) { v = safe_[i]; });
+            model.BindFunc(kSafe[i], [this, i](Rml::Variant& value) { value = safe_area_[i]; });
         }
     }
-    ctor.BindEventCallback("action",
-                           [this](Rml::DataModelHandle, Rml::Event& ev, const Rml::VariantList& args)
+    model.BindEventCallback("action",
+                            [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& args)
     {
-        GamicUiAction a{};
+        GamicUiAction action{};
         if (!args.empty())
         {
-            copy_text(a.name, sizeof(a.name), args[0].Get<Rml::String>());
+            copy_text(action.name, sizeof(action.name), args[0].Get<Rml::String>());
         }
-        if (Rml::Element* el = ev.GetCurrentElement())
+        if (Rml::Element* element = event.GetCurrentElement())
         {
-            copy_text(a.element, sizeof(a.element), el->GetId());
+            copy_text(action.element, sizeof(action.element), element->GetId());
         }
         for (size_t i = 1; i < args.size() && i <= 3; ++i)
         {
-            copy_text(a.args[i - 1], sizeof(a.args[0]), args[i].Get<Rml::String>());
+            copy_text(action.args[i - 1], sizeof(action.args[0]), args[i].Get<Rml::String>());
         }
-        a.arg_count = static_cast<uint32_t>(std::min<size_t>(args.size() > 0 ? args.size() - 1 : 0, 3));
-        actions_.push_back(a);
+        action.arg_count = static_cast<uint32_t>(std::min<size_t>(args.empty() ? 0 : args.size() - 1, 3));
+        actions_.push_back(action);
     });
-    impl_->model = ctor.GetModelHandle();
-    reload_documents();
 }
 
 void UiSystem::set_i18n(const I18n* i18n)
@@ -454,38 +279,42 @@ void UiSystem::set_i18n(const I18n* i18n)
 
 void UiSystem::reload_documents()
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    for (Doc& d : docs_)
+    auto* context = static_cast<Rml::Context*>(context_);
+    for (Doc& doc : docs_)
     {
-        if (d.element)
+        if (doc.element)
         {
-            static_cast<Rml::ElementDocument*>(d.element)->Close();
+            as_document(doc.element)->Close();
         }
-        d.element = nullptr;
+        doc.element = nullptr;
     }
     transitions_.forget();
-    ctx->Update();
-    for (Doc& d : docs_)
+    context->Update();
+    for (Doc& doc : docs_)
     {
-        Rml::ElementDocument* doc = ctx->LoadDocument((fs::path(assets_dir_) / d.path).string());
-        d.element = doc;
-        if (doc && d.visible)
+        Rml::ElementDocument* document = context->LoadDocument((fs::path(assets_dir_) / doc.path).string());
+        doc.element = document;
+        if (document && doc.visible)
         {
-            doc->Show();
+            document->Show();
         }
     }
 }
 
 uint32_t UiSystem::load(const std::string& path, std::string* error)
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx)
+    auto fail = [&](const std::string& message)
     {
         if (error)
         {
-            *error = "UI not initialised";
+            *error = message;
         }
-        return 0;
+        return 0u;
+    };
+    auto* context = static_cast<Rml::Context*>(context_);
+    if (!context)
+    {
+        return fail("UI not initialised");
     }
     for (size_t i = 0; i < docs_.size(); ++i)
     {
@@ -497,122 +326,106 @@ uint32_t UiSystem::load(const std::string& path, std::string* error)
     const std::string full = (fs::path(assets_dir_) / path).string();
     if (!fs::exists(full))
     {
-        if (error)
-        {
-            *error = "UI document \"" + path + "\" not found (looked at " + full + ")";
-        }
-        return 0;
+        return fail("UI document \"" + path + "\" not found (looked at " + full + ")");
     }
-    Rml::ElementDocument* doc = ctx->LoadDocument(full);
-    if (!doc)
+    Rml::ElementDocument* document = context->LoadDocument(full);
+    if (!document)
     {
-        if (error)
-        {
-            *error = "UI document \"" + path + "\" failed to load (see the ui errors above)";
-        }
-        return 0;
+        return fail("UI document \"" + path + "\" failed to load (see the ui errors above)");
     }
-    docs_.push_back({path, doc, false});
+    docs_.push_back({path, document, false});
     return static_cast<uint32_t>(docs_.size());
 }
 
-void UiSystem::show(uint32_t id, bool visible)
+void UiSystem::show(uint32_t document, bool visible)
 {
-    if (id == 0 || id > docs_.size())
+    if (document == 0 || document > docs_.size())
     {
         return;
     }
-    Doc& d = docs_[id - 1];
-    auto* doc = static_cast<Rml::ElementDocument*>(d.element);
+    Doc& doc = docs_[document - 1];
+    Rml::ElementDocument* element = as_document(doc.element);
     // Games call this every tick for every document; Show()/Hide() re-apply the visibility property (RmlUi
     // then re-resolves the document's styles), so only call them when it changes
-    if (doc && d.visible == visible &&
-        (visible ? doc->IsVisible() && !transitions_.leaving(doc)
-                 : !doc->IsVisible() || transitions_.leaving(doc)))
+    if (element && doc.visible == visible)
     {
-        return;
+        const bool shown = element->IsVisible() && !transitions_.leaving(element);
+        if (shown == visible)
+        {
+            return;
+        }
     }
-    d.visible = visible;
-    if (doc)
+    doc.visible = visible;
+    if (element)
     {
-        transitions_.show_document(doc, visible, impl_->system.time); // (with its enter / leave transition)
+        transitions_.show_document(element, visible,
+                                   impl_->system.time); // (with its enter / leave transition)
     }
 }
 
 void UiSystem::clear()
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx)
+    auto* context = static_cast<Rml::Context*>(context_);
+    if (!context)
     {
         return;
     }
-    for (Doc& d : docs_)
+    for (Doc& doc : docs_)
     {
-        if (d.element)
+        if (doc.element)
         {
-            static_cast<Rml::ElementDocument*>(d.element)->Close();
+            as_document(doc.element)->Close();
         }
     }
     docs_.clear();
     transitions_.forget();
     actions_.clear();
-    ctx->Update();
+    context->Update();
 }
 
-void UiSystem::set_back_swipe(float shown, float progress, Vec2 at)
+void UiSystem::set_back_swipe(float shown, float progress, Vec2 finger)
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx || (shown <= 0 && !back_doc_))
+    auto* context = static_cast<Rml::Context*>(context_);
+    if (!context || (shown <= 0 && !back_doc_))
     {
         return;
     }
-    auto* doc = static_cast<Rml::ElementDocument*>(back_doc_);
-    if (!doc)
+    Rml::ElementDocument* document = as_document(back_doc_);
+    if (!document)
     {
-        // an engine document above the game's: pointer-events none, drawn only
-        static const char* kRml = R"(<rml><head><style>
-            body { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10000; }
-            #disc { position: absolute; width: 52dp; height: 52dp; border-radius: 26dp; background-color: #1d1822d9;
-                    border: 2dp #ffffff40; pointer-events: none; }
-            #disc.armed { background-color: #fffffff2; border-color: #ffffff; }
-            .bar { position: absolute; left: 17dp; width: 17dp; height: 4dp; border-radius: 2dp; background-color: #ffffff; }
-            #disc.armed .bar { background-color: #1d1822; }
-            #c1 { top: 18dp; transform: rotate(-45deg); }
-            #c2 { top: 28dp; transform: rotate(45deg); }
-        </style></head><body><div id="disc"><div class="bar" id="c1"></div><div class="bar" id="c2"></div></div></body></rml>)";
-        doc = ctx->LoadDocumentFromMemory(kRml, "[gamic back swipe]");
-        if (!doc)
+        document = context->LoadDocumentFromMemory(kBackSwipeRml, "[gamic back swipe]");
+        if (!document)
         {
             return;
         }
-        back_doc_ = doc;
+        back_doc_ = document;
     }
     if (shown <= 0)
     {
-        if (doc->IsVisible())
+        if (document->IsVisible())
         {
-            doc->Hide();
+            document->Hide();
         }
         return;
     }
-    if (!doc->IsVisible())
+    if (!document->IsVisible())
     {
-        doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+        document->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     }
-    doc->PullToFront();
-    Rml::Element* disc = doc->GetElementById("disc");
+    document->PullToFront();
+    Rml::Element* disc = document->GetElementById("disc");
     if (!disc)
     {
         return;
     }
-    const float dp = ctx->GetDensityIndependentPixelRatio();
-    const float size = 52 * dp;
-    const float py = at.y * scale_;
+    const float dp_px = context->GetDensityIndependentPixelRatio();
+    const float size = 52 * dp_px;
+    const float finger_y = finger.y * scale_;
     // it slides out of the edge with the drag (fully out at a third of the way), then creeps along
-    const float x =
-        safe_[0] * scale_ - size + std::min(1.0f, progress * 3.0f) * (size + 14 * dp) + progress * 36 * dp;
+    const float x = safe_area_[0] * scale_ - size + std::min(1.0f, progress * 3.0f) * (size + 14 * dp_px) +
+                    progress * 36 * dp_px;
     disc->SetProperty("left", std::to_string(x) + "px");
-    disc->SetProperty("top", std::to_string(py - size * 0.5f) + "px");
+    disc->SetProperty("top", std::to_string(finger_y - size * 0.5f) + "px");
     disc->SetProperty("opacity", std::to_string(std::clamp(shown, 0.0f, 1.0f)));
     disc->SetClass("armed", progress >= 1.0f);
 }
@@ -620,104 +433,115 @@ void UiSystem::set_back_swipe(float shown, float progress, Vec2 at)
 void UiSystem::begin_tick(double time, Vec2 pointer, bool down)
 {
     actions_.clear();
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx)
+    auto* context = static_cast<Rml::Context*>(context_);
+    if (!context)
     {
         return;
     }
     impl_->system.time = time;
     pointer = pointer * scale_; // virtual px -> the context's render pixels
-    ctx->ProcessMouseMove(static_cast<int>(pointer.x), static_cast<int>(pointer.y), 0);
+    context->ProcessMouseMove(static_cast<int>(pointer.x), static_cast<int>(pointer.y), 0);
     if (down && !pointer_was_down_)
     {
-        ctx->ProcessMouseButtonDown(0, 0);
+        context->ProcessMouseButtonDown(0, 0);
     }
-    const bool swallow = drag_scroll_.update(ctx, pointer, down, pointer_was_down_);
+    const bool swallow = drag_scroll_.update(context, pointer, down, pointer_was_down_);
     if (!down && pointer_was_down_ && !swallow)
     {
-        ctx->ProcessMouseButtonUp(0, 0);
+        context->ProcessMouseButtonUp(0, 0);
     }
     pointer_was_down_ = down;
-    for (int k : keys_in_)
+    apply_keys();
+    for (int nav : nav_in_)
     {
-        using KI = Rml::Input::KeyIdentifier;
-        static constexpr KI kMap[] = {KI::KI_BACK, KI::KI_DELETE, KI::KI_LEFT, KI::KI_RIGHT, KI::KI_HOME,
-                                      KI::KI_END,  KI::KI_RETURN, KI::KI_UP,   KI::KI_DOWN};
-        ctx->ProcessKeyDown(kMap[k], 0);
-        ctx->ProcessKeyUp(kMap[k], 0);
+        apply_nav(nav);
+    }
+    nav_in_.clear();
+    context->Update();
+    transitions_.update(context, time); // pop-ups (data-attr-show) that changed; leaves that have run
+}
+
+// The editing keys and text queued since the last tick, to the focused element.
+void UiSystem::apply_keys()
+{
+    auto* context = static_cast<Rml::Context*>(context_);
+    using Key = Rml::Input::KeyIdentifier;
+    static constexpr Key kKeys[] = {Key::KI_BACK, Key::KI_DELETE, Key::KI_LEFT, Key::KI_RIGHT, Key::KI_HOME,
+                                    Key::KI_END,  Key::KI_RETURN, Key::KI_UP,   Key::KI_DOWN}; // by UiKey
+    for (int key : keys_in_)
+    {
+        press_key(context, kKeys[key]);
     }
     if (!text_in_.empty())
     {
-        ctx->ProcessTextInput(Rml::String(text_in_));
+        context->ProcessTextInput(Rml::String(text_in_));
     }
-    for (int n : nav_in_)
-    {
-        apply_nav(n);
-    }
-    keys_in_.clear(), text_in_.clear(), nav_in_.clear();
-    ctx->Update();
-    transitions_.update(ctx, time); // pop-ups (data-attr-show) that changed; leaves that have run
+    keys_in_.clear();
+    text_in_.clear();
 }
 
-void UiSystem::apply_nav(int n)
+bool UiSystem::focus_first()
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx)
+    for (auto it = docs_.rbegin(); it != docs_.rend(); ++it) // later documents draw on top
+    {
+        Rml::ElementDocument* document = as_document(it->element);
+        if (!document || !it->visible || !document->IsVisible())
+        {
+            continue;
+        }
+        Rml::Element* first = document->FindNextTabElement(document, true, false);
+        while (first && !first->IsVisible(true))
+        {
+            first = document->FindNextTabElement(first, true, false);
+        }
+        if (first && first != document)
+        {
+            first->Focus(true);
+            first->ScrollIntoView(Rml::ScrollAlignment::Adaptive);
+            return true;
+        }
+    }
+    return false;
+}
+
+void UiSystem::apply_nav(int nav)
+{
+    auto* context = static_cast<Rml::Context*>(context_);
+    if (!context)
     {
         return;
     }
-    Rml::Element* focus = ctx->GetFocusElement();
-    // a focused element inside a shown document: navigate from it; else focus the first focusable element of
-    // the topmost shown document that has one (later documents draw on top)
-    const bool usable = focus && focus->GetOwnerDocument() && focus->GetOwnerDocument()->IsVisible() &&
-                        focus != focus->GetOwnerDocument() &&
+    Rml::Element* focus = context->GetFocusElement();
+    // a focused element inside a shown document: navigate from it; else focus the first focusable element
+    Rml::ElementDocument* owner = focus ? focus->GetOwnerDocument() : nullptr;
+    const bool usable = owner && owner->IsVisible() && focus != owner &&
                         focus->GetComputedValues().tab_index() == Rml::Style::TabIndex::Auto &&
                         focus->IsVisible(true);
     if (!usable)
     {
-        for (auto it = docs_.rbegin(); it != docs_.rend(); ++it)
-        {
-            auto* doc = static_cast<Rml::ElementDocument*>(it->element);
-            if (!doc || !it->visible || !doc->IsVisible())
-            {
-                continue;
-            }
-            Rml::Element* first = doc->FindNextTabElement(doc, true, false);
-            while (first && !first->IsVisible(true))
-            {
-                first = doc->FindNextTabElement(first, true, false);
-            }
-            if (first && first != doc)
-            {
-                first->Focus(true);
-                first->ScrollIntoView(Rml::ScrollAlignment::Adaptive);
-                return;
-            }
-        }
+        focus_first();
         return;
     }
-    if (n == static_cast<int>(UiNav::Accept))
+    if (nav == static_cast<int>(UiNav::Accept))
     {
         focus->Click();
         return;
     }
-    using KI = Rml::Input::KeyIdentifier;
-    static constexpr KI kMap[] = {KI::KI_UP, KI::KI_DOWN, KI::KI_LEFT, KI::KI_RIGHT};
-    ctx->ProcessKeyDown(kMap[n], 0);
-    ctx->ProcessKeyUp(kMap[n], 0);
-    if (ctx->GetFocusElement() != focus)
+    using Key = Rml::Input::KeyIdentifier;
+    static constexpr Key kKeys[] = {Key::KI_UP, Key::KI_DOWN, Key::KI_LEFT, Key::KI_RIGHT}; // by UiNav
+    press_key(context, kKeys[nav]);
+    if (context->GetFocusElement() != focus)
     {
         return;
     }
     // no nav rule (or nothing that way): the next / previous focusable element in document order
-    auto* doc = focus->GetOwnerDocument();
-    const bool forward = n == static_cast<int>(UiNav::Down) || n == static_cast<int>(UiNav::Right);
-    Rml::Element* next = doc->FindNextTabElement(focus, forward, true);
+    const bool forward = nav == static_cast<int>(UiNav::Down) || nav == static_cast<int>(UiNav::Right);
+    Rml::Element* next = owner->FindNextTabElement(focus, forward, true);
     while (next && next != focus && !next->IsVisible(true))
     {
-        next = doc->FindNextTabElement(next, forward, true);
+        next = owner->FindNextTabElement(next, forward, true);
     }
-    if (next && next != focus && next != doc)
+    if (next && next != focus && next != owner)
     {
         next->Focus(true);
         next->ScrollIntoView(Rml::ScrollAlignment::Adaptive);
@@ -726,21 +550,21 @@ void UiSystem::apply_nav(int n)
 
 bool UiSystem::text_focused() const
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    Rml::Element* e = ctx ? ctx->GetFocusElement() : nullptr;
-    if (!e)
+    auto* context = static_cast<Rml::Context*>(context_);
+    Rml::Element* focus = context ? context->GetFocusElement() : nullptr;
+    if (!focus)
     {
         return false;
     }
-    if (e->GetTagName() == "textarea")
+    if (focus->GetTagName() == "textarea")
     {
         return true;
     }
-    if (e->GetTagName() != "input")
+    if (focus->GetTagName() != "input")
     {
         return false;
     }
-    const Rml::String type = e->GetAttribute<Rml::String>("type", "text");
+    const Rml::String type = focus->GetAttribute<Rml::String>("type", "text");
     return type == "text" || type == "password";
 }
 
@@ -748,279 +572,45 @@ bool UiSystem::text_focused() const
 // every bound view and re-layout every document each tick (most of a frame's CPU in UI-heavy games).
 void UiSystem::end_tick()
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx)
+    auto* context = static_cast<Rml::Context*>(context_);
+    if (!context)
     {
         return;
     }
-    Impl& m = *impl_;
-    if (m.model && state_)
+    Impl& impl = *impl_;
+    if (impl.model && state_)
     {
         const std::vector<uint8_t>& now = *state_;
-        if (m.dirty_all || m.last.size() != now.size())
+        if (impl.dirty_all || impl.last.size() != now.size())
         {
-            m.model.DirtyAllVariables();
-            m.dirty_all = false;
+            impl.model.DirtyAllVariables();
+            impl.dirty_all = false;
         }
         else
         {
-            for (const BoundField& f : m.bound)
+            for (const BoundField& field : impl.bound)
             {
-                if (f.offset + f.size <= now.size() &&
-                    std::memcmp(now.data() + f.offset, m.last.data() + f.offset, f.size) != 0)
+                if (field.offset + field.size <= now.size() &&
+                    std::memcmp(now.data() + field.offset, impl.last.data() + field.offset, field.size) != 0)
                 {
-                    m.model.DirtyVariable(f.name);
+                    impl.model.DirtyVariable(field.name);
                 }
             }
         }
-        m.last = now;
+        impl.last = now;
     }
-    ctx->Update();
+    context->Update();
 }
 
 void UiSystem::render(double time)
 {
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx || docs_.empty())
+    auto* context = static_cast<Rml::Context*>(context_);
+    if (!context || docs_.empty())
     {
         return;
     }
     impl_->system.time = time;
-    ctx->Render();
-}
-
-bool UiSystem::element_center(const std::string& id, Vec2& out, std::string* error)
-{
-    std::string ids;
-    for (const Doc& d : docs_)
-    {
-        auto* doc = static_cast<Rml::ElementDocument*>(d.element);
-        if (!doc)
-        {
-            continue;
-        }
-        if (Rml::Element* el = doc->GetElementById(id))
-        {
-            if (!el->IsVisible(true))
-            {
-                if (error)
-                {
-                    *error = "element #" + id + " in " + d.path + " is not visible";
-                }
-                return false;
-            }
-            const Rml::Vector2f o = el->GetAbsoluteOffset(Rml::BoxArea::Border);
-            const Rml::Vector2f s = el->GetBox().GetSize(Rml::BoxArea::Border);
-            const Vec2 px{o.x + s.x * 0.5f, o.y + s.y * 0.5f}; // render pixels; out is virtual px
-            out = {px.x / scale_, px.y / scale_};
-            // what a real pointer would hit there: another document's full-screen body or an overlay on top
-            // swallows the click (pointer-events: none on purely visual layers)
-            if (auto* ctx = static_cast<Rml::Context*>(context_))
-            {
-                Rml::Element* hit = ctx->GetElementAtPoint({px.x, px.y});
-                bool ok = false;
-                for (Rml::Element* h = hit; h; h = h->GetParentNode())
-                {
-                    ok = ok || h == el;
-                }
-                if (!ok)
-                {
-                    std::string where;
-                    for (const Doc& o2 : docs_)
-                    {
-                        if (hit && o2.element == hit->GetOwnerDocument())
-                        {
-                            where = o2.path;
-                        }
-                    }
-                    if (error)
-                    {
-                        *error = "element #" + id + " in " + d.path + " is covered at its centre by " +
-                                 (hit ? hit->GetAddress() + (where.empty() ? "" : " in " + where)
-                                      : std::string("nothing")) +
-                                 ": a real click would not reach it (give purely visual layers "
-                                 "pointer-events: none)";
-                    }
-                    return false;
-                }
-            }
-            return true;
-        }
-    }
-    for (const Doc& d : docs_)
-    {
-        auto* doc = static_cast<Rml::ElementDocument*>(d.element);
-        if (!doc)
-        {
-            continue;
-        }
-        Rml::ElementList all;
-        doc->QuerySelectorAll(all, "[id]");
-        for (Rml::Element* el : all)
-        {
-            ids += (ids.empty() ? "#" : ", #") + el->GetId();
-        }
-    }
-    if (error)
-    {
-        *error =
-            "no element #" + id + " in any loaded UI document (ids: " + (ids.empty() ? "none" : ids) + ")";
-    }
-    return false;
-}
-
-bool UiSystem::element_rect(const std::string& id_or_selector, float xywh[4])
-{
-    const std::string id = !id_or_selector.empty() && id_or_selector[0] == '#'
-                               ? id_or_selector.substr(1)
-                               : id_or_selector; // "#pad" or "pad"
-    for (const Doc& d : docs_)
-    {
-        auto* doc = static_cast<Rml::ElementDocument*>(d.element);
-        Rml::Element* el = doc ? doc->GetElementById(id) : nullptr;
-        if (!el || !el->IsVisible(true))
-        {
-            continue;
-        }
-        const Rml::Vector2f o = el->GetAbsoluteOffset(Rml::BoxArea::Border);
-        const Rml::Vector2f s = el->GetBox().GetSize(Rml::BoxArea::Border);
-        xywh[0] = o.x / scale_, xywh[1] = o.y / scale_, xywh[2] = s.x / scale_,
-        xywh[3] = s.y / scale_; // virtual px
-        return true;
-    }
-    return false;
-}
-
-nlohmann::json UiSystem::visible_elements()
-{
-    nlohmann::json out = nlohmann::json::array();
-    auto* ctx = static_cast<Rml::Context*>(context_);
-    if (!ctx)
-    {
-        return out;
-    }
-    for (int di = ctx->GetNumDocuments() - 1; di >= 0; --di)
-    {
-        // topmost first
-        Rml::ElementDocument* doc = ctx->GetDocument(di);
-        if (!doc || !doc->IsVisible())
-        {
-            continue;
-        }
-        std::string path;
-        for (const Doc& d : docs_)
-        {
-            if (d.element == doc)
-            {
-                path = d.path;
-            }
-        }
-        Rml::ElementList all;
-        doc->QuerySelectorAll(all, "[id], button, input");
-        for (Rml::Element* el : all)
-        {
-            if (!el->IsVisible(true))
-            {
-                continue;
-            }
-            const Rml::Vector2f o = el->GetAbsoluteOffset(Rml::BoxArea::Border),
-                                s = el->GetBox().GetSize(Rml::BoxArea::Border);
-            if (s.x <= 0 || s.y <= 0)
-            {
-                continue;
-            }
-            std::string text;
-            std::function<void(Rml::Element*)> gather = [&](Rml::Element* x) {   // the visible text, in order
-                if (!x->IsVisible(true)){ return;
-}
-                if (auto* tx = rmlui_dynamic_cast<Rml::ElementText*>(x)){ text += (text.empty() ? "" : " ") + tx->GetText();
-}
-                for (int k = 0; k < x->GetNumChildren(); ++k){ gather(x->GetChild(k));
-}
-            };
-            gather(el);
-            if (text.size() > 80)
-            {
-                text = utf8_clean(text.substr(0, 77)) + "..."; // never mid-character
-            }
-            nlohmann::json e = {{"tag", el->GetTagName()},
-                                {"rect",
-                                 {std::lround(o.x / scale_), std::lround(o.y / scale_),
-                                  std::lround(s.x / scale_), std::lround(s.y / scale_)}},
-                                {"document", path}};
-            if (!el->GetId().empty())
-            {
-                e["id"] = el->GetId();
-            }
-            if (!text.empty())
-            {
-                e["text"] = text;
-            }
-            out.push_back(std::move(e));
-        }
-    }
-    return out;
-}
-
-nlohmann::json UiSystem::dump()
-{
-    nlohmann::json docs = nlohmann::json::object();
-    nlohmann::json elements = nlohmann::json::object();
-    std::unordered_map<std::string, bool> from_shown; // id -> its entry came from a shown document
-    for (const Doc& d : docs_)
-    {
-        auto* doc = static_cast<Rml::ElementDocument*>(d.element);
-        docs[d.path] = {{"visible", doc && doc->IsVisible() && !transitions_.leaving(doc)},
-                        {"loaded", doc != nullptr}};
-        if (!doc)
-        {
-            continue;
-        }
-        Rml::ElementList all;
-        doc->QuerySelectorAll(all, "[id]");
-        for (Rml::Element* el : all)
-        {
-            // an id used in several documents: the shown document's element wins over hidden ones
-            if (auto it = from_shown.find(el->GetId());
-                it != from_shown.end() && (!doc->IsVisible() || it->second))
-            {
-                continue;
-            }
-            from_shown[el->GetId()] = doc->IsVisible();
-            std::string text = el->GetInnerRML();
-            if (text.size() > 80)
-            {
-                text = utf8_clean(text.substr(0, 77)) + "..."; // never mid-character
-            }
-            bool shown = el->IsVisible(true); // (on its way out: already counts as hidden)
-            for (Rml::Element* x = el; x && shown; x = x->GetParentNode())
-            {
-                shown = !transitions_.leaving(x);
-            }
-            auto& e = elements[el->GetId()] = {{"visible", shown}, {"text", text}, {"document", d.path}};
-            float over = 0;
-            const bool stretched = drag_scroll_.stretched(&over) == el;
-            const bool across = el->GetScrollWidth() > el->GetClientWidth() + 1.0f &&
-                                (el->GetComputedValues().overflow_x() == Rml::Style::Overflow::Auto ||
-                                 el->GetComputedValues().overflow_x() == Rml::Style::Overflow::Scroll);
-            if (across)
-            {
-                e["scroll_left"] = el->GetScrollLeft(); // horizontal scroll containers
-            }
-            if (el->GetScrollHeight() > el->GetClientHeight() + 1.0f || (stretched && !across))
-            {
-                // vertical ones
-                e["scroll_top"] = el->GetScrollTop();
-                e["overscroll"] =
-                    stretched ? over : 0.0f; // pulled past an end (+ the top, - the bottom), context px
-            }
-            else if (across)
-            {
-                e["overscroll"] = stretched ? over : 0.0f; // (+ past the left, - past the right)
-            }
-        }
-    }
-    return {{"documents", docs}, {"elements", elements}};
+    context->Render();
 }
 
 void UiSystem::poll_reload()
@@ -1029,12 +619,12 @@ void UiSystem::poll_reload()
     {
         return;
     }
-    const auto t = newest_mtime((fs::path(assets_dir_) / "ui").string());
-    if (t == ui_mtime_)
+    const auto newest = newest_mtime((fs::path(assets_dir_) / "ui").string());
+    if (newest == ui_mtime_)
     {
         return;
     }
-    ui_mtime_ = t;
+    ui_mtime_ = newest;
     Rml::Factory::ClearStyleSheetCache();
     Rml::Factory::ClearTemplateCache();
     reload_documents();

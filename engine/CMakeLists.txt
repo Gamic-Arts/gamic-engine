@@ -48,6 +48,8 @@ add_library(gamic_engine STATIC
     src/voice/speech.cpp
     src/ui/ui_model.cpp
     src/ui/ui_system.cpp
+    src/ui/ui_bridges.cpp
+    src/ui/ui_inspect.cpp
     src/ui/ui_scroll.cpp
     src/ui/ui_transitions.cpp
     src/world/serialize.cpp

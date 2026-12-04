@@ -308,7 +308,7 @@ bool parse_expect(const json& entry, uint64_t frames, ScenarioExpect& expect, st
                                " is beyond scenario length");
     }
     const bool known = std::any_of(std::begin(kExpectOps), std::end(kExpectOps),
-                                   [&](const char* op) { return expect.op == op; });
+                                   [&](const char* known_op) { return expect.op == known_op; });
     if (!known)
     {
         return fail(error,

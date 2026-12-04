@@ -1,3 +1,4 @@
+// The ECS: entities, component pools and type registration (see world.h).
 #include "world/world.h"
 
 #include <algorithm>
@@ -38,30 +39,30 @@ bool World::register_type(const TypeInfo& info, std::vector<std::string>* notes,
     auto fresh = std::make_unique<TypeInfo>(info);
     if (it == types_.end())
     {
-        Pool& p = pools_[info.id];
-        p.type = fresh.get();
+        Pool& pool = pools_[info.id];
+        pool.type = fresh.get();
         types_[info.id] = std::move(fresh);
         return true;
     }
 
     const TypeInfo& old = *it->second;
-    Pool& p = pools_[info.id];
-    if (old.layout_hash != info.layout_hash && !p.dense.empty())
+    Pool& pool = pools_[info.id];
+    if (old.layout_hash != info.layout_hash && !pool.dense.empty())
     {
-        std::vector<uint8_t> data(p.dense.size() * fresh->size);
-        for (size_t i = 0; i < p.dense.size(); ++i)
+        std::vector<uint8_t> data(pool.dense.size() * fresh->size);
+        for (size_t i = 0; i < pool.dense.size(); ++i)
         {
             uint8_t* dst = data.data() + i * fresh->size;
             std::memcpy(dst, fresh->defaults.data(), fresh->size);
-            migrate_instance(old, p.data.data() + i * old.size, *fresh, dst);
+            migrate_instance(old, pool.data.data() + i * old.size, *fresh, dst);
         }
-        p.data = std::move(data);
+        pool.data = std::move(data);
         if (notes)
         {
             *notes = describe_layout_change(old, *fresh);
         }
     }
-    p.type = fresh.get();
+    pool.type = fresh.get();
     it->second = std::move(fresh);
     return true;
 }
@@ -74,11 +75,11 @@ const TypeInfo* World::type(GamicComponentId id) const
 
 const TypeInfo* World::type_by_name(const std::string& name) const
 {
-    for (const auto& [id, t] : types_)
+    for (const auto& [id, type] : types_)
     {
-        if (t->name == name)
+        if (type->name == name)
         {
-            return t.get();
+            return type.get();
         }
     }
     return nullptr;
@@ -86,23 +87,23 @@ const TypeInfo* World::type_by_name(const std::string& name) const
 
 std::vector<const TypeInfo*> World::types_sorted() const
 {
-    std::vector<const TypeInfo*> v;
-    for (const auto& [id, t] : types_)
+    std::vector<const TypeInfo*> sorted;
+    for (const auto& [id, type] : types_)
     {
-        v.push_back(t.get());
+        sorted.push_back(type.get());
     }
-    std::sort(v.begin(), v.end(), [](auto* a, auto* b) { return a->name < b->name; });
-    return v;
+    std::sort(sorted.begin(), sorted.end(), [](auto* a, auto* b) { return a->name < b->name; });
+    return sorted;
 }
 
 std::string World::type_names() const
 {
-    std::string s;
-    for (const TypeInfo* t : types_sorted())
+    std::string names;
+    for (const TypeInfo* type : types_sorted())
     {
-        s += (s.empty() ? "" : ", ") + t->name;
+        names += (names.empty() ? "" : ", ") + type->name;
     }
-    return s;
+    return names;
 }
 
 GamicEntity World::create(const std::string& name)
@@ -126,27 +127,27 @@ GamicEntity World::create(const std::string& name)
     return make_entity(index, generations_[index]);
 }
 
-bool World::alive(GamicEntity e) const
+bool World::alive(GamicEntity entity) const
 {
-    if (e == 0)
+    if (entity == 0)
     {
         return false;
     }
-    uint32_t i = entity_index(e);
-    return i < alive_.size() && alive_[i] && generations_[i] == entity_generation(e);
+    uint32_t i = entity_index(entity);
+    return i < alive_.size() && alive_[i] && generations_[i] == entity_generation(entity);
 }
 
-void World::destroy(GamicEntity e)
+void World::destroy(GamicEntity entity)
 {
-    if (!alive(e))
+    if (!alive(entity))
     {
         return;
     }
-    for (auto& [id, p] : pools_)
+    for (auto& [id, pool] : pools_)
     {
-        remove(e, id);
+        remove(entity, id);
     }
-    uint32_t i = entity_index(e);
+    uint32_t i = entity_index(entity);
     alive_[i] = 0;
     names_[i].clear();
     ++generations_[i];
@@ -170,16 +171,16 @@ GamicEntity World::find(const std::string& name) const
     return 0;
 }
 
-const std::string& World::name(GamicEntity e) const
+const std::string& World::name(GamicEntity entity) const
 {
-    return alive(e) ? names_[entity_index(e)] : kEmpty;
+    return alive(entity) ? names_[entity_index(entity)] : kEmpty;
 }
 
-void World::set_name(GamicEntity e, const std::string& name)
+void World::set_name(GamicEntity entity, const std::string& name)
 {
-    if (alive(e))
+    if (alive(entity))
     {
-        names_[entity_index(e)] = name;
+        names_[entity_index(entity)] = name;
     }
 }
 
@@ -190,29 +191,29 @@ GamicEntity World::entity_at(uint32_t index) const
 
 std::vector<GamicEntity> World::entities() const
 {
-    std::vector<GamicEntity> v;
-    v.reserve(alive_count_);
+    std::vector<GamicEntity> alive;
+    alive.reserve(alive_count_);
     for (uint32_t i = 0; i < alive_.size(); ++i)
     {
         if (alive_[i])
         {
-            v.push_back(make_entity(i, generations_[i]));
+            alive.push_back(make_entity(i, generations_[i]));
         }
     }
-    return v;
+    return alive;
 }
 
 void World::clear()
 {
-    for (GamicEntity e : entities())
+    for (GamicEntity entity : entities())
     {
-        destroy(e);
+        destroy(entity);
     }
 }
 
-void* World::add(GamicEntity e, GamicComponentId id)
+void* World::add(GamicEntity entity, GamicComponentId id)
 {
-    if (!alive(e))
+    if (!alive(entity))
     {
         return nullptr;
     }
@@ -221,30 +222,30 @@ void* World::add(GamicEntity e, GamicComponentId id)
     {
         return nullptr;
     }
-    Pool& p = pit->second;
-    uint32_t i = entity_index(e);
-    if (int32_t k = p.find(i); k >= 0)
+    Pool& pool = pit->second;
+    uint32_t i = entity_index(entity);
+    if (int32_t slot = pool.find(i); slot >= 0)
     {
-        return p.data.data() + static_cast<size_t>(k) * p.type->size;
+        return pool.data.data() + static_cast<size_t>(slot) * pool.type->size;
     }
-    if (p.sparse.size() <= i)
+    if (pool.sparse.size() <= i)
     {
-        p.sparse.resize(i + 1, -1);
+        pool.sparse.resize(i + 1, -1);
     }
-    p.sparse[i] = static_cast<int32_t>(p.dense.size());
-    p.dense.push_back(i);
-    p.data.insert(p.data.end(), p.type->defaults.begin(), p.type->defaults.end());
-    return p.data.data() + (p.dense.size() - 1) * p.type->size;
+    pool.sparse[i] = static_cast<int32_t>(pool.dense.size());
+    pool.dense.push_back(i);
+    pool.data.insert(pool.data.end(), pool.type->defaults.begin(), pool.type->defaults.end());
+    return pool.data.data() + (pool.dense.size() - 1) * pool.type->size;
 }
 
-void* World::get(GamicEntity e, GamicComponentId id)
+void* World::get(GamicEntity entity, GamicComponentId id)
 {
-    return const_cast<void*>(static_cast<const World*>(this)->get(e, id));
+    return const_cast<void*>(static_cast<const World*>(this)->get(entity, id));
 }
 
-const void* World::get(GamicEntity e, GamicComponentId id) const
+const void* World::get(GamicEntity entity, GamicComponentId id) const
 {
-    if (!alive(e))
+    if (!alive(entity))
     {
         return nullptr;
     }
@@ -253,14 +254,14 @@ const void* World::get(GamicEntity e, GamicComponentId id) const
     {
         return nullptr;
     }
-    const Pool& p = pit->second;
-    int32_t k = p.find(entity_index(e));
-    return k < 0 ? nullptr : p.data.data() + static_cast<size_t>(k) * p.type->size;
+    const Pool& pool = pit->second;
+    int32_t slot = pool.find(entity_index(entity));
+    return slot < 0 ? nullptr : pool.data.data() + static_cast<size_t>(slot) * pool.type->size;
 }
 
-bool World::remove(GamicEntity e, GamicComponentId id)
+bool World::remove(GamicEntity entity, GamicComponentId id)
 {
-    if (!alive(e))
+    if (!alive(entity))
     {
         return false;
     }
@@ -269,24 +270,25 @@ bool World::remove(GamicEntity e, GamicComponentId id)
     {
         return false;
     }
-    Pool& p = pit->second;
-    uint32_t i = entity_index(e);
-    int32_t k = p.find(i);
-    if (k < 0)
+    Pool& pool = pit->second;
+    uint32_t i = entity_index(entity);
+    int32_t slot = pool.find(i);
+    if (slot < 0)
     {
         return false;
     }
-    const size_t sz = p.type->size;
-    const size_t last = p.dense.size() - 1;
-    if (static_cast<size_t>(k) != last)
+    const size_t element_size = pool.type->size;
+    const size_t last = pool.dense.size() - 1;
+    if (static_cast<size_t>(slot) != last)
     {
-        std::memcpy(p.data.data() + static_cast<size_t>(k) * sz, p.data.data() + last * sz, sz);
-        p.dense[k] = p.dense[last];
-        p.sparse[p.dense[k]] = k;
+        std::memcpy(pool.data.data() + static_cast<size_t>(slot) * element_size,
+                    pool.data.data() + last * element_size, element_size);
+        pool.dense[slot] = pool.dense[last];
+        pool.sparse[pool.dense[slot]] = slot;
     }
-    p.dense.pop_back();
-    p.data.resize(p.dense.size() * sz);
-    p.sparse[i] = -1;
+    pool.dense.pop_back();
+    pool.data.resize(pool.dense.size() * element_size);
+    pool.sparse[i] = -1;
     return true;
 }
 
@@ -315,9 +317,9 @@ std::vector<GamicEntity> World::query(const GamicComponentId* ids, uint32_t coun
     for (uint32_t index : smallest->dense)
     {
         bool all = true;
-        for (const Pool* p : pools)
+        for (const Pool* pool : pools)
         {
-            all = all && p->find(index) >= 0;
+            all = all && pool->find(index) >= 0;
         }
         if (all)
         {
@@ -329,19 +331,19 @@ std::vector<GamicEntity> World::query(const GamicComponentId* ids, uint32_t coun
     return out;
 }
 
-std::vector<GamicComponentId> World::components_of(GamicEntity e) const
+std::vector<GamicComponentId> World::components_of(GamicEntity entity) const
 {
     std::vector<GamicComponentId> out;
-    if (!alive(e))
+    if (!alive(entity))
     {
         return out;
     }
-    for (const TypeInfo* t : types_sorted())
+    for (const TypeInfo* type : types_sorted())
     {
-        auto it = pools_.find(t->id);
-        if (it != pools_.end() && it->second.find(entity_index(e)) >= 0)
+        auto it = pools_.find(type->id);
+        if (it != pools_.end() && it->second.find(entity_index(entity)) >= 0)
         {
-            out.push_back(t->id);
+            out.push_back(type->id);
         }
     }
     return out;

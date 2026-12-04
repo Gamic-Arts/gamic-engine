@@ -1,3 +1,4 @@
+// Reflection data copied from the game, layout hashes and migration between layouts (see types.h).
 #include "world/types.h"
 
 #include <gamic/game.h>
@@ -9,11 +10,11 @@ namespace gamic {
 
 const FieldInfo* TypeInfo::field(const std::string& field_name) const
 {
-    for (const auto& f : fields)
+    for (const FieldInfo& candidate : fields)
     {
-        if (f.name == field_name)
+        if (candidate.name == field_name)
         {
-            return &f;
+            return &candidate;
         }
     }
     return nullptr;
@@ -21,12 +22,12 @@ const FieldInfo* TypeInfo::field(const std::string& field_name) const
 
 std::string TypeInfo::field_names() const
 {
-    std::string s;
-    for (const auto& f : fields)
+    std::string names;
+    for (const FieldInfo& entry : fields)
     {
-        s += (s.empty() ? "" : ", ") + f.name;
+        names += (names.empty() ? "" : ", ") + entry.name;
     }
-    return s;
+    return names;
 }
 
 const char* field_type_name(GamicFieldType type)
@@ -69,121 +70,140 @@ const char* field_type_name(GamicFieldType type)
     return "?";
 }
 
+namespace {
+
+// "a|b|c" -> {"a", "b", "c"}
+std::vector<std::string> split_enum_names(const std::string& joined)
+{
+    std::vector<std::string> names;
+    size_t start = 0;
+    while (start <= joined.size())
+    {
+        size_t bar = joined.find('|', start);
+        if (bar == std::string::npos)
+        {
+            bar = joined.size();
+        }
+        names.push_back(joined.substr(start, bar - start));
+        start = bar + 1;
+    }
+    return names;
+}
+
+// FNV-1a, fed piece by piece.
+struct LayoutHash
+{
+    uint64_t value = 1469598103934665603ull;
+    void mix(const void* data, size_t size)
+    {
+        const auto* bytes = static_cast<const uint8_t*>(data);
+        for (size_t i = 0; i < size; ++i)
+        {
+            value = (value ^ bytes[i]) * 1099511628211ull;
+        }
+    }
+};
+
+} // namespace
+
 TypeInfo type_from_desc(const GamicTypeDesc& desc, bool builtin)
 {
-    TypeInfo t;
-    t.name = desc.name ? desc.name : "";
-    t.id = fnv1a(t.name.c_str());
-    t.size = desc.size;
-    t.align = desc.align ? desc.align : 1;
-    t.builtin = builtin;
-    t.defaults.assign(t.size, 0);
-    if (desc.defaults && t.size)
+    TypeInfo info;
+    info.name = desc.name ? desc.name : "";
+    info.id = fnv1a(info.name.c_str());
+    info.size = desc.size;
+    info.align = desc.align ? desc.align : 1;
+    info.builtin = builtin;
+    info.defaults.assign(info.size, 0);
+    if (desc.defaults && info.size)
     {
-        std::memcpy(t.defaults.data(), desc.defaults, t.size);
+        std::memcpy(info.defaults.data(), desc.defaults, info.size);
     }
 
-    uint64_t h = 1469598103934665603ull;
-    auto mix = [&](const void* p, size_t n)
-    {
-        auto* b = static_cast<const uint8_t*>(p);
-        for (size_t i = 0; i < n; ++i)
-        {
-            h = (h ^ b[i]) * 1099511628211ull;
-        }
-    };
-    mix(t.name.data(), t.name.size());
-    mix(&t.size, sizeof(t.size));
+    // the layout hash covers names, types, offsets and sizes: anything that changes how bytes are read
+    LayoutHash hash;
+    hash.mix(info.name.data(), info.name.size());
+    hash.mix(&info.size, sizeof(info.size));
     for (uint32_t i = 0; i < desc.field_count; ++i)
     {
-        const GamicFieldDesc& fd = desc.fields[i];
-        FieldInfo f;
-        f.name = fd.name ? fd.name : "";
-        f.type = fd.type;
-        f.offset = fd.offset;
-        f.size = fd.size;
-        f.count = fd.count ? fd.count : 1;
-        if (fd.enum_names)
+        const GamicFieldDesc& field_desc = desc.fields[i];
+        FieldInfo field;
+        field.name = field_desc.name ? field_desc.name : "";
+        field.type = field_desc.type;
+        field.offset = field_desc.offset;
+        field.size = field_desc.size;
+        field.count = field_desc.count ? field_desc.count : 1;
+        if (field_desc.enum_names)
         {
-            std::string s = fd.enum_names;
-            size_t start = 0;
-            while (start <= s.size())
-            {
-                size_t bar = s.find('|', start);
-                if (bar == std::string::npos)
-                {
-                    bar = s.size();
-                }
-                f.enum_names.push_back(s.substr(start, bar - start));
-                start = bar + 1;
-            }
+            field.enum_names = split_enum_names(field_desc.enum_names);
         }
-        mix(f.name.data(), f.name.size());
-        mix(&f.type, sizeof(f.type));
-        mix(&f.offset, sizeof(f.offset));
-        mix(&f.size, sizeof(f.size));
-        t.fields.push_back(std::move(f));
+        hash.mix(field.name.data(), field.name.size());
+        hash.mix(&field.type, sizeof(field.type));
+        hash.mix(&field.offset, sizeof(field.offset));
+        hash.mix(&field.size, sizeof(field.size));
+        info.fields.push_back(std::move(field));
     }
-    t.layout_hash = h;
-    return t;
+    info.layout_hash = hash.value;
+    return info;
 }
 
-void migrate_instance(const TypeInfo& from, const uint8_t* src, const TypeInfo& to, uint8_t* dst)
+void migrate_instance(const TypeInfo& from, const uint8_t* src, const TypeInfo& into, uint8_t* dst)
 {
-    for (const FieldInfo& nf : to.fields)
+    for (const FieldInfo& new_field : into.fields)
     {
-        const FieldInfo* of = from.field(nf.name);
-        if (!of || of->type != nf.type)
+        const FieldInfo* old_field = from.field(new_field.name);
+        if (!old_field || old_field->type != new_field.type)
         {
             continue;
         }
-        if (nf.type == GAMIC_FIELD_STRING && nf.count <= 1 && of->count <= 1)
+        if (new_field.type == GAMIC_FIELD_STRING && new_field.count <= 1 && old_field->count <= 1)
         {
             // one string: keep its prefix
-            uint32_t n = std::min(of->size, nf.size);
-            std::memcpy(dst + nf.offset, src + of->offset, n);
-            if (nf.size)
+            const uint32_t kept = std::min(old_field->size, new_field.size);
+            std::memcpy(dst + new_field.offset, src + old_field->offset, kept);
+            if (new_field.size)
             {
-                dst[nf.offset + nf.size - 1] = 0;
+                dst[new_field.offset + new_field.size - 1] = 0;
             }
             continue;
         }
-        if (of->element_size() != nf.element_size())
+        if (old_field->element_size() != new_field.element_size())
         {
             continue;
         }
-        uint32_t n = std::min(of->count, nf.count) * nf.element_size();
-        std::memcpy(dst + nf.offset, src + of->offset, n);
+        const uint32_t kept = std::min(old_field->count, new_field.count) * new_field.element_size();
+        std::memcpy(dst + new_field.offset, src + old_field->offset, kept);
     }
 }
 
-std::vector<std::string> describe_layout_change(const TypeInfo& from, const TypeInfo& to)
+std::vector<std::string> describe_layout_change(const TypeInfo& from, const TypeInfo& into)
 {
     std::vector<std::string> notes;
-    for (const FieldInfo& nf : to.fields)
+    for (const FieldInfo& new_field : into.fields)
     {
-        const FieldInfo* of = from.field(nf.name);
-        if (!of)
+        const FieldInfo* old_field = from.field(new_field.name);
+        if (!old_field)
         {
-            notes.push_back("+" + nf.name + " (new, default value)");
+            notes.push_back("+" + new_field.name + " (new, default value)");
         }
-        else if (of->type != nf.type ||
-                 ((nf.type != GAMIC_FIELD_STRING || nf.count > 1) && of->element_size() != nf.element_size()))
+        else if (old_field->type != new_field.type ||
+                 ((new_field.type != GAMIC_FIELD_STRING || new_field.count > 1) &&
+                  old_field->element_size() != new_field.element_size()))
         {
-            notes.push_back("~" + nf.name + " (" + field_type_name(of->type) + " -> " +
-                            field_type_name(nf.type) + ", reset to default)");
+            notes.push_back("~" + new_field.name + " (" + field_type_name(old_field->type) + " -> " +
+                            field_type_name(new_field.type) + ", reset to default)");
         }
-        else if (of->count != nf.count)
+        else if (old_field->count != new_field.count)
         {
-            notes.push_back("~" + nf.name + " (array " + std::to_string(of->count) + " -> " +
-                            std::to_string(nf.count) + ")");
+            notes.push_back("~" + new_field.name + " (array " + std::to_string(old_field->count) + " -> " +
+                            std::to_string(new_field.count) + ")");
         }
     }
-    for (const FieldInfo& of : from.fields)
+    for (const FieldInfo& old_field : from.fields)
     {
-        if (!to.field(of.name))
+        if (!into.field(old_field.name))
         {
-            notes.push_back("-" + of.name + " (removed)");
+            notes.push_back("-" + old_field.name + " (removed)");
         }
     }
     if (notes.empty())

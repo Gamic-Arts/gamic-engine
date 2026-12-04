@@ -172,8 +172,9 @@ def plan_unit(source, requests, database, index):
             for match in re.finditer(r"(?<![\w.>:])" + re.escape(request["old"]) + r"\b", text):
                 if (path, start + match.start()) not in covered:
                     line = text[:match.start()].count("\n") + scope.start.line
-                    warnings.append(f"{os.path.relpath(path)}:{line}: '{request['old']}' left as is (in code this "
-                                    "build doesn't compile, a comment, or a string?): check it by hand")
+                    warnings.append((path, start + match.start(),
+                                     f"{os.path.relpath(path)}:{line}: '{request['old']}' left as is (in code this "
+                                     "build doesn't compile, a comment, or a string?): check it by hand"))
         for target in targets:
             if target.kind == cindex.CursorKind.MEMBER_REF_EXPR:
                 continue
@@ -235,8 +236,10 @@ def main():
         print(f"rename: {len(all_errors)} refused; nothing written")
         return 1
     files = apply_edits(all_edits)
-    for warning in sorted(set(all_warnings)):
-        print("warning: " + warning)
+    # another request in the same function (a second variable of the same name) may have renamed it
+    renamed = {(path, offset) for path, offset, _, _ in all_edits}
+    for message in sorted({message for path, offset, message in all_warnings if (path, offset) not in renamed}):
+        print("warning: " + message)
     print(f"rename: {len(requests)} names, {len(set(all_edits))} places in {files} files")
     return 0
 

@@ -43,7 +43,7 @@ constexpr JPH::uint kCount = 2;
 
 class BPLayerInterface final : public JPH::BroadPhaseLayerInterface
 {
-  public:
+public:
     JPH::uint GetNumBroadPhaseLayers() const override { return BPLayers::kCount; }
     JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer layer) const override
     {
@@ -59,7 +59,7 @@ class BPLayerInterface final : public JPH::BroadPhaseLayerInterface
 
 class ObjectVsBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter
 {
-  public:
+public:
     bool ShouldCollide(JPH::ObjectLayer layer, JPH::BroadPhaseLayer bp) const override
     {
         return layer == Layers::kNonMoving ? bp == BPLayers::kMoving : true;
@@ -68,7 +68,7 @@ class ObjectVsBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter
 
 class ObjectPairFilter final : public JPH::ObjectLayerPairFilter
 {
-  public:
+public:
     bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override
     {
         return !(a == Layers::kNonMoving && b == Layers::kNonMoving);
@@ -77,7 +77,7 @@ class ObjectPairFilter final : public JPH::ObjectLayerPairFilter
 
 class ContactCollector final : public JPH::ContactListener
 {
-  public:
+public:
     std::vector<GamicContact> pending;
     void OnContactAdded(const JPH::Body& b1, const JPH::Body& b2, const JPH::ContactManifold& m,
                         JPH::ContactSettings&) override

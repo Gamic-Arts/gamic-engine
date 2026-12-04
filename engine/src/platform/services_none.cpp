@@ -6,7 +6,7 @@ namespace gamic {
 namespace {
 class NoServices final : public ServicesBackend
 {
-  public:
+public:
     void ads_start(Services& s) override { s.set_ads_state(AdsState::Unavailable); }
     void ads_request_tracking(Services&) override {}
     void ads_privacy_show(Services&) override {}

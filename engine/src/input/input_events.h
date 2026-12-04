@@ -16,7 +16,7 @@ namespace gamic {
 
 class InputEventQueue
 {
-  public:
+public:
     static constexpr uint64_t kByTime = std::numeric_limits<uint64_t>::max();
 
     void push(const GamicInputEvent& ev, uint64_t deliver_tick = kByTime);
@@ -49,7 +49,7 @@ class InputEventQueue
         current_.clear();
     }
 
-  private:
+private:
     struct Pending
     {
         GamicInputEvent ev;

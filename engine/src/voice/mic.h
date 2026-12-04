@@ -11,7 +11,7 @@ namespace gamic {
 
 class MicMeter
 {
-  public:
+public:
     MicMeter() = default;
     ~MicMeter();
     MicMeter(const MicMeter&) = delete;
@@ -28,7 +28,7 @@ class MicMeter
     void failed() { open_ = false, level_ = -1; } // a backend that could not get the microphone
     void* backend = nullptr;
 
-  private:
+private:
     bool simulated_ = false;
     bool open_ = false;
     std::atomic<float> level_{0};

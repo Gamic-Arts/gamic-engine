@@ -116,7 +116,7 @@ std::filesystem::file_time_type newest_mtime(const std::string& dir)
 // RmlUi draws through the engine renderer; geometry and textures live in the renderer.
 class RenderBridge final : public Rml::RenderInterface
 {
-  public:
+public:
     Renderer* renderer = nullptr;
     Assets* assets = nullptr;
     bool scissor = false;
@@ -199,7 +199,7 @@ class RenderBridge final : public Rml::RenderInterface
         }
     }
 
-  private:
+private:
     Rml::TextureHandle make(const uint8_t* rgba, int w, int h)
     {
         const uint32_t id = assets->reserve_texture("internal:ui-texture-" + std::to_string(next_texture++));
@@ -210,7 +210,7 @@ class RenderBridge final : public Rml::RenderInterface
 
 class SystemBridge final : public Rml::SystemInterface
 {
-  public:
+public:
     double time = 0;
     const I18n* i18n = nullptr;
     int TranslateString(Rml::String& translated, const Rml::String& input) override

@@ -31,7 +31,7 @@ enum class SpeechState : uint32_t
 
 class Speech
 {
-  public:
+public:
     Speech() = default;
     ~Speech();
     Speech(const Speech&) = delete;
@@ -61,7 +61,7 @@ class Speech
     void heard_at(double now_seconds) { last_heard_ = now_seconds; }
     void* backend = nullptr; // platform handle (owned by the backend)
 
-  private:
+private:
     bool simulated_ = false;
     std::atomic<uint32_t> state_{static_cast<uint32_t>(SpeechState::Idle)};
     mutable std::mutex mutex_;

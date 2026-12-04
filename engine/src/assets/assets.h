@@ -21,7 +21,7 @@ namespace gamic {
 
 class Assets : public AssetResolver
 {
-  public:
+public:
     Assets(Renderer& renderer, std::string assets_dir)
         : renderer_(renderer), assets_dir_(std::move(assets_dir))
     {}
@@ -59,7 +59,7 @@ class Assets : public AssetResolver
     static bool builtin_mesh(const std::string& name, MeshData& out);
     static bool load_gltf(const std::string& full_path, MeshData& out, std::string* error);
 
-  private:
+private:
     struct Table
     {
         std::vector<std::string> paths{""}; // index = id; [0] = none

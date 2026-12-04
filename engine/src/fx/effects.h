@@ -22,7 +22,7 @@ class Renderer;
 
 class Effects
 {
-  public:
+public:
     void reset()
     {
         pools_.clear();
@@ -36,7 +36,7 @@ class Effects
     void render(World& world, Renderer& renderer, Vec3 camera_pos, Vec3 camera_right, Vec3 camera_up,
                 double time) const;
 
-  private:
+private:
     struct Particle
     {
         Vec3 pos, vel;

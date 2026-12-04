@@ -28,7 +28,7 @@ inline GamicEntity make_entity(uint32_t index, uint32_t generation)
 
 class World
 {
-  public:
+public:
     // ---- types
     // Registers or replaces a type. If a pool exists with a different layout, every instance is
     // migrated field-by-field and `notes` (optional) receives a description of the change.
@@ -72,7 +72,7 @@ class World
         }
     }
 
-  private:
+private:
     struct Pool
     {
         const TypeInfo* type = nullptr;

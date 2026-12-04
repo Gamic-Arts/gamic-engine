@@ -10,7 +10,7 @@ namespace gamic {
 
 class Audio
 {
-  public:
+public:
     Audio();
     ~Audio();
     bool init(bool enabled);
@@ -35,7 +35,7 @@ class Audio
     void* engine_handle() const;     // ma_engine* when enabled, else null (used by Music)
     double output_latency() const;   // seconds from writing a sample to hearing it (device buffer)
 
-  private:
+private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     uint32_t plays_ = 0;

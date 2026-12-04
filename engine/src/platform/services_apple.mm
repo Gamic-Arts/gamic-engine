@@ -68,7 +68,7 @@ NSString* ns(const std::string& s)
 
 class AppleServices final : public ServicesBackend
 {
-  public:
+public:
     ~AppleServices() override
     {
         if (observer_)
@@ -288,7 +288,7 @@ class AppleServices final : public ServicesBackend
         return true;
     }
 
-  private:
+private:
     id observer_ = nil;
     GamicGCDismisser* dismisser_ = [[GamicGCDismisser alloc] init];
 };

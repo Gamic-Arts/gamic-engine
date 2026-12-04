@@ -16,7 +16,7 @@ namespace gamic {
 
 class Platform
 {
-  public:
+public:
     void init(const std::string& game_name, bool headless);
     void open_file_dialog(SDL_Window* window, const std::string& filter_name, const std::string& extensions);
     void push_picked_file(const std::string& path); // dialog result, dropped file, or scenario
@@ -26,7 +26,7 @@ class Platform
     void haptic(uint32_t kind);
     uint32_t haptics() const { return haptics_; }
 
-  private:
+private:
     std::string path_for(const std::string& name) const;
     bool headless_ = true;
     std::string save_dir_;

@@ -19,7 +19,7 @@ std::string pad_names();
 
 class Gamepads
 {
-  public:
+public:
     ~Gamepads();
     void added(uint32_t joystick_id);
     void removed(uint32_t joystick_id);
@@ -29,7 +29,7 @@ class Gamepads
     void simulate(bool left, GamicVec2 v);    // headless: a stick held at v until changed
     size_t count() const { return pads_.size(); }
 
-  private:
+private:
     std::vector<void*> pads_; // SDL_Gamepad*
     GamicVec2 sim_left_{0, 0}, sim_right_{0, 0};
 };

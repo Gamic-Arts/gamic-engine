@@ -14,7 +14,7 @@ constexpr int kGestureBack = 2000; // the action code of "Gesture:Back" (codes >
 
 class BackSwipe
 {
-  public:
+public:
     // One tick: the sampled pointer (virtual px), whether it is down (and was), the screen's width and its
     // left safe inset. True the tick a swipe completes.
     bool update(Vec2 pointer, bool down, bool was_down, float width, float safe_left);
@@ -23,7 +23,7 @@ class BackSwipe
     Vec2 at() const { return at_; }                            // the finger
     float shown() const { return shown_; }                     // the indicator's eased visibility, 0..1
 
-  private:
+private:
     enum class State
     {
         Idle,

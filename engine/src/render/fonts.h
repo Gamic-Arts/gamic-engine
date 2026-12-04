@@ -21,7 +21,7 @@ class Renderer;
 
 class Fonts
 {
-  public:
+public:
     Fonts();
     ~Fonts();
     // `atlas_texture` is a texture id reserved for the atlas (Assets::reserve_texture).
@@ -38,7 +38,7 @@ class Fonts
     // A font for glyphs a text's own font lacks (Japanese, Korean): tried in the order added
     void add_fallback(const std::string& full_path);
 
-  private:
+private:
     struct Glyph
     {
         float u0, v0, u1, v1; // atlas uv

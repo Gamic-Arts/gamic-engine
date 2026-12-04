@@ -60,7 +60,7 @@ enum ExitCode : int
 
 class App
 {
-  public:
+public:
     std::string language() const;               // the device's (or the scenario's "locale")
     bool set_language(const std::string& lang); // loads i18n/<lang>.json, re-translates UI documents
     const I18n& i18n() const { return i18n_; }
@@ -130,7 +130,7 @@ class App
         return true;
     }
 
-  private:
+private:
     // spring bones (assets/skeleton.h): their state per drawn entity, and the sim time of the last render
     std::unordered_map<uint64_t, SpringState> springs_;
     std::vector<std::string> game_cmds_pending_, game_cmds_;

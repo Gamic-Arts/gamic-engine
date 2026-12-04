@@ -9,7 +9,7 @@ namespace gamic {
 
 class I18n
 {
-  public:
+public:
     // Loads i18n/<lang>.json under assets_dir; "" or "en" clears (the source text). False (and cleared) if
     // missing.
     bool set_language(const std::string& assets_dir, const std::string& lang, std::string* error);
@@ -21,7 +21,7 @@ class I18n
     bool translate(const std::string& in, std::string& out) const;
     size_t size() const { return table_.size(); }
 
-  private:
+private:
     std::string lang_;
     std::unordered_map<std::string, std::string> table_;
 };

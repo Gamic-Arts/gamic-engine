@@ -12,7 +12,7 @@ namespace gamic {
 
 class DebugServer
 {
-  public:
+public:
     ~DebugServer();
     bool start(int port, std::string* error);
     void stop();
@@ -28,7 +28,7 @@ class DebugServer
     std::vector<Request> poll();
     void reply(int client, const nlohmann::json& response);
 
-  private:
+private:
     struct Client
     {
         int fd;

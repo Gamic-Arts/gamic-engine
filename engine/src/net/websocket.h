@@ -37,7 +37,7 @@ struct WsConnection
 
 class WebSockets
 {
-  public:
+public:
     WebSockets() = default;
     ~WebSockets();
     WebSockets(const WebSockets&) = delete;
@@ -53,7 +53,7 @@ class WebSockets
     void close_all();
     size_t count() const { return conns_.size(); }
 
-  private:
+private:
     std::shared_ptr<WsConnection> find(uint32_t id);
     std::map<uint32_t, std::shared_ptr<WsConnection>> conns_;
     uint32_t next_ = 1;

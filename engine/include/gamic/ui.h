@@ -65,7 +65,7 @@ struct Style
 
 class Ui
 {
-  public:
+public:
     enum class Mode
     {
         Input,
@@ -200,7 +200,7 @@ class Ui
         return {inner, spacing, inner.y};
     }
 
-  private:
+private:
     const GamicEngineAPI* api_;
     float w_, h_;
     Mode mode_;

@@ -57,7 +57,7 @@ inline Text format(const char* fmt, ...)
 // Named actions from assets/config/input.json.
 class Input
 {
-  public:
+public:
     explicit Input(const GamicEngineAPI* api) : api_(api) {}
 
     bool down(const char* action) const { return api_->action_down(action_id(action)); }
@@ -113,7 +113,7 @@ class Input
     }
     static bool is(const GamicInputEvent& e, const char* action) { return e.action == action_id(action); }
 
-  private:
+private:
     const GamicEngineAPI* api_;
 };
 
@@ -140,7 +140,7 @@ namespace detail {
 // World access shared by Game (read/write) and View (read-only).
 template <bool Mutable> class WorldAccess
 {
-  public:
+public:
     template <class T> using Ref = std::conditional_t<Mutable, T, const T>;
 
     explicit WorldAccess(const GamicEngineAPI* api) : api_(api) {}
@@ -193,7 +193,7 @@ template <bool Mutable> class WorldAccess
         api_->log(GAMIC_LOG_INFO, buf);
     }
 
-  protected:
+protected:
     const GamicEngineAPI* api_;
 };
 } // namespace detail
@@ -207,7 +207,7 @@ struct Insets
 // Passed to init / update / on_reload: simulate, change the world, play sounds.
 class Game : public detail::WorldAccess<true>
 {
-  public:
+public:
     Game(const GamicEngineAPI* api, const GamicFrameInfo* frame, const GamicInitInfo* init = nullptr)
         : WorldAccess(api), input(api), tick(frame ? frame->tick : 0),
           dt(frame ? static_cast<float>(frame->dt) : 0.0f), time(frame ? frame->time : 0.0),
@@ -652,14 +652,14 @@ class Game : public detail::WorldAccess<true>
                                                                                  safe.right, safe.bottom);
     }
 
-  private:
+private:
     const GamicInitInfo* init_;
 };
 
 // Passed to render: read the world, draw HUD and debug lines. Cannot change components.
 class View : public detail::WorldAccess<false>
 {
-  public:
+public:
     View(const GamicEngineAPI* api, const GamicRenderInfo* info)
         : WorldAccess(api), alpha(info->alpha), width(info->width), height(info->height),
           safe{info->safe_left, info->safe_top, info->safe_right, info->safe_bottom}, dt(info->dt),

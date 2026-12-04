@@ -54,7 +54,7 @@ enum class UiNav
 
 class UiSystem
 {
-  public:
+public:
     // Typing (per tick like the pointer, so scenarios can script it): text for the focused text field, and
     // its editing keys. text_focused: a text <input> or <textarea> has focus (the app turns the OS keyboard
     // on and stops reading game actions from the keyboard meanwhile).
@@ -110,7 +110,7 @@ class UiSystem
 
     struct Impl;
 
-  private:
+private:
     struct Doc
     {
         std::string path;

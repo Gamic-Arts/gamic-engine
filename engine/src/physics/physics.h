@@ -18,7 +18,7 @@ namespace gamic {
 
 class PhysicsWorld
 {
-  public:
+public:
     PhysicsWorld();
     ~PhysicsWorld();
     PhysicsWorld(const PhysicsWorld&) = delete;
@@ -35,7 +35,7 @@ class PhysicsWorld
     using LineFn = std::function<void(Vec3, Vec3, GamicColor)>;
     void debug_draw(World& world, const LineFn& line) const; // collider wireframes from components
 
-  private:
+private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

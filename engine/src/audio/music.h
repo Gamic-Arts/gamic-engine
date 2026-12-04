@@ -18,7 +18,7 @@ class Audio;
 
 class Music
 {
-  public:
+public:
     Music();
     ~Music();
     void attach(Audio* audio) { audio_ = audio; }
@@ -47,7 +47,7 @@ class Music
     void sync(double clock, bool hold);
     nlohmann::json status(uint64_t tick, double dt) const;
 
-  private:
+private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     Audio* audio_ = nullptr;

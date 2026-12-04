@@ -18,7 +18,7 @@ namespace gamic {
 
 class DragScroll
 {
-  public:
+public:
     // Call after the pointer move has been sent to the context. Returns true when the pointer's button
     // events must not reach RmlUi this tick (the press became a scroll).
     bool update(Rml::Context* ctx, Vec2 pointer, bool down, bool was_down);
@@ -26,10 +26,10 @@ class DragScroll
     // - past the bottom), for dumps.
     const Rml::Element* stretched(float* amount) const;
 
-  private:
+private:
     struct State;
     State* s_ = nullptr; // lazily created (keeps RmlUi types out of the header)
-  public:
+public:
     ~DragScroll();
 };
 

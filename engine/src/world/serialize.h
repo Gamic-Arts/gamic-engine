@@ -23,7 +23,7 @@ std::string utf8_clean(const std::string& s);
 
 class AssetResolver
 {
-  public:
+public:
     virtual ~AssetResolver() = default;
     // kind is GAMIC_FIELD_MESH / TEXTURE / SOUND / MATERIAL. Returns 0 and sets error on failure.
     virtual uint32_t resolve(GamicFieldType kind, const std::string& path, std::string* error) = 0;
@@ -32,7 +32,7 @@ class AssetResolver
 
 class Serializer
 {
-  public:
+public:
     Serializer(World& world, AssetResolver& assets, std::string assets_dir)
         : world_(world), assets_(assets), assets_dir_(std::move(assets_dir))
     {}
@@ -63,7 +63,7 @@ class Serializer
 
     bool read_json_file(const std::string& rel_path, nlohmann::json& out, std::string* error) const;
 
-  private:
+private:
     // Merges prefab chains into one components object (later keys override).
     bool resolve_entity_desc(const nlohmann::json& desc, nlohmann::json& components, std::string& name,
                              std::string* error, int depth) const;

@@ -130,7 +130,7 @@ void write_value(const FieldInfo& f, uint8_t* p, const Rml::Variant& v)
 // One element of a field: a scalar, or element i of an array. The variable pointer carries i + 1.
 class ElementDef final : public Rml::VariableDefinition
 {
-  public:
+public:
     ElementDef(FieldInfo f, std::vector<uint8_t>* state)
         : VariableDefinition(Rml::DataVariableType::Scalar), field_(std::move(f)), state_(state)
     {}
@@ -146,7 +146,7 @@ class ElementDef final : public Rml::VariableDefinition
     }
     static void* index_ptr(uint32_t i) { return reinterpret_cast<void*>(static_cast<uintptr_t>(i) + 1); }
 
-  private:
+private:
     uint8_t* at(void* ptr) const
     {
         const auto i = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(ptr) - 1);
@@ -158,7 +158,7 @@ class ElementDef final : public Rml::VariableDefinition
 
 class ArrayDef final : public Rml::VariableDefinition
 {
-  public:
+public:
     ArrayDef(ElementDef* element, uint32_t count)
         : VariableDefinition(Rml::DataVariableType::Array), element_(element), count_(count)
     {}
@@ -172,7 +172,7 @@ class ArrayDef final : public Rml::VariableDefinition
         return Rml::DataVariable(element_, ElementDef::index_ptr(static_cast<uint32_t>(a.index)));
     }
 
-  private:
+private:
     ElementDef* element_;
     uint32_t count_;
 };

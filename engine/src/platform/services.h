@@ -76,7 +76,7 @@ struct ServicesSim
 // A native backend (one per platform); the Services front keeps the state games poll.
 class ServicesBackend
 {
-  public:
+public:
     virtual ~ServicesBackend() = default;
     virtual void start(class Services&) {
     } // at init: the states the platform already knows (a permission given before)
@@ -101,7 +101,7 @@ std::unique_ptr<ServicesBackend> make_services_backend(); // the platform's (ser
 
 class Services
 {
-  public:
+public:
     Services();
     ~Services();
     void init(bool headless, const ServicesSim& sim);
@@ -166,7 +166,7 @@ class Services
     void set_notify(NotifyPermission n) { notify_ = n; }
     void cloud_changed() { ++cloud_changes_; }
 
-  private:
+private:
     struct Ad
     {
         AdStatus status = AdStatus::None;

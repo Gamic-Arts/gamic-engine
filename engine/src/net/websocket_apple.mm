@@ -8,7 +8,7 @@
 @end
 
 @implementation GamicWsDelegate {
-  @public
+@public
     std::weak_ptr<gamic::WsConnection> conn;
 }
 - (void)URLSession:(NSURLSession*)session

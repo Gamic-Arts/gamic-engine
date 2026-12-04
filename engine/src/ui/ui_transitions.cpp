@@ -1,3 +1,4 @@
+// Enter / leave transitions for UI documents and pop-ups (see ui_transitions.h for the behavior).
 #include "ui/ui_transitions.h"
 
 #pragma clang diagnostic push
@@ -11,181 +12,217 @@
 namespace gamic {
 
 namespace {
-constexpr const char* kEnter = "ui-enter";
-constexpr const char* kLeave = "ui-leave";
+constexpr const char* kEnterClass = "ui-enter";
+constexpr const char* kLeaveClass = "ui-leave";
 
-void walk(Rml::Element* e, const std::function<void(Rml::Element*)>& f)
+// Calls visit on element and every element below it, parents before children.
+void walk(Rml::Element* element, const std::function<void(Rml::Element*)>& visit)
 {
-    f(e);
-    for (int i = 0; i < e->GetNumChildren(); ++i)
+    visit(element);
+    for (int i = 0; i < element->GetNumChildren(); ++i)
     {
-        walk(e->GetChild(i), f);
+        walk(element->GetChild(i), visit);
     }
 }
 
-bool has_transitions(Rml::Element* e)
+bool has_transitions(Rml::Element* element)
 {
-    const Rml::TransitionList* t = e->GetComputedValues().transition();
-    return t && !t->none;
+    const Rml::TransitionList* list = element->GetComputedValues().transition();
+    return list && !list->none;
 }
 
-void update_doc(Rml::Element* e)
+// Applies pending style changes now, so the next change starts from them.
+void update_document(Rml::Element* element)
 {
-    if (Rml::ElementDocument* doc = e->GetOwnerDocument())
+    if (Rml::ElementDocument* document = element->GetOwnerDocument())
     {
-        doc->UpdateDocument();
+        document->UpdateDocument();
     }
 }
 
-// Runs f with every transition in e's subtree switched off, so a style change inside it jumps instead of
-// animating (RmlUi animates a change whenever the element has a `transition`, including the one into
-// .ui-enter)
-void without_transitions(Rml::Element* e, const std::function<void()>& f)
+// The element's own inline value of a property, if it has one (not one it inherits or gets from a style
+// sheet).
+std::optional<Rml::Property> inline_property(Rml::Element* element, Rml::PropertyId id)
+{
+    const Rml::Property* property = element->GetLocalProperty(id);
+    return property ? std::optional<Rml::Property>(*property) : std::nullopt;
+}
+
+// Puts back an inline value saved with inline_property, or removes the property when there was none.
+void restore_property(Rml::Element* element, Rml::PropertyId id, const std::optional<Rml::Property>& saved)
+{
+    if (saved)
+    {
+        element->SetProperty(id, *saved);
+    }
+    else
+    {
+        element->RemoveProperty(id);
+    }
+}
+
+// Runs change with every transition in element's subtree switched off, so the style change jumps instead of
+// animating. RmlUi animates any change on an element that has a `transition`, including the one into
+// .ui-enter.
+void without_transitions(Rml::Element* element, const std::function<void()>& change)
 {
     struct Saved
     {
-        Rml::Element* el;
-        std::optional<Rml::Property> own;
+        Rml::Element* element;
+        std::optional<Rml::Property> transition;
     };
     std::vector<Saved> saved;
-    walk(e, [&](Rml::Element* x)
+    walk(element, [&](Rml::Element* child)
     {
-        if (!has_transitions(x))
+        if (has_transitions(child))
         {
-            return;
+            saved.push_back({child, inline_property(child, Rml::PropertyId::Transition)});
+            child->SetProperty("transition", "none");
         }
-        const Rml::Property* p = x->GetLocalProperty(Rml::PropertyId::Transition);
-        saved.push_back({x, p ? std::optional<Rml::Property>(*p) : std::nullopt});
-        x->SetProperty("transition", "none");
     });
-    f();
-    update_doc(e);
-    for (const Saved& s : saved)
+    change();
+    update_document(element);
+    for (const Saved& entry : saved)
     {
-        if (s.own)
-        {
-            s.el->SetProperty(Rml::PropertyId::Transition, *s.own);
-        }
-        else
-        {
-            s.el->RemoveProperty(Rml::PropertyId::Transition);
-        }
+        restore_property(entry.element, Rml::PropertyId::Transition, entry.transition);
     }
-    update_doc(e);
+    update_document(element);
 }
 
-// The transitioned properties in e's subtree and their values now
+// The current values of every transitioned property in an element's subtree. Comparing them after a class
+// change tells which transitions that change starts.
 struct Snapshot
 {
     struct Item
     {
-        Rml::Element* el;
-        Rml::PropertyId id;
-        float run; // its transition: duration + delay (s)
+        Rml::Element* element;
+        Rml::PropertyId property;
+        float seconds; // how long its transition runs: duration + delay
         Rml::String value;
     };
     std::vector<Item> items;
-    static Snapshot of(Rml::Element* e)
+
+    static Snapshot of(Rml::Element* root)
     {
-        static const Rml::PropertyId kAll[] = {Rml::PropertyId::Opacity, Rml::PropertyId::Transform,
-                                               Rml::PropertyId::Left,    Rml::PropertyId::Top,
-                                               Rml::PropertyId::Right,   Rml::PropertyId::Bottom,
-                                               Rml::PropertyId::Width,   Rml::PropertyId::Height,
-                                               Rml::PropertyId::Color,   Rml::PropertyId::BackgroundColor};
-        Snapshot s;
-        walk(e, [&](Rml::Element* x)
+        // `transition: all` covers every animatable property; these are the ones UI styles animate
+        static const Rml::PropertyId kAnimatable[] = {
+            Rml::PropertyId::Opacity, Rml::PropertyId::Transform,
+            Rml::PropertyId::Left,    Rml::PropertyId::Top,
+            Rml::PropertyId::Right,   Rml::PropertyId::Bottom,
+            Rml::PropertyId::Width,   Rml::PropertyId::Height,
+            Rml::PropertyId::Color,   Rml::PropertyId::BackgroundColor};
+        Snapshot snapshot;
+        walk(root, [&](Rml::Element* element)
         {
-            if (!has_transitions(x))
+            if (!has_transitions(element))
             {
                 return;
             }
-            const Rml::TransitionList* list = x->GetComputedValues().transition();
-            for (const Rml::Transition& t : list->transitions)
+            const Rml::TransitionList* list = element->GetComputedValues().transition();
+            for (const Rml::Transition& transition : list->transitions)
             {
-                const float run = t.duration + t.delay;
-                auto add = [&](Rml::PropertyId id)
+                const float seconds = transition.duration + transition.delay;
+                auto add = [&](Rml::PropertyId property)
                 {
-                    const Rml::Property* p = x->GetProperty(id);
-                    s.items.push_back({x, id, run, p ? p->ToString() : Rml::String()});
+                    snapshot.items.push_back({element, property, seconds, value_of(element, property)});
                 };
                 if (list->all)
                 {
-                    for (Rml::PropertyId id : kAll)
+                    for (Rml::PropertyId property : kAnimatable)
                     {
-                        add(id);
+                        add(property);
                     }
                 }
                 else
                 {
-                    add(t.id);
+                    add(transition.id);
                 }
             }
         });
-        return s;
+        return snapshot;
     }
-    // the longest transition among the properties that differ in `after` (same elements, restyled)
+
+    // The longest transition among the properties whose value differs from the snapshot now.
     float longest_changed() const
     {
-        float best = 0;
-        for (const Item& i : items)
+        float longest = 0;
+        for (const Item& item : items)
         {
-            const Rml::Property* p = i.el->GetProperty(i.id);
-            if ((p ? p->ToString() : Rml::String()) != i.value)
+            if (value_of(item.element, item.property) != item.value)
             {
-                best = std::max(best, i.run);
+                longest = std::max(longest, item.seconds);
             }
         }
-        return best;
+        return longest;
+    }
+
+    static Rml::String value_of(Rml::Element* element, Rml::PropertyId property)
+    {
+        const Rml::Property* value = element->GetProperty(property);
+        return value ? value->ToString() : Rml::String();
     }
 };
 
-bool truthy(const Rml::Variant* v)
+// Whether a `show` attribute's value means shown: anything but empty, "0" or "false".
+bool truthy(const Rml::Variant* value)
 {
-    if (!v)
+    if (!value)
     {
         return false;
     }
-    const Rml::String s = v->Get<Rml::String>();
-    return !(s.empty() || s == "0" || s == "false");
+    const Rml::String text = value->Get<Rml::String>();
+    return !(text.empty() || text == "0" || text == "false");
 }
 } // namespace
 
+// A document or pop-up the transitions know about.
 struct UiTransitions::Track
 {
-    Rml::ObserverPtr<Rml::Element> el;
-    bool is_doc = false;
-    bool shown = false;                       // what the game wants
-    bool leaving = false;                     // on its way out
-    double end = 0;                           // when the leave has run
-    std::optional<Rml::Property> own_pointer; // its inline pointer-events before the leave
+    Rml::ObserverPtr<Rml::Element> element;
+    bool is_document = false;
+    bool shown = false;                          // what the game wants
+    bool leaving = false;                        // on its way out
+    double leave_end = 0;                        // when the leave transition has run (UI clock, seconds)
+    std::optional<Rml::Property> pointer_events; // its inline pointer-events before the leave
 };
 
 UiTransitions::UiTransitions() : tracks_(new std::vector<Track>())
 {}
+
 UiTransitions::~UiTransitions()
 {
     delete tracks_;
 }
 
-UiTransitions::Track* UiTransitions::find(const Rml::Element* e)
+UiTransitions::Track* UiTransitions::find(const Rml::Element* element)
 {
-    for (Track& t : *tracks_)
+    for (Track& track : *tracks_)
     {
-        if (t.el.get() == e)
+        if (track.element.get() == element)
         {
-            return &t;
+            return &track;
         }
     }
     return nullptr;
 }
 
-bool UiTransitions::leaving(const Rml::Element* e) const
+UiTransitions::Track& UiTransitions::find_or_add(Rml::Element* element, bool is_document, bool shown)
 {
-    for (const Track& t : *tracks_)
+    if (Track* track = find(element))
     {
-        if (t.el.get() == e)
+        return *track;
+    }
+    tracks_->push_back({element->GetObserverPtr(), is_document, shown, false, 0, std::nullopt});
+    return tracks_->back();
+}
+
+bool UiTransitions::leaving(const Rml::Element* element) const
+{
+    for (const Track& track : *tracks_)
+    {
+        if (track.element.get() == element)
         {
-            return t.leaving;
+            return track.leaving;
         }
     }
     return false;
@@ -196,178 +233,155 @@ void UiTransitions::forget()
     tracks_->clear();
 }
 
-void UiTransitions::enter(Rml::Element* e)
+void UiTransitions::enter(Rml::Element* element)
 {
-    // the .ui-enter style without animating into it, then its normal style with: the transitions run from
-    // there
-    without_transitions(e, [&] { e->SetClass(kEnter, true); });
-    e->SetClass(kEnter, false);
+    // jump to the .ui-enter style, then drop the class: the transitions animate from there to the normal
+    // style
+    without_transitions(element, [&] { element->SetClass(kEnterClass, true); });
+    element->SetClass(kEnterClass, false);
 }
 
-void UiTransitions::leave(Rml::Element* e, bool is_doc, double now)
+void UiTransitions::leave(Rml::Element* element, bool is_document, double now)
 {
-    Track* t = find(e);
-    if (!t)
+    Track& track = find_or_add(element, is_document, false);
+    track.pointer_events = inline_property(element, Rml::PropertyId::PointerEvents);
+    element->SetProperty("pointer-events", "none"); // something on its way out takes no taps
+
+    // How long the leave takes. Only transitions of properties that .ui-leave changes count: a button's hover
+    // fade must not hold up a document that has no leave style. Try the class without animating and compare.
+    const Snapshot before = Snapshot::of(element);
+    without_transitions(element, [&] { element->SetClass(kLeaveClass, true); });
+    const float seconds = before.longest_changed();
+    without_transitions(element, [&] { element->SetClass(kLeaveClass, false); });
+
+    element->SetClass(kLeaveClass, true); // now for real, animated
+    update_document(element);
+    track.leaving = true;
+    track.leave_end = now + seconds;
+    if (seconds <= 0)
     {
-        tracks_->push_back({e->GetObserverPtr(), is_doc, false, false, 0, std::nullopt});
-        t = &tracks_->back();
-    }
-    const Rml::Property* p = e->GetLocalProperty(Rml::PropertyId::PointerEvents);
-    t->own_pointer = p ? std::optional<Rml::Property>(*p) : std::nullopt;
-    e->SetProperty("pointer-events", "none"); // a pop-up on its way out takes no taps
-    // how long the leave takes: only transitions whose property .ui-leave changes count (a button's hover
-    // fade in a document without leave styles must not hold the document up): try the class without
-    // animating, compare
-    const Snapshot before = Snapshot::of(e);
-    float run = 0;
-    without_transitions(e, [&] { e->SetClass(kLeave, true); });
-    run = before.longest_changed();
-    without_transitions(e, [&] { e->SetClass(kLeave, false); });
-    e->SetClass(kLeave, true); // now with its transitions
-    update_doc(e);
-    t->leaving = true;
-    t->end = now + run;
-    if (run <= 0)
-    {
-        finish(*t);
+        finish(track);
     }
 }
 
-void UiTransitions::finish(Track& t)
+void UiTransitions::cancel_leave(Track& track)
 {
-    Rml::Element* e = t.el.get();
-    t.leaving = false;
-    if (!e)
+    Rml::Element* element = track.element.get();
+    track.leaving = false;
+    element->SetClass(kLeaveClass, false); // it animates back from wherever the leave got to
+    restore_property(element, Rml::PropertyId::PointerEvents, track.pointer_events);
+}
+
+void UiTransitions::finish(Track& track)
+{
+    Rml::Element* element = track.element.get();
+    track.leaving = false;
+    if (!element)
     {
         return;
     }
-    without_transitions(e, [&]
+    without_transitions(element, [&]
     {
-        e->SetClass(kLeave, false);
-        if (t.own_pointer)
+        element->SetClass(kLeaveClass, false);
+        restore_property(element, Rml::PropertyId::PointerEvents, track.pointer_events);
+        if (track.is_document)
         {
-            e->SetProperty(Rml::PropertyId::PointerEvents, *t.own_pointer);
+            static_cast<Rml::ElementDocument*>(element)->Hide();
         }
         else
         {
-            e->RemoveProperty(Rml::PropertyId::PointerEvents);
-        }
-        if (t.is_doc)
-        {
-            static_cast<Rml::ElementDocument*>(e)->Hide();
-        }
-        else
-        {
-            e->SetProperty("display", "none");
+            element->SetProperty("display", "none");
         }
     });
 }
 
-void UiTransitions::show_document(Rml::Element* el, bool visible, double now)
+void UiTransitions::show_document(Rml::Element* element, bool visible, double now)
 {
-    auto* doc = static_cast<Rml::ElementDocument*>(el);
-    Track* t = find(doc);
-    if (!t)
-    {
-        tracks_->push_back({doc->GetObserverPtr(), true, false, false, 0, std::nullopt});
-        t = &tracks_->back();
-    }
-    t->shown = visible;
+    auto* document = static_cast<Rml::ElementDocument*>(element);
+    Track& track = find_or_add(document, true, false);
+    track.shown = visible;
     if (visible)
     {
-        if (t->leaving)
-        { // back before it was gone: it animates back from where it is
-            t->leaving = false;
-            doc->SetClass(kLeave, false);
-            if (t->own_pointer)
-            {
-                doc->SetProperty(Rml::PropertyId::PointerEvents, *t->own_pointer);
-            }
-            else
-            {
-                doc->RemoveProperty(Rml::PropertyId::PointerEvents);
-            }
-        }
-        else if (!doc->IsVisible())
+        if (track.leaving)
         {
-            doc->Show();
-            enter(doc);
+            cancel_leave(track);
+        }
+        else if (!document->IsVisible())
+        {
+            document->Show();
+            enter(document);
         }
     }
-    else if (doc->IsVisible() && !t->leaving)
+    else if (document->IsVisible() && !track.leaving)
     {
-        leave(doc, true, now);
+        leave(document, true, now);
     }
 }
 
-void UiTransitions::update(Rml::Context* ctx, double now)
+void UiTransitions::update(Rml::Context* context, double now)
 {
-    for (Track& t : *tracks_)
+    for (Track& track : *tracks_)
     {
-        if (t.leaving && now >= t.end)
+        if (track.leaving && now >= track.leave_end)
         {
-            finish(t);
+            finish(track);
         }
     }
-    // pop-ups: elements with a `show` attribute (data-attr-show) in the shown documents
-    for (int i = 0; i < ctx->GetNumDocuments(); ++i)
+    for (int i = 0; i < context->GetNumDocuments(); ++i)
     {
-        Rml::ElementDocument* doc = ctx->GetDocument(i);
-        if (!doc || !doc->IsVisible())
+        Rml::ElementDocument* document = context->GetDocument(i);
+        if (document && document->IsVisible())
+        {
+            update_popups(document, now);
+        }
+    }
+    std::erase_if(*tracks_, [](const Track& track) { return !track.element; });
+}
+
+void UiTransitions::update_popups(Rml::ElementDocument* document, double now)
+{
+    // pop-ups: elements with a `show` attribute (data-attr-show="expr")
+    std::vector<Rml::Element*> popups;
+    walk(document, [&](Rml::Element* element)
+    {
+        if (element != document && element->GetAttribute("show"))
+        {
+            popups.push_back(element);
+        }
+    });
+    for (Rml::Element* popup : popups)
+    {
+        const bool want = truthy(popup->GetAttribute("show"));
+        Track* track = find(popup);
+        if (!track)
+        {
+            // first seen: take it as it is now, without animating
+            find_or_add(popup, false, want);
+            if (!want)
+            {
+                popup->SetProperty("display", "none");
+            }
+            continue;
+        }
+        if (want == track->shown)
         {
             continue;
         }
-        std::vector<Rml::Element*> found;
-        walk(doc, [&](Rml::Element* x)
+        track->shown = want;
+        if (want && track->leaving)
         {
-            if (x != doc && x->GetAttribute("show"))
-            {
-                found.push_back(x);
-            }
-        });
-        for (Rml::Element* x : found)
+            cancel_leave(*track);
+        }
+        else if (want)
         {
-            const bool want = truthy(x->GetAttribute("show"));
-            Track* t = find(x);
-            if (!t)
-            { // first seen: as it is now, no animation
-                tracks_->push_back({x->GetObserverPtr(), false, want, false, 0, std::nullopt});
-                if (!want)
-                {
-                    x->SetProperty("display", "none");
-                }
-                continue;
-            }
-            if (want == t->shown)
-            {
-                continue;
-            }
-            t->shown = want;
-            if (want && t->leaving)
-            {
-                t->leaving = false;
-                x->SetClass(kLeave, false);
-                if (t->own_pointer)
-                {
-                    x->SetProperty(Rml::PropertyId::PointerEvents, *t->own_pointer);
-                }
-                else
-                {
-                    x->RemoveProperty(Rml::PropertyId::PointerEvents);
-                }
-            }
-            else if (want)
-            {
-                x->RemoveProperty(Rml::PropertyId::Display);
-                enter(x);
-            }
-            else
-            {
-                leave(x, false, now);
-            }
+            popup->RemoveProperty(Rml::PropertyId::Display);
+            enter(popup);
+        }
+        else
+        {
+            leave(popup, false, now);
         }
     }
-    std::erase_if(*tracks_, [](const Track& t) { return !t.el; });
 }
 
 } // namespace gamic

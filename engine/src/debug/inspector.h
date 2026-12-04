@@ -35,7 +35,7 @@ struct InspectorContext
 
 class Inspector
 {
-  public:
+public:
     bool init(SDL_Window* window, const wgpu::Device& device, wgpu::TextureFormat swapchain_format);
     void shutdown();
     bool process_event(const SDL_Event& e); // true if ImGui wants the input
@@ -50,7 +50,7 @@ class Inspector
     void build(InspectorContext& ctx);              // call once per frame (between game render and end_frame)
     void draw(const wgpu::RenderPassEncoder& pass); // inside the window pass, after the game image
 
-  private:
+private:
     bool edit_field(const FieldInfo& f, uint8_t* base, Serializer& s);
     bool ready_ = false;
     bool visible_ = false;

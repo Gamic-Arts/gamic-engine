@@ -1,3 +1,4 @@
+// Sound playback through miniaudio: sound files, generated samples and looping background music.
 #include "audio/audio.h"
 
 #include "core/log.h"
@@ -9,29 +10,69 @@
 
 namespace gamic {
 
+namespace {
+constexpr float kMaxVolume = 4.0f; // volumes above 1 amplify; this caps them before they clip badly
+
+bool valid_samples(const float* samples, uint32_t frames, uint32_t channels, uint32_t rate)
+{
+    return samples && frames > 0 && channels > 0 && channels <= 2 && rate > 0;
+}
+} // namespace
+
 struct Audio::Impl
 {
+    // a sound made from samples: the buffer it reads (a copy of the samples) and the sound that plays it
+    struct Generated
+    {
+        ma_audio_buffer buffer{};
+        ma_sound sound{};
+    };
+    // a looping music track; old ones fade out and are released once stopped
+    struct Track
+    {
+        Generated audio;
+        bool fading = false;
+    };
+
     ma_context context{};
     ma_engine engine{};
     bool context_ready = false;
     bool ready = false;
-    std::list<ma_sound> voices;
-    struct Generated
-    { // a sound made from samples: the buffer it reads and the sound that plays it
-        ma_audio_buffer buffer{};
-        ma_sound sound{};
-    };
+    std::list<ma_sound> voices; // sound files playing
     std::list<Generated> generated;
-    struct Bgm
-    { // a looping music track; old ones fade out and are released once stopped
-        Generated g;
-        bool fading = false;
-    };
-    std::list<Bgm> bgm;
+    std::list<Track> tracks;
+
+    // Copies the samples into generated and makes a sound that plays them. False (nothing to release) on
+    // failure.
+    bool create(Generated& generated_sound, const float* samples, uint32_t frames, uint32_t channels,
+                uint32_t rate)
+    {
+        ma_audio_buffer_config config =
+            ma_audio_buffer_config_init(ma_format_f32, channels, frames, samples, nullptr);
+        config.sampleRate = rate;
+        if (ma_audio_buffer_init_copy(&config, &generated_sound.buffer) != MA_SUCCESS)
+        {
+            return false;
+        }
+        if (ma_sound_init_from_data_source(&engine, &generated_sound.buffer, 0, nullptr,
+                                           &generated_sound.sound) != MA_SUCCESS)
+        {
+            ma_audio_buffer_uninit(&generated_sound.buffer);
+            return false;
+        }
+        return true;
+    }
+
+    static void release(Generated& generated_sound)
+    {
+        ma_sound_uninit(&generated_sound.sound);
+        ma_audio_buffer_uninit(&generated_sound.buffer);
+    }
 };
 
 Audio::Audio() : impl_(std::make_unique<Impl>())
 {}
+
 Audio::~Audio()
 {
     shutdown();
@@ -45,13 +86,13 @@ bool Audio::init(bool enabled)
     }
     // iOS: the Playback session category plays with the silent switch on (games are mostly music) and
     // ignores other apps' audio routing quirks; other platforms ignore it.
-    ma_context_config cc = ma_context_config_init();
-    cc.coreaudio.sessionCategory = ma_ios_session_category_playback;
-    cc.coreaudio.sessionCategoryOptions = ma_ios_session_category_option_mix_with_others;
-    impl_->context_ready = ma_context_init(nullptr, 0, &cc, &impl_->context) == MA_SUCCESS;
-    ma_engine_config ec = ma_engine_config_init();
-    ec.pContext = impl_->context_ready ? &impl_->context : nullptr;
-    if (ma_engine_init(&ec, &impl_->engine) != MA_SUCCESS)
+    ma_context_config context_config = ma_context_config_init();
+    context_config.coreaudio.sessionCategory = ma_ios_session_category_playback;
+    context_config.coreaudio.sessionCategoryOptions = ma_ios_session_category_option_mix_with_others;
+    impl_->context_ready = ma_context_init(nullptr, 0, &context_config, &impl_->context) == MA_SUCCESS;
+    ma_engine_config engine_config = ma_engine_config_init();
+    engine_config.pContext = impl_->context_ready ? &impl_->context : nullptr;
+    if (ma_engine_init(&engine_config, &impl_->engine) != MA_SUCCESS)
     {
         GAMIC_WARN("audio", "no audio device; sounds disabled");
         if (impl_->context_ready)
@@ -73,21 +114,21 @@ void Audio::shutdown()
     {
         return;
     }
-    for (auto& v : impl_->voices)
+    for (ma_sound& voice : impl_->voices)
     {
-        ma_sound_uninit(&v);
+        ma_sound_uninit(&voice);
     }
-    for (auto& g : impl_->generated)
+    impl_->voices.clear();
+    for (Impl::Generated& generated : impl_->generated)
     {
-        ma_sound_uninit(&g.sound), ma_audio_buffer_uninit(&g.buffer);
+        Impl::release(generated);
     }
     impl_->generated.clear();
-    for (auto& b : impl_->bgm)
+    for (Impl::Track& track : impl_->tracks)
     {
-        ma_sound_uninit(&b.g.sound), ma_audio_buffer_uninit(&b.g.buffer);
+        Impl::release(track.audio);
     }
-    impl_->bgm.clear();
-    impl_->voices.clear();
+    impl_->tracks.clear();
     ma_engine_uninit(&impl_->engine);
     if (impl_->context_ready)
     {
@@ -106,56 +147,47 @@ void Audio::play(const std::string& full_path, float volume)
         return;
     }
     impl_->voices.emplace_back();
-    ma_sound& s = impl_->voices.back();
+    ma_sound& voice = impl_->voices.back();
     if (ma_sound_init_from_file(&impl_->engine, full_path.c_str(), MA_SOUND_FLAG_DECODE, nullptr, nullptr,
-                                &s) != MA_SUCCESS)
+                                &voice) != MA_SUCCESS)
     {
         GAMIC_ERROR("audio", "cannot play %s", full_path.c_str());
         impl_->voices.pop_back();
         return;
     }
-    ma_sound_set_volume(&s, std::clamp(volume, 0.0f, 4.0f));
-    ma_sound_start(&s);
+    ma_sound_set_volume(&voice, std::clamp(volume, 0.0f, kMaxVolume));
+    ma_sound_start(&voice);
 }
 
 void Audio::play_samples(const float* samples, uint32_t frames, uint32_t channels, uint32_t rate,
                          float volume, float pan)
 {
     ++plays_;
-    if (!impl_->ready || !samples || frames == 0 || channels == 0 || channels > 2 || rate == 0)
+    if (!impl_->ready || !valid_samples(samples, frames, channels, rate))
     {
         return;
     }
     impl_->generated.emplace_back();
-    auto& g = impl_->generated.back();
-    ma_audio_buffer_config bc =
-        ma_audio_buffer_config_init(ma_format_f32, channels, frames, samples, nullptr);
-    bc.sampleRate = rate;
-    if (ma_audio_buffer_init_copy(&bc, &g.buffer) != MA_SUCCESS)
+    Impl::Generated& generated = impl_->generated.back();
+    if (!impl_->create(generated, samples, frames, channels, rate))
     {
         impl_->generated.pop_back();
         return;
     }
-    if (ma_sound_init_from_data_source(&impl_->engine, &g.buffer, 0, nullptr, &g.sound) != MA_SUCCESS)
-    {
-        ma_audio_buffer_uninit(&g.buffer);
-        impl_->generated.pop_back();
-        return;
-    }
-    ma_sound_set_volume(&g.sound, std::clamp(volume, 0.0f, 4.0f));
-    ma_sound_set_pan(&g.sound, std::clamp(pan, -1.0f, 1.0f));
-    ma_sound_start(&g.sound);
+    ma_sound_set_volume(&generated.sound, std::clamp(volume, 0.0f, kMaxVolume));
+    ma_sound_set_pan(&generated.sound, std::clamp(pan, -1.0f, 1.0f));
+    ma_sound_start(&generated.sound);
 }
 
 void Audio::bgm_play(const std::string& name, const float* samples, uint32_t frames, uint32_t channels,
                      uint32_t rate, float volume, float fade_seconds)
 {
-    volume = std::clamp(volume, 0.0f, 4.0f);
+    volume = std::clamp(volume, 0.0f, kMaxVolume);
     const auto fade_ms = static_cast<ma_uint64>(std::max(0.0f, fade_seconds) * 1000.0f);
-    const bool stop = !samples || frames == 0 || channels == 0 || channels > 2 || rate == 0;
+    const bool stop = !valid_samples(samples, frames, channels, rate);
     if (!stop && name == bgm_name_)
-    { // already playing: just the volume
-        bgm_set_volume(volume);
+    {
+        bgm_set_volume(volume); // already playing: only the volume changes
         return;
     }
     bgm_name_ = stop ? "" : name;
@@ -164,37 +196,29 @@ void Audio::bgm_play(const std::string& name, const float* samples, uint32_t fra
     {
         return;
     }
-    for (auto& b : impl_->bgm)
+    for (Impl::Track& track : impl_->tracks)
     {
-        if (!b.fading)
+        if (!track.fading)
         {
-            b.fading = true, ma_sound_stop_with_fade_in_milliseconds(&b.g.sound, fade_ms);
+            track.fading = true;
+            ma_sound_stop_with_fade_in_milliseconds(&track.audio.sound, fade_ms);
         }
     }
     if (stop)
     {
         return;
     }
-    impl_->bgm.emplace_back();
-    Impl::Bgm& b = impl_->bgm.back();
-    ma_audio_buffer_config bc =
-        ma_audio_buffer_config_init(ma_format_f32, channels, frames, samples, nullptr);
-    bc.sampleRate = rate;
-    if (ma_audio_buffer_init_copy(&bc, &b.g.buffer) != MA_SUCCESS)
+    impl_->tracks.emplace_back();
+    Impl::Track& track = impl_->tracks.back();
+    if (!impl_->create(track.audio, samples, frames, channels, rate))
     {
-        impl_->bgm.pop_back();
+        impl_->tracks.pop_back();
         return;
     }
-    if (ma_sound_init_from_data_source(&impl_->engine, &b.g.buffer, 0, nullptr, &b.g.sound) != MA_SUCCESS)
-    {
-        ma_audio_buffer_uninit(&b.g.buffer);
-        impl_->bgm.pop_back();
-        return;
-    }
-    ma_sound_set_looping(&b.g.sound, MA_TRUE);
-    ma_sound_set_volume(&b.g.sound, volume);
-    ma_sound_set_fade_in_milliseconds(&b.g.sound, 0, 1, fade_ms);
-    ma_sound_start(&b.g.sound);
+    ma_sound_set_looping(&track.audio.sound, MA_TRUE);
+    ma_sound_set_volume(&track.audio.sound, volume);
+    ma_sound_set_fade_in_milliseconds(&track.audio.sound, 0, 1, fade_ms);
+    ma_sound_start(&track.audio.sound);
 }
 
 void Audio::bgm_set_volume(float volume)
@@ -203,12 +227,12 @@ void Audio::bgm_set_volume(float volume)
     {
         return;
     }
-    bgm_volume_ = std::clamp(volume, 0.0f, 4.0f);
-    for (auto& b : impl_->bgm)
+    bgm_volume_ = std::clamp(volume, 0.0f, kMaxVolume);
+    for (Impl::Track& track : impl_->tracks)
     {
-        if (!b.fading)
+        if (!track.fading)
         {
-            ma_sound_set_volume(&b.g.sound, bgm_volume_);
+            ma_sound_set_volume(&track.audio.sound, bgm_volume_);
         }
     }
 }
@@ -219,9 +243,10 @@ std::string Audio::device_name() const
     {
         return "";
     }
-    ma_device* dev = ma_engine_get_device(&impl_->engine);
+    ma_device* device = ma_engine_get_device(&impl_->engine);
     char name[256] = {};
-    if (dev && ma_device_get_name(dev, ma_device_type_playback, name, sizeof(name), nullptr) == MA_SUCCESS)
+    if (device &&
+        ma_device_get_name(device, ma_device_type_playback, name, sizeof(name), nullptr) == MA_SUCCESS)
     {
         return name;
     }
@@ -239,23 +264,23 @@ double Audio::output_latency() const
     {
         return 0;
     }
-    ma_device* dev = ma_engine_get_device(&impl_->engine);
-    if (!dev || dev->playback.internalSampleRate == 0)
+    ma_device* device = ma_engine_get_device(&impl_->engine);
+    if (!device || device->playback.internalSampleRate == 0)
     {
         return 0;
     }
-    return static_cast<double>(dev->playback.internalPeriodSizeInFrames) * dev->playback.internalPeriods /
-           dev->playback.internalSampleRate;
+    return static_cast<double>(device->playback.internalPeriodSizeInFrames) *
+           device->playback.internalPeriods / device->playback.internalSampleRate;
 }
 
 uint32_t Audio::active_voices() const
 {
-    uint32_t n = 0;
-    for (auto& v : impl_->voices)
+    uint32_t playing = 0;
+    for (ma_sound& voice : impl_->voices)
     {
-        n += ma_sound_is_playing(&v) ? 1u : 0u;
+        playing += ma_sound_is_playing(&voice) ? 1u : 0u;
     }
-    return n;
+    return playing;
 }
 
 void Audio::update()
@@ -264,44 +289,33 @@ void Audio::update()
     {
         return;
     }
-    for (auto it = impl_->generated.begin(); it != impl_->generated.end();)
+    std::erase_if(impl_->generated, [](Impl::Generated& generated)
     {
-        if (ma_sound_at_end(&it->sound))
+        if (!ma_sound_at_end(&generated.sound))
         {
-            ma_sound_uninit(&it->sound);
-            ma_audio_buffer_uninit(&it->buffer);
-            it = impl_->generated.erase(it);
+            return false;
         }
-        else
-        {
-            ++it;
-        }
-    }
-    for (auto it = impl_->bgm.begin(); it != impl_->bgm.end();)
+        Impl::release(generated);
+        return true;
+    });
+    std::erase_if(impl_->tracks, [](Impl::Track& track)
     {
-        if (it->fading && !ma_sound_is_playing(&it->g.sound))
+        if (!track.fading || ma_sound_is_playing(&track.audio.sound))
         {
-            ma_sound_uninit(&it->g.sound);
-            ma_audio_buffer_uninit(&it->g.buffer);
-            it = impl_->bgm.erase(it);
+            return false;
         }
-        else
-        {
-            ++it;
-        }
-    }
-    for (auto it = impl_->voices.begin(); it != impl_->voices.end();)
+        Impl::release(track.audio);
+        return true;
+    });
+    std::erase_if(impl_->voices, [](ma_sound& voice)
     {
-        if (ma_sound_at_end(&*it))
+        if (!ma_sound_at_end(&voice))
         {
-            ma_sound_uninit(&*it);
-            it = impl_->voices.erase(it);
+            return false;
         }
-        else
-        {
-            ++it;
-        }
-    }
+        ma_sound_uninit(&voice);
+        return true;
+    });
 }
 
 void Audio::set_muted(bool muted)

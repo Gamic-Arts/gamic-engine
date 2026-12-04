@@ -14,15 +14,22 @@ enum class LogLevel
     Error = 3
 };
 
+// Switches output to one JSON object per line ({"level", "cat", "tick", "msg"}) instead of plain text.
 void log_set_json(bool enabled);
+
+// Drops messages below this level.
 void log_set_min_level(LogLevel level);
+
+// The simulation tick stamped on every following line (the app sets it each tick).
 void log_set_tick(uint64_t tick);
 
+// Logs a printf-style message under a category ("render", "physics", ...). Prefer the GAMIC_INFO etc. macros.
 #if defined(__clang__) || defined(__GNUC__)
 __attribute__((format(printf, 3, 4)))
 #endif
 void logf(LogLevel level, const char* category, const char* fmt, ...);
 
+// Logs a message as it is (no formatting).
 void log_message(LogLevel level, const char* category, const char* message);
 
 } // namespace gamic

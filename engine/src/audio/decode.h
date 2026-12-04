@@ -15,6 +15,8 @@ struct DecodedAudio
     uint32_t sample_rate = 0;
 };
 
+// Decodes a whole WAV, MP3 or FLAC file to interleaved float samples at the file's own rate and channel
+// count. Returns false with the reason in *error when the file is missing, unreadable or empty.
 bool decode_audio_file(const std::string& path, DecodedAudio& out, std::string* error);
 
 } // namespace gamic

@@ -69,10 +69,15 @@ def check_tidy(root, build_dir, files):
     run_tidy = find_tool("run-clang-tidy")
     tidy = find_tool("clang-tidy")
     sources = [path for path in files if not path.endswith((".h", ".hpp"))]
-    headers = "^" + re.escape(os.path.realpath(root)) + "/(?!gamic/|build/)"
+    # LLVM regexes are POSIX: escape only the special characters (not spaces), no lookahead
+    root_pattern = re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", os.path.realpath(root))
     result = subprocess.run([sys.executable, run_tidy, "-p", build_dir, "-clang-tidy-binary", tidy, "-quiet",
-                             "-config-file", os.path.join(ENGINE_ROOT, ".clang-tidy"), "-header-filter", headers,
-                             "-j", str(os.cpu_count() or 4), *[re.escape(os.path.realpath(s)) for s in sources]],
+                             "-config-file", os.path.join(ENGINE_ROOT, ".clang-tidy"),
+                             "-header-filter", "^" + root_pattern + "/",
+                             "-exclude-header-filter", "^" + root_pattern + "/(gamic|build)/",
+                             "-j", str(os.cpu_count() or 4),
+                             *[re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", os.path.realpath(path))
+                               for path in sources]],
                             capture_output=True, text=True)
     findings = sorted(set(line for line in result.stdout.splitlines()
                           if re.match(r"^/.*:\d+:\d+: (error|warning): ", line)))

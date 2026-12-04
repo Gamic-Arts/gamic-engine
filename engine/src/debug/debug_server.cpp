@@ -1,3 +1,4 @@
+// The debug command server: JSON lines over a local TCP socket (see debug_server.h).
 #include "debug/debug_server.h"
 
 #include "core/log.h"
@@ -56,9 +57,9 @@ bool DebugServer::start(int port, std::string* error)
 
 void DebugServer::stop()
 {
-    for (auto& c : clients_)
+    for (auto& client : clients_)
     {
-        close(c.fd);
+        close(client.fd);
     }
     clients_.clear();
     if (listen_fd_ >= 0)
@@ -68,76 +69,27 @@ void DebugServer::stop()
     listen_fd_ = -1;
 }
 
-void DebugServer::close_client(size_t i)
+void DebugServer::close_client(size_t index)
 {
-    close(clients_[i].fd);
-    clients_.erase(clients_.begin() + static_cast<std::ptrdiff_t>(i));
+    close(clients_[index].fd);
+    clients_.erase(clients_.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
 std::vector<DebugServer::Request> DebugServer::poll()
 {
-    std::vector<Request> out;
+    std::vector<Request> requests;
     if (listen_fd_ < 0)
     {
-        return out;
+        return requests;
     }
-    for (;;)
-    {
-        int c = accept(listen_fd_, nullptr, nullptr);
-        if (c < 0)
-        {
-            break;
-        }
-        fcntl(c, F_SETFL, fcntl(c, F_GETFL) | O_NONBLOCK);
-        int one = 1;
-        setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-#ifdef SO_NOSIGPIPE // Apple; elsewhere send() uses MSG_NOSIGNAL
-        setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-#endif
-        clients_.push_back({c, {}});
-    }
+    accept_clients();
     for (size_t i = 0; i < clients_.size();)
     {
-        char buf[4096];
-        bool closed = false;
-        for (;;)
-        {
-            ssize_t n = recv(clients_[i].fd, buf, sizeof(buf), 0);
-            if (n > 0)
-            {
-                clients_[i].buffer.append(buf, static_cast<size_t>(n));
-            }
-            else
-            {
-                if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK))
-                {
-                    closed = true;
-                }
-                break;
-            }
-        }
-        std::string& b = clients_[i].buffer;
-        size_t nl;
-        while ((nl = b.find('\n')) != std::string::npos)
-        {
-            std::string line = b.substr(0, nl);
-            b.erase(0, nl + 1);
-            if (line.find_first_not_of(" \t\r") == std::string::npos)
-            {
-                continue;
-            }
-            nlohmann::json j = nlohmann::json::parse(line, nullptr, false);
-            if (j.is_discarded() || !j.is_object())
-            {
-                reply(clients_[i].fd,
-                      {{"ok", false}, {"error", "request must be a JSON object on one line"}});
-            }
-            else
-            {
-                out.push_back({clients_[i].fd, std::move(j)});
-            }
-        }
-        if (closed && out.empty())
+        const bool closed = !receive(clients_[i]);
+        const size_t before = requests.size();
+        take_lines(clients_[i], requests);
+        // a client that sent its last request and hung up still gets its answers before it's dropped
+        if (closed && requests.size() == before)
         {
             close_client(i);
         }
@@ -146,24 +98,82 @@ std::vector<DebugServer::Request> DebugServer::poll()
             ++i;
         }
     }
-    return out;
+    return requests;
+}
+
+void DebugServer::accept_clients()
+{
+    for (;;)
+    {
+        const int client_fd = accept(listen_fd_, nullptr, nullptr);
+        if (client_fd < 0)
+        {
+            break;
+        }
+        fcntl(client_fd, F_SETFL, fcntl(client_fd, F_GETFL) | O_NONBLOCK);
+        int one = 1;
+        setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+#ifdef SO_NOSIGPIPE // Apple; elsewhere send() uses MSG_NOSIGNAL
+        setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+        clients_.push_back({client_fd, {}});
+    }
+}
+
+bool DebugServer::receive(Client& client)
+{
+    char chunk[4096];
+    for (;;)
+    {
+        const ssize_t received = recv(client.fd, chunk, sizeof(chunk), 0);
+        if (received > 0)
+        {
+            client.buffer.append(chunk, static_cast<size_t>(received));
+            continue;
+        }
+        return received != 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
+    }
+}
+
+void DebugServer::take_lines(Client& client, std::vector<Request>& requests)
+{
+    std::string& pending = client.buffer;
+    size_t newline = 0;
+    while ((newline = pending.find('\n')) != std::string::npos)
+    {
+        const std::string line = pending.substr(0, newline);
+        pending.erase(0, newline + 1);
+        if (line.find_first_not_of(" \t\r") == std::string::npos)
+        {
+            continue;
+        }
+        nlohmann::json request = nlohmann::json::parse(line, nullptr, false);
+        if (request.is_discarded() || !request.is_object())
+        {
+            reply(client.fd, {{"ok", false}, {"error", "request must be a JSON object on one line"}});
+        }
+        else
+        {
+            requests.push_back({client.fd, std::move(request)});
+        }
+    }
 }
 
 void DebugServer::reply(int client, const nlohmann::json& response)
 {
-    std::string s = response.dump() + "\n";
-    size_t off = 0;
+    std::string text = response.dump() + "\n";
+    size_t sent = 0;
     int spins = 0;
-    while (off < s.size() && spins < 100000)
+    while (sent < text.size() && spins < 100000)
     {
 #ifdef MSG_NOSIGNAL
-        ssize_t n = send(client, s.data() + off, s.size() - off, MSG_NOSIGNAL);
+        ssize_t written = send(client, text.data() + sent, text.size() - sent, MSG_NOSIGNAL);
 #else
         ssize_t n = send(client, s.data() + off, s.size() - off, 0);
 #endif
-        if (n > 0)
+        if (written > 0)
         {
-            off += static_cast<size_t>(n);
+            sent += static_cast<size_t>(written);
         }
         else if (errno == EAGAIN || errno == EWOULDBLOCK)
         {

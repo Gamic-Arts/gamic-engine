@@ -21,30 +21,47 @@ class Music
 public:
     Music();
     ~Music();
+
+    // The audio output to play through; without one (headless) only the clock runs.
     void attach(Audio* audio) { audio_ = audio; }
 
-    // PCM is interleaved float, referenced (not copied): it must stay valid until clear()/set().
+    // Sets the song: interleaved float PCM, referenced (not copied), so it must stay valid until clear() or
+    // the next set(). source names it in logs and dumps. Returns false for an empty song.
     bool set(const float* pcm, uint64_t frames, uint32_t channels, uint32_t sample_rate,
              const std::string& source);
-    void clear(); // stops and forgets the song
+
+    // Stops and forgets the song.
+    void clear();
     const std::string& source() const { return source_; }
 
+    // Starts the clock (and playback) at from_seconds into the song, as of tick.
     void play(double from_seconds, uint64_t tick);
+
+    // Stops the clock where it is at tick (dt: the tick length in seconds).
     void pause(uint64_t tick, double dt);
-    void set_volume(float v);
+
+    // Playback volume: 0..4 (1 = as recorded).
+    void set_volume(float volume);
     bool playing() const { return playing_; }
     bool loaded() const { return frames_ > 0; }
+
+    // The song's length in seconds (0 with no song).
     double duration() const { return rate_ ? static_cast<double>(frames_) / rate_ : 0; }
-    // Song seconds at the start of `tick` (fixed step `dt`).
+
+    // Song seconds at the start of tick (dt: the tick length).
     double time(uint64_t tick, double dt) const;
-    // Song seconds at simulation time `sim_seconds` (sub-tick), given the current play state.
+
+    // Song seconds at simulation time sim_seconds (between ticks), given the current play state.
     double time_at(double sim_seconds, double dt) const
     {
         return playing_ ? start_time_ + (sim_seconds - static_cast<double>(start_tick_) * dt) : paused_time_;
     }
 
-    // Once per rendered frame: keep the audible output aligned with `clock` (song seconds now).
+    // Call once per rendered frame: keeps the audible output aligned with clock (song seconds now). hold
+    // keeps it silent (the engine is paused).
     void sync(double clock, bool hold);
+
+    // The dump's /music object: source, playing, time, duration and, with a device, drift and resyncs.
     nlohmann::json status(uint64_t tick, double dt) const;
 
 private:
@@ -53,7 +70,8 @@ private:
     Audio* audio_ = nullptr;
     std::string source_;
     uint64_t frames_ = 0;
-    uint32_t channels_ = 0, rate_ = 0;
+    uint32_t channels_ = 0;
+    uint32_t rate_ = 0;
     bool playing_ = false;
     double start_time_ = 0; // song time at start_tick_
     uint64_t start_tick_ = 0;

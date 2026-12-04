@@ -16,6 +16,7 @@ import glob
 import json
 import os
 import shlex
+import subprocess
 import sys
 from collections import defaultdict
 
@@ -35,10 +36,19 @@ FUNCTION_KINDS = {cindex.CursorKind.FUNCTION_DECL, cindex.CursorKind.CXX_METHOD,
                   cindex.CursorKind.OBJC_CLASS_METHOD_DECL}
 
 
+def resource_dir():
+    """LLVM's builtin headers (stdarg.h, ...): libclang doesn't find them by itself."""
+    for clang in ("/opt/homebrew/opt/llvm/bin/clang", "/usr/local/opt/llvm/bin/clang"):
+        if os.path.exists(clang):
+            return subprocess.run([clang, "-print-resource-dir"], capture_output=True, text=True).stdout.strip()
+    return None
+
+
 def load_database(build_dir):
     """file path -> compiler arguments, from compile_commands.json."""
     with open(os.path.join(build_dir, "compile_commands.json")) as handle:
         entries = json.load(handle)
+    resources = resource_dir()
     database = {}
     for entry in entries:
         args = entry.get("arguments") or shlex.split(entry["command"])
@@ -54,6 +64,8 @@ def load_database(build_dir):
             if arg == entry["file"] or arg.endswith(os.path.basename(entry["file"])) and os.path.exists(arg):
                 continue
             cleaned.append(arg)
+        if resources:
+            cleaned += ["-resource-dir", resources]
         path = os.path.realpath(os.path.join(entry["directory"], entry["file"]))
         database[path] = (cleaned, entry["directory"])
     return database
@@ -95,14 +107,20 @@ def plan_unit(source, requests, database, index):
         unit = index.parse(source, args=args, options=cindex.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
     finally:
         os.chdir(old_cwd)
+    fatal = [d for d in unit.diagnostics if d.severity >= cindex.Diagnostic.Error]
+    if fatal:
+        return [], [f"{source}: libclang could not parse it ({fatal[0].location}: {fatal[0].spelling}); "
+                    "nothing renamed there"]
     wanted = {(os.path.realpath(r["path"]), r["line"], r["old"]): r for r in requests}
     found = {}
     for cursor in unit.cursor.walk_preorder():
-        if cursor.kind not in DECL_KINDS or cursor.location.file is None:
+        # range-for loop variables are not visited as declarations: reach them through their references
+        decl = cursor if cursor.kind in DECL_KINDS else cursor.referenced
+        if decl is None or decl.kind not in DECL_KINDS or decl.location.file is None:
             continue
-        key = (os.path.realpath(cursor.location.file.name), cursor.location.line, cursor.spelling)
+        key = (os.path.realpath(decl.location.file.name), decl.location.line, decl.spelling)
         if key in wanted and key not in found:
-            found[key] = cursor
+            found[key] = decl
     edits = []
     errors = []
     for key, request in wanted.items():
@@ -113,7 +131,10 @@ def plan_unit(source, requests, database, index):
         usr = decl.get_usr()
         function = enclosing_function(decl)
         scope = function.extent if function is not None else decl.extent
-        clash = [token for token in unit.get_tokens(extent=scope) if token.spelling == request["new"]]
+        # a token after `.`, `->` or `::` names a member, which a local can't shadow; anything else could clash
+        tokens = list(unit.get_tokens(extent=scope))
+        clash = [token for index, token in enumerate(tokens) if token.spelling == request["new"]
+                 and not (index > 0 and tokens[index - 1].spelling in (".", "->", "::"))]
         if clash:
             line = clash[0].location.line
             errors.append(f"{request['file']}:{request['line']}: '{request['new']}' is already used in this "

@@ -1,4 +1,4 @@
-// Command-line parsing. Run `gamic --help` for the user-facing description.
+// Command-line parsing for the gamic executable. `gamic --help` (usage_text) describes every option.
 #pragma once
 
 #include "scenario/scenario.h"
@@ -35,11 +35,15 @@ struct Args
     std::vector<ScenarioScreenshot> screenshots;
     int width = 1280;
     int height = 720;
-    bool size_given =
-        false; // --size (or a scenario "resolution"): wins over config/display.json "resolution"
+    // set by --size (or a scenario "resolution"): wins over config/display.json "resolution"
+    bool size_given = false;
 };
 
+// Parses the command line into out (reset to defaults first). Returns false on an unknown option or a bad
+// value, with a message for the user in *error (when error isn't null).
 bool parse_args(int argc, const char* const* argv, Args& out, std::string* error);
+
+// The --help text: every mode, option, exit code and window hotkey.
 const char* usage_text();
 
 } // namespace gamic

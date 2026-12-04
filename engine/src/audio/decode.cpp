@@ -1,3 +1,4 @@
+// Whole-file audio decoding through miniaudio.
 #include "audio/decode.h"
 
 #include <miniaudio.h>
@@ -6,9 +7,9 @@ namespace gamic {
 
 bool decode_audio_file(const std::string& path, DecodedAudio& out, std::string* error)
 {
-    ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 0, 0); // native channels + rate
-    ma_decoder dec;
-    if (ma_decoder_init_file(path.c_str(), &cfg, &dec) != MA_SUCCESS)
+    ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0); // the file's channels and rate
+    ma_decoder decoder;
+    if (ma_decoder_init_file(path.c_str(), &config, &decoder) != MA_SUCCESS)
     {
         if (error)
         {
@@ -17,23 +18,23 @@ bool decode_audio_file(const std::string& path, DecodedAudio& out, std::string* 
         return false;
     }
     out = {};
-    out.channels = dec.outputChannels;
-    out.sample_rate = dec.outputSampleRate;
-    constexpr ma_uint64 kChunk = 65536;
-    std::vector<float> chunk(kChunk * out.channels);
+    out.channels = decoder.outputChannels;
+    out.sample_rate = decoder.outputSampleRate;
+    constexpr ma_uint64 kChunkFrames = 65536;
+    std::vector<float> chunk(kChunkFrames * out.channels);
     for (;;)
     {
-        ma_uint64 got = 0;
-        ma_result r = ma_decoder_read_pcm_frames(&dec, chunk.data(), kChunk, &got);
+        ma_uint64 read = 0;
+        const ma_result result = ma_decoder_read_pcm_frames(&decoder, chunk.data(), kChunkFrames, &read);
         out.samples.insert(out.samples.end(), chunk.begin(),
-                           chunk.begin() + static_cast<long>(got * out.channels));
-        out.frames += got;
-        if (r != MA_SUCCESS || got < kChunk)
+                           chunk.begin() + static_cast<long>(read * out.channels));
+        out.frames += read;
+        if (result != MA_SUCCESS || read < kChunkFrames)
         {
             break;
         }
     }
-    ma_decoder_uninit(&dec);
+    ma_decoder_uninit(&decoder);
     if (out.frames == 0)
     {
         if (error)

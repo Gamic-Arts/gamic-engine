@@ -46,7 +46,7 @@ Names say what a thing is, in plain words, and are as short as that allows: `ent
   - loop counters `i`, `j`, and `it` for an iterator;
   - coordinates and math: `x`, `y`, `z`, `w`, `uv`, `a`/`b` for the two operands of `min`, `lerp`, `dot`, and
     `t` for an interpolation fraction;
-  - `dt` (tick length), `id`, `ui`, `ok`;
+  - `dt` (tick length), `id`, `ui`, `ok`, `fd` (a file descriptor), `io` (ImGui's IO);
   - `g` and `v`: the `Game&` and `View&` a game's callbacks receive (every game uses them, everywhere).
 
   Use them only in those meanings: an `Rml::Element*` is `element`, not `x`; a `Track&` is `track`, not `t`.

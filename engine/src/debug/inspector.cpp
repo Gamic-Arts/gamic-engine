@@ -1,3 +1,4 @@
+// The ImGui inspector window (see inspector.h).
 #include "debug/inspector.h"
 
 #include <imgui.h>
@@ -9,6 +10,28 @@
 #include <cstring>
 
 namespace gamic {
+
+namespace {
+// A drop-down of an enum field's value names. Returns true when the value changed.
+bool edit_enum(const char* label, const FieldInfo& field, uint32_t* index)
+{
+    bool changed = false;
+    const char* current = *index < field.enum_names.size() ? field.enum_names[*index].c_str() : "?";
+    if (ImGui::BeginCombo(label, current))
+    {
+        for (uint32_t i = 0; i < field.enum_names.size(); ++i)
+        {
+            if (ImGui::Selectable(field.enum_names[i].c_str(), i == *index))
+            {
+                *index = i;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+} // namespace
 
 bool Inspector::init(SDL_Window* window, const wgpu::Device& device, wgpu::TextureFormat swapchain_format)
 {
@@ -42,18 +65,18 @@ void Inspector::shutdown()
     ready_ = false;
 }
 
-bool Inspector::process_event(const SDL_Event& e)
+bool Inspector::process_event(const SDL_Event& event)
 {
     if (!ready_)
     {
         return false;
     }
-    ImGui_ImplSDL3_ProcessEvent(&e);
+    ImGui_ImplSDL3_ProcessEvent(&event);
     const ImGuiIO& io = ImGui::GetIO();
-    bool keyboard =
-        e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_TEXT_INPUT;
-    bool mouse = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
-                 e.type == SDL_EVENT_MOUSE_WHEEL || e.type == SDL_EVENT_MOUSE_MOTION;
+    bool keyboard = event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                    event.type == SDL_EVENT_TEXT_INPUT;
+    bool mouse = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                 event.type == SDL_EVENT_MOUSE_WHEEL || event.type == SDL_EVENT_MOUSE_MOTION;
     return visible_ && ((keyboard && io.WantCaptureKeyboard) || (mouse && io.WantCaptureMouse));
 }
 
@@ -67,80 +90,69 @@ bool Inspector::wants_keyboard() const
     return ready_ && visible_ && ImGui::GetIO().WantCaptureKeyboard;
 }
 
-bool Inspector::edit_field(const FieldInfo& f, uint8_t* base, Serializer& s)
+bool Inspector::edit_field(const FieldInfo& field, uint8_t* base, Serializer& serializer)
 {
-    uint8_t* p = base + f.offset;
-    const char* label = f.name.c_str();
+    uint8_t* value = base + field.offset;
+    const char* label = field.name.c_str();
     ImGui::PushID(label);
     bool changed = false;
-    if (f.count > 1 && f.type != GAMIC_FIELD_BYTES)
-    { // arrays (char[M][N] too) are listed, not edited
-        ImGui::TextDisabled("%s: %s[%u]", label, field_type_name(f.type), f.count);
+    if (field.count > 1 && field.type != GAMIC_FIELD_BYTES)
+    {
+        // arrays (char[M][N] too) are listed, not edited
+        ImGui::TextDisabled("%s: %s[%u]", label, field_type_name(field.type), field.count);
         ImGui::PopID();
         return false;
     }
-    switch (f.type)
+    switch (field.type)
     {
     case GAMIC_FIELD_F32:
-        changed = ImGui::DragFloat(label, reinterpret_cast<float*>(p), 0.05f);
+        changed = ImGui::DragFloat(label, reinterpret_cast<float*>(value), 0.05f);
         break;
     case GAMIC_FIELD_I32:
-        changed = ImGui::DragInt(label, reinterpret_cast<int*>(p));
+        changed = ImGui::DragInt(label, reinterpret_cast<int*>(value));
         break;
     case GAMIC_FIELD_U32:
-        if (!f.enum_names.empty())
+        if (!field.enum_names.empty())
         {
-            auto* v = reinterpret_cast<uint32_t*>(p);
-            const char* cur = *v < f.enum_names.size() ? f.enum_names[*v].c_str() : "?";
-            if (ImGui::BeginCombo(label, cur))
-            {
-                for (uint32_t i = 0; i < f.enum_names.size(); ++i)
-                {
-                    if (ImGui::Selectable(f.enum_names[i].c_str(), i == *v))
-                    {
-                        *v = i, changed = true;
-                    }
-                }
-                ImGui::EndCombo();
-            }
+            changed = edit_enum(label, field, reinterpret_cast<uint32_t*>(value));
         }
         else
         {
-            changed = ImGui::DragScalar(label, ImGuiDataType_U32, p);
+            changed = ImGui::DragScalar(label, ImGuiDataType_U32, value);
         }
         break;
     case GAMIC_FIELD_U64:
-        changed = ImGui::DragScalar(label, ImGuiDataType_U64, p);
+        changed = ImGui::DragScalar(label, ImGuiDataType_U64, value);
         break;
     case GAMIC_FIELD_BOOL:
-        changed = ImGui::Checkbox(label, reinterpret_cast<bool*>(p));
+        changed = ImGui::Checkbox(label, reinterpret_cast<bool*>(value));
         break;
     case GAMIC_FIELD_VEC2:
-        changed = ImGui::DragFloat2(label, reinterpret_cast<float*>(p), 0.05f);
+        changed = ImGui::DragFloat2(label, reinterpret_cast<float*>(value), 0.05f);
         break;
     case GAMIC_FIELD_VEC3:
-        changed = ImGui::DragFloat3(label, reinterpret_cast<float*>(p), 0.05f);
+        changed = ImGui::DragFloat3(label, reinterpret_cast<float*>(value), 0.05f);
         break;
     case GAMIC_FIELD_QUAT:
-        changed = ImGui::DragFloat4(label, reinterpret_cast<float*>(p), 0.01f);
+        changed = ImGui::DragFloat4(label, reinterpret_cast<float*>(value), 0.01f);
         break;
     case GAMIC_FIELD_COLOR:
-        changed = ImGui::ColorEdit4(label, reinterpret_cast<float*>(p));
+        changed = ImGui::ColorEdit4(label, reinterpret_cast<float*>(value));
         break;
     case GAMIC_FIELD_STRING:
-        changed = ImGui::InputText(label, reinterpret_cast<char*>(p), f.size);
+        changed = ImGui::InputText(label, reinterpret_cast<char*>(value), field.size);
         break;
     default:
     {
-        std::string v = s.field_to_json(f, base).dump();
-        ImGui::LabelText(label, "%s", v.c_str());
+        std::string text = serializer.field_to_json(field, base).dump();
+        ImGui::LabelText(label, "%s", text.c_str());
     }
     }
     ImGui::PopID();
     return changed;
 }
 
-void Inspector::build(InspectorContext& ctx)
+void Inspector::build(InspectorContext& context)
 {
     frame_built_ = false;
     if (!ready_ || !visible_)
@@ -155,103 +167,117 @@ void Inspector::build(InspectorContext& ctx)
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(380, 600), ImGuiCond_FirstUseEver);
     ImGui::Begin("Inspector (F1)");
-    ImGui::Text("tick %llu  %.0f fps  %zu entities", static_cast<unsigned long long>(ctx.tick),
-                static_cast<double>(ctx.fps), ctx.world->entity_count());
-    ImGui::TextDisabled("%s", ctx.stats.c_str());
-    if (ImGui::Button(*ctx.paused ? "Resume" : "Pause"))
+    build_controls(context);
+    if (context.state_type && context.state &&
+        ImGui::CollapsingHeader("Game state", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        *ctx.paused = !*ctx.paused;
+        for (const FieldInfo& field : context.state_type->fields)
+        {
+            edit_field(field, static_cast<uint8_t*>(context.state), *context.serializer);
+        }
+    }
+    build_entity_list(context);
+    if (context.world->alive(selected_) &&
+        ImGui::CollapsingHeader("Selected", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        build_selected(context);
+    }
+    ImGui::End();
+    ImGui::Render();
+}
+
+void Inspector::build_controls(InspectorContext& context)
+{
+    ImGui::Text("tick %llu  %.0f fps  %zu entities", static_cast<unsigned long long>(context.tick),
+                static_cast<double>(context.fps), context.world->entity_count());
+    ImGui::TextDisabled("%s", context.stats.c_str());
+    if (ImGui::Button(*context.paused ? "Resume" : "Pause"))
+    {
+        *context.paused = !*context.paused;
     }
     ImGui::SameLine();
     if (ImGui::Button("Step"))
     {
-        *ctx.step_once = true;
+        *context.step_once = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Reset") && ctx.reset)
+    if (ImGui::Button("Reset") && context.reset)
     {
-        ctx.reset();
+        context.reset();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Reload") && ctx.reload)
+    if (ImGui::Button("Reload") && context.reload)
     {
-        ctx.reload();
+        context.reload();
     }
-    ImGui::Checkbox("Physics debug (F3)", ctx.physics_debug);
+    ImGui::Checkbox("Physics debug (F3)", context.physics_debug);
+}
 
-    if (ctx.state_type && ctx.state && ImGui::CollapsingHeader("Game state", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        for (const FieldInfo& f : ctx.state_type->fields)
-        {
-            edit_field(f, static_cast<uint8_t*>(ctx.state), *ctx.serializer);
-        }
-    }
-
+void Inspector::build_entity_list(InspectorContext& context)
+{
     if (ImGui::CollapsingHeader("Entities", ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::InputText("filter", filter_, sizeof(filter_));
         ImGui::BeginChild("entity_list", ImVec2(0, 160), ImGuiChildFlags_Borders);
-        for (GamicEntity e : ctx.world->entities())
+        for (GamicEntity entity : context.world->entities())
         {
-            std::string key = ctx.serializer->entity_key(e);
+            std::string key = context.serializer->entity_key(entity);
             if (filter_[0] && key.find(filter_) == std::string::npos)
             {
                 continue;
             }
-            if (ImGui::Selectable(key.c_str(), e == selected_))
+            if (ImGui::Selectable(key.c_str(), entity == selected_))
             {
-                selected_ = e;
+                selected_ = entity;
             }
         }
         ImGui::EndChild();
     }
+}
 
-    if (ctx.world->alive(selected_) && ImGui::CollapsingHeader("Selected", ImGuiTreeNodeFlags_DefaultOpen))
+void Inspector::build_selected(InspectorContext& context)
+{
+    ImGui::Text("%s  (id %llu)", context.serializer->entity_key(selected_).c_str(),
+                static_cast<unsigned long long>(selected_));
+    for (GamicComponentId id : context.world->components_of(selected_))
     {
-        ImGui::Text("%s  (id %llu)", ctx.serializer->entity_key(selected_).c_str(),
-                    static_cast<unsigned long long>(selected_));
-        for (GamicComponentId id : ctx.world->components_of(selected_))
+        const TypeInfo* type = context.world->type(id);
+        ImGui::PushID(static_cast<int>(id));
+        bool open = ImGui::TreeNodeEx(type->name.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+        ImGui::SameLine(ImGui::GetWindowWidth() - 30);
+        bool remove = ImGui::SmallButton("x");
+        if (open)
         {
-            const TypeInfo* t = ctx.world->type(id);
-            ImGui::PushID(static_cast<int>(id));
-            bool open = ImGui::TreeNodeEx(t->name.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-            ImGui::SameLine(ImGui::GetWindowWidth() - 30);
-            bool remove = ImGui::SmallButton("x");
-            if (open)
+            auto* data = static_cast<uint8_t*>(context.world->get(selected_, id));
+            for (const FieldInfo& field : type->fields)
             {
-                auto* data = static_cast<uint8_t*>(ctx.world->get(selected_, id));
-                for (const FieldInfo& f : t->fields)
-                {
-                    edit_field(f, data, *ctx.serializer);
-                }
-                ImGui::TreePop();
+                edit_field(field, data, *context.serializer);
             }
-            ImGui::PopID();
-            if (remove)
-            {
-                ctx.world->remove(selected_, id);
-                break;
-            }
+            ImGui::TreePop();
         }
-        if (ImGui::BeginCombo("##add", "Add component"))
+        ImGui::PopID();
+        if (remove)
         {
-            for (const TypeInfo* t : ctx.world->types_sorted())
-            {
-                if (!ctx.world->get(selected_, t->id) && ImGui::Selectable(t->name.c_str()))
-                {
-                    ctx.world->add(selected_, t->id);
-                }
-            }
-            ImGui::EndCombo();
-        }
-        if (ImGui::Button("Destroy entity"))
-        {
-            ctx.world->destroy(selected_);
-            selected_ = 0;
+            context.world->remove(selected_, id);
+            break;
         }
     }
-    ImGui::End();
-    ImGui::Render();
+    if (ImGui::BeginCombo("##add", "Add component"))
+    {
+        for (const TypeInfo* type : context.world->types_sorted())
+        {
+            if (!context.world->get(selected_, type->id) && ImGui::Selectable(type->name.c_str()))
+            {
+                context.world->add(selected_, type->id);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::Button("Destroy entity"))
+    {
+        context.world->destroy(selected_);
+        selected_ = 0;
+    }
 }
 
 void Inspector::draw(const wgpu::RenderPassEncoder& pass)
@@ -260,12 +286,12 @@ void Inspector::draw(const wgpu::RenderPassEncoder& pass)
     {
         return;
     }
-    ImDrawData* dd = ImGui::GetDrawData();
-    if (!dd || dd->DisplaySize.x <= 0 || dd->DisplaySize.y <= 0)
+    ImDrawData* draw_data = ImGui::GetDrawData();
+    if (!draw_data || draw_data->DisplaySize.x <= 0 || draw_data->DisplaySize.y <= 0)
     {
         return;
     }
-    ImGui_ImplWGPU_RenderDrawData(dd, pass.Get());
+    ImGui_ImplWGPU_RenderDrawData(draw_data, pass.Get());
 }
 
 } // namespace gamic

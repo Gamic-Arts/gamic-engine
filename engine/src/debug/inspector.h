@@ -17,6 +17,7 @@ struct SDL_Window;
 
 namespace gamic {
 
+// What the inspector shows and edits this frame, filled in by the app.
 struct InspectorContext
 {
     World* world = nullptr;
@@ -36,22 +37,39 @@ struct InspectorContext
 class Inspector
 {
 public:
+    // Sets up ImGui for the window and its swapchain format. Returns false without a window or device.
     bool init(SDL_Window* window, const wgpu::Device& device, wgpu::TextureFormat swapchain_format);
     void shutdown();
-    bool process_event(const SDL_Event& e); // true if ImGui wants the input
+
+    // Passes an input event to ImGui. Returns true when the inspector is visible and wants that input (the
+    // game should not get it).
+    bool process_event(const SDL_Event& event);
+
+    // Whether keyboard input goes to an inspector text field.
     bool wants_keyboard() const;
-    bool wants_mouse() const; // the pointer is over an inspector window
+
+    // Whether the pointer is over an inspector window.
+    bool wants_mouse() const;
+
     void toggle() { visible_ = !visible_; }
-    void set_visible(bool v) { visible_ = v; }
+    void set_visible(bool visible) { visible_ = visible; }
     bool visible() const { return visible_; }
     GamicEntity selected() const { return selected_; }
-    void select(GamicEntity e) { selected_ = e; }
+    void select(GamicEntity entity) { selected_ = entity; }
 
-    void build(InspectorContext& ctx);              // call once per frame (between game render and end_frame)
-    void draw(const wgpu::RenderPassEncoder& pass); // inside the window pass, after the game image
+    // Builds the inspector's UI for this frame (once per frame, after the game renders).
+    void build(InspectorContext& context);
+
+    // Draws what build made, inside the window's render pass after the game image.
+    void draw(const wgpu::RenderPassEncoder& pass);
 
 private:
-    bool edit_field(const FieldInfo& f, uint8_t* base, Serializer& s);
+    // An editor for one reflected field of the struct at base. Returns true when the user changed it.
+    bool edit_field(const FieldInfo& field, uint8_t* base, Serializer& serializer);
+    void build_controls(InspectorContext& context);
+    void build_entity_list(InspectorContext& context);
+    void build_selected(InspectorContext& context);
+
     bool ready_ = false;
     bool visible_ = false;
     bool frame_built_ = false;

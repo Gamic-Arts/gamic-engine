@@ -1,6 +1,8 @@
+// Command-line parsing for the gamic executable (see usage_text for the options).
 #include "core/args.h"
 
 #include <charconv>
+#include <cstdio>
 #include <cstring>
 
 #ifndef GAMIC_DEFAULT_GAME
@@ -10,10 +12,186 @@
 namespace gamic {
 namespace {
 
-bool parse_u64(const char* s, uint64_t& out)
+// Parses a whole string as a non-negative integer; false if it has anything else in it.
+bool parse_u64(const char* text, uint64_t& out)
 {
-    auto [p, ec] = std::from_chars(s, s + std::strlen(s), out);
-    return ec == std::errc() && *p == '\0';
+    auto [end, error] = std::from_chars(text, text + std::strlen(text), out);
+    return error == std::errc() && *end == '\0';
+}
+
+bool fail(std::string* error, const std::string& message)
+{
+    if (error)
+    {
+        *error = message;
+    }
+    return false;
+}
+
+// Options without a value: each sets its flags on Args.
+bool parse_switch(const char* option, Args& out)
+{
+    const auto is = [&](const char* name)
+    {
+        return std::strcmp(option, name) == 0;
+    };
+    if (is("--help") || is("-h"))
+    {
+        out.help = true;
+    }
+    else if (is("--headless"))
+    {
+        out.headless = true;
+    }
+    else if (is("--no-gpu"))
+    {
+        out.no_gpu = true;
+    }
+    else if (is("--no-hot-reload"))
+    {
+        out.hot_reload = false;
+    }
+    else if (is("--log-json"))
+    {
+        out.log_json = true;
+    }
+    else if (is("--gpu-debug"))
+    {
+        out.gpu_debug = true;
+    }
+    else if (is("--serve"))
+    {
+        out.serve = true;
+        out.headless = true;
+    }
+    else if (is("--validate"))
+    {
+        out.validate = true;
+        out.headless = true;
+        out.no_gpu = true;
+    }
+    else if (is("--debug-physics"))
+    {
+        out.physics_debug = true;
+    }
+    else if (is("--no-audio"))
+    {
+        out.audio = false;
+    }
+    else if (is("--update-goldens"))
+    {
+        out.update_goldens = true;
+    }
+    else
+    {
+        return false;
+    }
+    return true;
+}
+
+// The string-valued options: the Args field each one sets, or null if option isn't one of them.
+std::string* string_option(const char* option, Args& out)
+{
+    const auto is = [&](const char* name)
+    {
+        return std::strcmp(option, name) == 0;
+    };
+    if (is("--game"))
+    {
+        return &out.game;
+    }
+    if (is("--scene"))
+    {
+        return &out.scene;
+    }
+    if (is("--record"))
+    {
+        return &out.record;
+    }
+    if (is("--scenario"))
+    {
+        out.headless = true;
+        return &out.scenario;
+    }
+    if (is("--assets"))
+    {
+        return &out.assets_dir;
+    }
+    if (is("--load-state"))
+    {
+        return &out.load_state;
+    }
+    if (is("--dump-state"))
+    {
+        return &out.dump_state;
+    }
+    return nullptr;
+}
+
+// Options that take a value needing more than a copy into a string.
+bool parse_value_option(const char* option, const char* value, Args& out, std::string* error)
+{
+    const auto is = [&](const char* name)
+    {
+        return std::strcmp(option, name) == 0;
+    };
+    uint64_t number = 0;
+    if (is("--port"))
+    {
+        if (!parse_u64(value, number) || number > 65535)
+        {
+            return fail(error, std::string("--port expects 0..65535, got ") + value);
+        }
+        out.port = static_cast<int>(number);
+    }
+    else if (is("--frames") || is("--seed"))
+    {
+        if (!parse_u64(value, number))
+        {
+            return fail(error, std::string(option) + ": not a non-negative integer: " + value);
+        }
+        (is("--frames") ? out.frames : out.seed) = number;
+    }
+    else if (is("--screenshot"))
+    {
+        const char* colon = std::strchr(value, ':');
+        if (!colon || !parse_u64(std::string(value, colon).c_str(), number) || !colon[1])
+        {
+            return fail(error, std::string("--screenshot expects <frame>:<path>, got ") + value);
+        }
+        ScenarioScreenshot shot;
+        shot.frame = number;
+        shot.path = colon + 1;
+        out.screenshots.push_back(std::move(shot));
+    }
+    else if (is("--size"))
+    {
+        int width = 0;
+        int height = 0;
+        if (std::sscanf(value, "%dx%d", &width, &height) != 2 || width <= 0 || height <= 0)
+        {
+            return fail(error, std::string("--size expects <w>x<h>, got ") + value);
+        }
+        out.width = width;
+        out.height = height;
+        out.size_given = true;
+    }
+    return true;
+}
+
+bool takes_value(const char* option)
+{
+    static const char* const kValueOptions[] = {"--game",   "--scene",      "--record",     "--scenario",
+                                                "--assets", "--load-state", "--dump-state", "--port",
+                                                "--frames", "--seed",       "--screenshot", "--size"};
+    for (const char* name : kValueOptions)
+    {
+        if (std::strcmp(option, name) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace
@@ -65,203 +243,28 @@ Window hotkeys: F1 inspector, F2 fly camera (RMB look, WASD/QE move), F3 physics
 bool parse_args(int argc, const char* const* argv, Args& out, std::string* error)
 {
     out = Args{};
-    auto need = [&](int& i, const char* flag) -> const char*
-    {
-        if (i + 1 >= argc)
-        {
-            if (error)
-            {
-                *error = std::string(flag) + " requires a value";
-            }
-            return nullptr;
-        }
-        return argv[++i];
-    };
     for (int i = 1; i < argc; ++i)
     {
-        const char* a = argv[i];
-        const char* v = nullptr;
-        if (!std::strcmp(a, "--help") || !std::strcmp(a, "-h"))
+        const char* option = argv[i];
+        if (parse_switch(option, out))
         {
-            out.help = true;
+            continue;
         }
-        else if (!std::strcmp(a, "--headless"))
+        if (!takes_value(option))
         {
-            out.headless = true;
+            return fail(error, std::string("unknown option: ") + option + " (see --help)");
         }
-        else if (!std::strcmp(a, "--no-gpu"))
+        if (i + 1 >= argc)
         {
-            out.no_gpu = true;
+            return fail(error, std::string(option) + " requires a value");
         }
-        else if (!std::strcmp(a, "--no-hot-reload"))
+        const char* value = argv[++i];
+        if (std::string* field = string_option(option, out))
         {
-            out.hot_reload = false;
+            *field = value;
         }
-        else if (!std::strcmp(a, "--log-json"))
+        else if (!parse_value_option(option, value, out, error))
         {
-            out.log_json = true;
-        }
-        else if (!std::strcmp(a, "--gpu-debug"))
-        {
-            out.gpu_debug = true;
-        }
-        else if (!std::strcmp(a, "--serve"))
-        {
-            out.serve = out.headless = true;
-        }
-        else if (!std::strcmp(a, "--validate"))
-        {
-            out.validate = out.headless = out.no_gpu = true;
-        }
-        else if (!std::strcmp(a, "--debug-physics"))
-        {
-            out.physics_debug = true;
-        }
-        else if (!std::strcmp(a, "--no-audio"))
-        {
-            out.audio = false;
-        }
-        else if (!std::strcmp(a, "--update-goldens"))
-        {
-            out.update_goldens = true;
-        }
-        else if (!std::strcmp(a, "--game"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            out.game = v;
-        }
-        else if (!std::strcmp(a, "--scene"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            out.scene = v;
-        }
-        else if (!std::strcmp(a, "--record"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            out.record = v;
-        }
-        else if (!std::strcmp(a, "--port"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            uint64_t n = 0;
-            if (!parse_u64(v, n) || n > 65535)
-            {
-                if (error)
-                {
-                    *error = std::string("--port expects 0..65535, got ") + v;
-                }
-                return false;
-            }
-            out.port = static_cast<int>(n);
-        }
-        else if (!std::strcmp(a, "--scenario"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            out.scenario = v;
-            out.headless = true;
-        }
-        else if (!std::strcmp(a, "--assets"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            out.assets_dir = v;
-        }
-        else if (!std::strcmp(a, "--load-state"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            out.load_state = v;
-        }
-        else if (!std::strcmp(a, "--dump-state"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            out.dump_state = v;
-        }
-        else if (!std::strcmp(a, "--frames") || !std::strcmp(a, "--seed"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            uint64_t n = 0;
-            if (!parse_u64(v, n))
-            {
-                if (error)
-                {
-                    *error = std::string(a) + ": not a non-negative integer: " + v;
-                }
-                return false;
-            }
-            (a[2] == 'f' ? out.frames : out.seed) = n;
-        }
-        else if (!std::strcmp(a, "--screenshot"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            const char* colon = std::strchr(v, ':');
-            uint64_t n = 0;
-            if (!colon || !parse_u64(std::string(v, colon).c_str(), n) || !colon[1])
-            {
-                if (error)
-                {
-                    *error = std::string("--screenshot expects <frame>:<path>, got ") + v;
-                }
-                return false;
-            }
-            ScenarioScreenshot shot;
-            shot.frame = n;
-            shot.path = colon + 1;
-            out.screenshots.push_back(std::move(shot));
-        }
-        else if (!std::strcmp(a, "--size"))
-        {
-            if (!(v = need(i, a)))
-            {
-                return false;
-            }
-            int w = 0, h = 0;
-            if (std::sscanf(v, "%dx%d", &w, &h) != 2 || w <= 0 || h <= 0)
-            {
-                if (error)
-                {
-                    *error = std::string("--size expects <w>x<h>, got ") + v;
-                }
-                return false;
-            }
-            out.width = w;
-            out.height = h;
-            out.size_given = true;
-        }
-        else
-        {
-            if (error)
-            {
-                *error = std::string("unknown option: ") + a + " (see --help)";
-            }
             return false;
         }
     }

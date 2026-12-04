@@ -1,3 +1,4 @@
+// The music clock: song time from ticks, kept audible-in-sync with the device (see music.h).
 #include "audio/music.h"
 
 #include "audio/audio.h"
@@ -11,11 +12,19 @@
 
 namespace gamic {
 
+namespace {
+constexpr float kMaxVolume = 4.0f;
+constexpr double kSeekDrift = 0.08;     // seconds off at which playback seeks instead of nudging the pitch
+constexpr double kMaxPitchNudge = 0.02; // the most the pitch changes to close a small drift (2%)
+} // namespace
+
 struct Music::Impl
 {
     ma_audio_buffer buffer{};
     ma_sound sound{};
-    bool has_buffer = false, has_sound = false, started = false;
+    bool has_buffer = false;
+    bool has_sound = false;
+    bool started = false; // the device-side sound is playing
 };
 
 Music::Music() : impl_(std::make_unique<Impl>())
@@ -41,10 +50,10 @@ bool Music::set(const float* pcm, uint64_t frames, uint32_t channels, uint32_t s
     rate_ = sample_rate;
     if (auto* engine = static_cast<ma_engine*>(audio_ ? audio_->engine_handle() : nullptr))
     {
-        ma_audio_buffer_config cfg =
+        ma_audio_buffer_config config =
             ma_audio_buffer_config_init(ma_format_f32, channels, frames, pcm, nullptr);
-        cfg.sampleRate = sample_rate;
-        if (ma_audio_buffer_init(&cfg, &impl_->buffer) == MA_SUCCESS)
+        config.sampleRate = sample_rate;
+        if (ma_audio_buffer_init(&config, &impl_->buffer) == MA_SUCCESS)
         {
             impl_->has_buffer = true;
             if (ma_sound_init_from_data_source(engine, &impl_->buffer, MA_SOUND_FLAG_NO_SPATIALIZATION,
@@ -74,11 +83,14 @@ void Music::clear()
     {
         ma_audio_buffer_uninit(&impl_->buffer);
     }
-    impl_->has_sound = impl_->has_buffer = impl_->started = false;
+    impl_->has_sound = false;
+    impl_->has_buffer = false;
+    impl_->started = false;
     source_.clear();
     frames_ = 0;
     playing_ = false;
-    paused_time_ = start_time_ = 0;
+    paused_time_ = 0;
+    start_time_ = 0;
 }
 
 void Music::play(double from_seconds, uint64_t tick)
@@ -109,9 +121,9 @@ void Music::pause(uint64_t tick, double dt)
     impl_->started = false;
 }
 
-void Music::set_volume(float v)
+void Music::set_volume(float volume)
 {
-    volume_ = std::clamp(v, 0.0f, 4.0f);
+    volume_ = std::clamp(volume, 0.0f, kMaxVolume);
     if (impl_->has_sound)
     {
         ma_sound_set_volume(&impl_->sound, volume_);
@@ -133,38 +145,39 @@ void Music::sync(double clock, bool hold)
     {
         return;
     }
-    ma_sound* s = &impl_->sound;
+    ma_sound* sound = &impl_->sound;
     if (!playing_ || hold || clock < 0 || clock >= duration())
     {
         if (impl_->started)
         {
-            ma_sound_stop(s);
+            ma_sound_stop(sound);
         }
         impl_->started = false;
         return;
     }
     // Samples written now are heard `latency` later, so the write cursor should run ahead by it.
     const double latency = audio_ ? audio_->output_latency() : 0;
-    const double want = clock + latency;
+    const double target = clock + latency;
     const auto rate = static_cast<double>(rate_);
     ma_uint64 cursor = 0;
-    ma_sound_get_cursor_in_pcm_frames(s, &cursor);
-    const double err = static_cast<double>(cursor) / rate - want;
-    drift_ = impl_->started ? err : 0;
-    if (!impl_->started || std::fabs(err) > 0.08)
+    ma_sound_get_cursor_in_pcm_frames(sound, &cursor);
+    const double drift = static_cast<double>(cursor) / rate - target;
+    drift_ = impl_->started ? drift : 0;
+    if (!impl_->started || std::fabs(drift) > kSeekDrift)
     {
         resyncs_ += impl_->started ? 1 : 0;
-        ma_sound_seek_to_pcm_frame(s, static_cast<ma_uint64>(std::max(0.0, want) * rate));
-        ma_sound_set_pitch(s, 1.0f);
+        ma_sound_seek_to_pcm_frame(sound, static_cast<ma_uint64>(std::max(0.0, target) * rate));
+        ma_sound_set_pitch(sound, 1.0f);
         if (!impl_->started)
         {
-            ma_sound_start(s);
+            ma_sound_start(sound);
         }
         impl_->started = true;
         return;
     }
-    // Small drift: speed up / slow down by up to 2% until aligned.
-    ma_sound_set_pitch(s, static_cast<float>(1.0 - std::clamp(err * 2.0, -0.02, 0.02)));
+    // Small drift: speed up or slow down a little until aligned.
+    const double nudge = std::clamp(drift * 2.0, -kMaxPitchNudge, kMaxPitchNudge);
+    ma_sound_set_pitch(sound, static_cast<float>(1.0 - nudge));
 }
 
 nlohmann::json Music::status(uint64_t tick, double dt) const
@@ -173,15 +186,15 @@ nlohmann::json Music::status(uint64_t tick, double dt) const
     {
         return nullptr;
     }
-    nlohmann::json j = {
+    nlohmann::json json = {
         {"source", source_}, {"playing", playing_}, {"time", time(tick, dt)}, {"duration", duration()}};
     if (impl_->has_sound)
     {
-        j["drift_ms"] = drift_ * 1000.0;
-        j["resyncs"] = resyncs_;
-        j["latency_ms"] = audio_ ? audio_->output_latency() * 1000.0 : 0.0;
+        json["drift_ms"] = drift_ * 1000.0;
+        json["resyncs"] = resyncs_;
+        json["latency_ms"] = audio_ ? audio_->output_latency() * 1000.0 : 0.0;
     }
-    return j;
+    return json;
 }
 
 } // namespace gamic

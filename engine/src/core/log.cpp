@@ -1,3 +1,4 @@
+// Log output: human-readable lines or JSON lines on stderr (logcat on Android), each with the current tick.
 #include "core/log.h"
 
 #include <cstdarg>
@@ -29,13 +30,13 @@ const char* level_name(LogLevel level)
     return "?";
 }
 
-std::string json_escape(const char* s)
+std::string json_escape(const char* text)
 {
     std::string out;
-    for (; *s; ++s)
+    for (; *text; ++text)
     {
-        char c = *s;
-        switch (c)
+        const char ch = *text;
+        switch (ch)
         {
         case '"':
             out += "\\\"";
@@ -53,15 +54,15 @@ std::string json_escape(const char* s)
             out += "\\t";
             break;
         default:
-            if (static_cast<unsigned char>(c) < 0x20)
+            if (static_cast<unsigned char>(ch) < 0x20)
             {
-                char buf[8];
-                std::snprintf(buf, sizeof(buf), "\\u%04x", c);
-                out += buf;
+                char escaped[8];
+                std::snprintf(escaped, sizeof(escaped), "\\u%04x", ch);
+                out += escaped;
             }
             else
             {
-                out += c;
+                out += ch;
             }
         }
     }
@@ -90,12 +91,23 @@ void log_message(LogLevel level, const char* category, const char* message)
     }
 #ifdef __ANDROID__
     // Android drops stdout/stderr: logcat, tag "gamic" (adb logcat -s gamic)
-    const int prio = level == LogLevel::Error  ? ANDROID_LOG_ERROR
-                     : level == LogLevel::Warn ? ANDROID_LOG_WARN
-                     : level == LogLevel::Info ? ANDROID_LOG_INFO
-                                               : ANDROID_LOG_DEBUG;
-    __android_log_print(prio, "gamic", "[%s] [t=%llu] %s", category, static_cast<unsigned long long>(g_tick),
-                        message);
+    int priority = ANDROID_LOG_DEBUG;
+    switch (level)
+    {
+    case LogLevel::Error:
+        priority = ANDROID_LOG_ERROR;
+        break;
+    case LogLevel::Warn:
+        priority = ANDROID_LOG_WARN;
+        break;
+    case LogLevel::Info:
+        priority = ANDROID_LOG_INFO;
+        break;
+    case LogLevel::Debug:
+        break;
+    }
+    __android_log_print(priority, "gamic", "[%s] [t=%llu] %s", category,
+                        static_cast<unsigned long long>(g_tick), message);
     return;
 #endif
     if (g_json)
@@ -117,12 +129,12 @@ void logf(LogLevel level, const char* category, const char* fmt, ...)
     {
         return;
     }
-    char buf[2048];
+    char message[2048];
     va_list args;
     va_start(args, fmt);
-    std::vsnprintf(buf, sizeof(buf), fmt, args);
+    std::vsnprintf(message, sizeof(message), fmt, args);
     va_end(args);
-    log_message(level, category, buf);
+    log_message(level, category, message);
 }
 
 } // namespace gamic

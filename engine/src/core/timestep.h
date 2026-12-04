@@ -12,14 +12,10 @@ struct FixedTimestep
     double accumulator = 0.0;
     int max_steps_per_frame = 5; // spiral-of-death guard: drop backlog beyond this
 
-    // Feed real elapsed time; returns how many ticks to simulate now.
-    int advance(double real_dt)
+    // Adds real elapsed time (seconds) and returns how many ticks to simulate now.
+    int advance(double real_seconds)
     {
-        if (real_dt < 0.0)
-        {
-            real_dt = 0.0;
-        }
-        accumulator += real_dt;
+        accumulator += real_seconds > 0.0 ? real_seconds : 0.0;
         int steps = 0;
         while (accumulator >= step && steps < max_steps_per_frame)
         {
@@ -33,7 +29,7 @@ struct FixedTimestep
         return steps;
     }
 
-    // Interpolation factor for rendering between the previous and current tick.
+    // How far rendering is between the previous tick and the current one: 0..1.
     float alpha() const { return static_cast<float>(accumulator / step); }
 };
 

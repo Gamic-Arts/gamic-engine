@@ -1,0 +1,48 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "livewire-web",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/Users/bradguerrero/Local Documents/Development/live-wire/build/web/bin"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "maidwf-web",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8766",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/Users/bradguerrero/Local Documents/Development/maidwf-gamic/build/web/bin"
+      ],
+      "port": 8766
+    },
+    {
+      "name": "soulvade-phaser",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/bradguerrero/Local Documents/Development/vibe-soulvade",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
+    }
+  ]
+}

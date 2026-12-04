@@ -22,50 +22,56 @@
 namespace gamic {
 namespace {
 
-uint32_t pack_color(GamicColor c)
+uint32_t pack_color(GamicColor color)
 {
     auto to8 = [](float v)
     {
         return static_cast<uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
     };
-    return to8(c.r) | (to8(c.g) << 8) | (to8(c.b) << 16) | (to8(c.a) << 24);
+    return to8(color.r) | (to8(color.g) << 8) | (to8(color.b) << 16) | (to8(color.a) << 24);
 }
 
 // Inverse-transpose of the upper 3x3 (up to scale; the shader renormalizes).
-Mat4 normal_matrix(const Mat4& m)
+Mat4 normal_matrix(const Mat4& model)
 {
-    float a = m.at(0, 0), b = m.at(0, 1), c = m.at(0, 2);
-    float d = m.at(1, 0), e = m.at(1, 1), f = m.at(1, 2);
-    float g = m.at(2, 0), h = m.at(2, 1), i = m.at(2, 2);
-    Mat4 r;
-    r.at(0, 0) = e * i - f * h;
-    r.at(0, 1) = -(d * i - f * g);
-    r.at(0, 2) = d * h - e * g;
-    r.at(1, 0) = -(b * i - c * h);
-    r.at(1, 1) = a * i - c * g;
-    r.at(1, 2) = -(a * h - b * g);
-    r.at(2, 0) = b * f - c * e;
-    r.at(2, 1) = -(a * f - c * d);
-    r.at(2, 2) = a * e - b * d;
-    return r;
+    const float m00 = model.at(0, 0);
+    const float m01 = model.at(0, 1);
+    const float m02 = model.at(0, 2);
+    const float m10 = model.at(1, 0);
+    const float m11 = model.at(1, 1);
+    const float m12 = model.at(1, 2);
+    const float m20 = model.at(2, 0);
+    const float m21 = model.at(2, 1);
+    const float m22 = model.at(2, 2);
+    Mat4 result;
+    result.at(0, 0) = m11 * m22 - m12 * m21;
+    result.at(0, 1) = -(m10 * m22 - m12 * m20);
+    result.at(0, 2) = m10 * m21 - m11 * m20;
+    result.at(1, 0) = -(m01 * m22 - m02 * m21);
+    result.at(1, 1) = m00 * m22 - m02 * m20;
+    result.at(1, 2) = -(m00 * m21 - m01 * m20);
+    result.at(2, 0) = m01 * m12 - m02 * m11;
+    result.at(2, 1) = -(m00 * m12 - m02 * m10);
+    result.at(2, 2) = m00 * m11 - m01 * m10;
+    return result;
 }
 
 } // namespace
 
 // ---- Resources by asset id --------------------------------------------------------------------
-void Renderer::set_texture(uint32_t id, const uint8_t* rgba, int w, int h)
+void Renderer::set_texture(uint32_t id, const uint8_t* rgba, int width, int height)
 {
     if (!device_ || id == 0)
     {
         return;
     }
-    create_texture(id, rgba, w, h);
+    create_texture(id, rgba, width, height);
 }
 
-void Renderer::update_texture(uint32_t id, int x, int y, int w, int h, const uint8_t* rgba,
+void Renderer::update_texture(uint32_t id, int x, int y, int width, int height, const uint8_t* rgba,
                               uint32_t row_bytes)
 {
-    if (!device_ || id >= textures_.size() || !textures_[id].texture || w <= 0 || h <= 0)
+    if (!device_ || id >= textures_.size() || !textures_[id].texture || width <= 0 || height <= 0)
     {
         return;
     }
@@ -74,9 +80,9 @@ void Renderer::update_texture(uint32_t id, int x, int y, int w, int h, const uin
     dst.origin = {static_cast<uint32_t>(x), static_cast<uint32_t>(y), 0};
     wgpu::TexelCopyBufferLayout src;
     src.bytesPerRow = row_bytes;
-    src.rowsPerImage = static_cast<uint32_t>(h);
-    wgpu::Extent3D size{static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
-    queue_.WriteTexture(&dst, rgba, size_t(row_bytes) * size_t(h - 1) + size_t(w) * 4, &src, &size);
+    src.rowsPerImage = static_cast<uint32_t>(height);
+    wgpu::Extent3D size{static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
+    queue_.WriteTexture(&dst, rgba, size_t(row_bytes) * size_t(height - 1) + size_t(width) * 4, &src, &size);
 }
 
 void Renderer::release_texture(uint32_t id)
@@ -87,52 +93,61 @@ void Renderer::release_texture(uint32_t id)
     }
 }
 
-uint32_t Renderer::ui_create_geometry(const UiVertex* v, uint32_t nv, const int* idx, uint32_t ni)
+uint32_t Renderer::ui_create_geometry(const UiVertex* vertices, uint32_t vertex_count, const int* indices,
+                                      uint32_t index_count)
 {
     static_assert(sizeof(UiVertex) == 20, "UiVertex must match Rml::Vertex");
-    if (!device_ || !v || !idx || nv == 0 || ni == 0)
+    if (!device_ || !vertices || !indices || vertex_count == 0 || index_count == 0)
     {
         return 0;
     }
-    uint32_t h;
+    uint32_t handle;
     if (!ui_free_.empty())
     {
-        h = ui_free_.back(), ui_free_.pop_back();
+        handle = ui_free_.back();
+        ui_free_.pop_back();
     }
     else
     {
-        h = static_cast<uint32_t>(ui_geometry_.size()), ui_geometry_.emplace_back();
+        handle = static_cast<uint32_t>(ui_geometry_.size());
+        ui_geometry_.emplace_back();
     }
-    UiGeometry& g = ui_geometry_[h];
-    g.vb = create_buffer(wgpu::BufferUsage::Vertex, v, uint64_t(nv) * sizeof(UiVertex), "ui vb");
-    g.ib = create_buffer(wgpu::BufferUsage::Index, idx, uint64_t(ni) * sizeof(int), "ui ib");
-    g.index_count = ni;
-    return h;
+    UiGeometry& geometry = ui_geometry_[handle];
+    geometry.vb = create_buffer(wgpu::BufferUsage::Vertex, vertices,
+                                uint64_t(vertex_count) * sizeof(UiVertex), "ui vb");
+    geometry.ib =
+        create_buffer(wgpu::BufferUsage::Index, indices, uint64_t(index_count) * sizeof(int), "ui ib");
+    geometry.index_count = index_count;
+    return handle;
 }
 
-void Renderer::ui_release_geometry(uint32_t h)
+void Renderer::ui_release_geometry(uint32_t geometry)
 {
-    if (h == 0 || h >= ui_geometry_.size() || !ui_geometry_[h].vb)
+    if (geometry == 0 || geometry >= ui_geometry_.size() || !ui_geometry_[geometry].vb)
     {
         return;
     }
-    ui_geometry_[h] = UiGeometry{};
-    ui_free_.push_back(h);
+    ui_geometry_[geometry] = UiGeometry{};
+    ui_free_.push_back(geometry);
 }
 
 void Renderer::ui_draw(uint32_t geometry, Vec2 translation, uint32_t texture, const Mat4* transform,
-                       const int* sc)
+                       const int* scissor)
 {
     if (!device_ || geometry == 0 || geometry >= ui_geometry_.size() || !ui_geometry_[geometry].vb)
     {
         return;
     }
-    UiDraw d{geometry, translation, texture, transform ? *transform : Mat4{}, sc != nullptr, 0, 0, 0, 0};
-    if (sc)
+    UiDraw draw{geometry, translation, texture, transform ? *transform : Mat4{}, scissor != nullptr, 0,
+                0,        0,           0};
+    if (scissor)
     {
-        d.sx = sc[0], d.sy = sc[1], d.sw = sc[2], d.sh = sc[3];
+        draw.scissor_x = scissor[0];
+        draw.scissor_y = scissor[1];
+        draw.scissor_width = scissor[2];
+        draw.scissor_height = scissor[3];
     }
-    ui_draws_.push_back(d);
+    ui_draws_.push_back(draw);
 }
 
 void Renderer::set_mesh(uint32_t id, const MeshData& mesh)
@@ -145,13 +160,13 @@ void Renderer::set_mesh(uint32_t id, const MeshData& mesh)
     {
         meshes_.resize(id + 1);
     }
-    GpuMesh& g = meshes_[id];
-    g.vb = create_buffer(wgpu::BufferUsage::Vertex, mesh.vertices.data(),
-                         mesh.vertices.size() * sizeof(MeshVertex), "mesh vb");
-    g.ib = create_buffer(wgpu::BufferUsage::Index, mesh.indices.data(),
-                         mesh.indices.size() * sizeof(uint32_t), "mesh ib");
-    g.index_count = static_cast<uint32_t>(mesh.indices.size());
-    g.skinned = false;
+    GpuMesh& gpu_mesh = meshes_[id];
+    gpu_mesh.vb = create_buffer(wgpu::BufferUsage::Vertex, mesh.vertices.data(),
+                                mesh.vertices.size() * sizeof(MeshVertex), "mesh vb");
+    gpu_mesh.ib = create_buffer(wgpu::BufferUsage::Index, mesh.indices.data(),
+                                mesh.indices.size() * sizeof(uint32_t), "mesh ib");
+    gpu_mesh.index_count = static_cast<uint32_t>(mesh.indices.size());
+    gpu_mesh.skinned = false;
 }
 
 void Renderer::set_skinned_mesh(uint32_t id, const SkinnedMeshData& mesh)
@@ -164,23 +179,23 @@ void Renderer::set_skinned_mesh(uint32_t id, const SkinnedMeshData& mesh)
     {
         meshes_.resize(id + 1);
     }
-    GpuMesh& g = meshes_[id];
-    g.vb = create_buffer(wgpu::BufferUsage::Vertex, mesh.vertices.data(),
-                         mesh.vertices.size() * sizeof(SkinnedVertex), "skinned vb");
-    g.ib = create_buffer(wgpu::BufferUsage::Index, mesh.indices.data(),
-                         mesh.indices.size() * sizeof(uint32_t), "skinned ib");
-    g.index_count = static_cast<uint32_t>(mesh.indices.size());
-    g.skinned = true;
-    g.morph_targets = 0;
+    GpuMesh& gpu_mesh = meshes_[id];
+    gpu_mesh.vb = create_buffer(wgpu::BufferUsage::Vertex, mesh.vertices.data(),
+                                mesh.vertices.size() * sizeof(SkinnedVertex), "skinned vb");
+    gpu_mesh.ib = create_buffer(wgpu::BufferUsage::Index, mesh.indices.data(),
+                                mesh.indices.size() * sizeof(uint32_t), "skinned ib");
+    gpu_mesh.index_count = static_cast<uint32_t>(mesh.indices.size());
+    gpu_mesh.skinned = true;
+    gpu_mesh.morph_targets = 0;
     if (mesh.morph_targets > 0)
     {
         // appended (a reloaded mesh leaves its old block unused)
-        g.morph_base = static_cast<uint32_t>(morph_data_.size() / 4);
-        g.morph_vertices = static_cast<uint32_t>(mesh.vertices.size());
-        g.morph_targets = mesh.morph_targets;
-        for (const Vec3& d : mesh.morphs)
+        gpu_mesh.morph_base = static_cast<uint32_t>(morph_data_.size() / 4);
+        gpu_mesh.morph_vertices = static_cast<uint32_t>(mesh.vertices.size());
+        gpu_mesh.morph_targets = mesh.morph_targets;
+        for (const Vec3& delta : mesh.morphs)
         {
-            morph_data_.insert(morph_data_.end(), {d.x, d.y, d.z, 0});
+            morph_data_.insert(morph_data_.end(), {delta.x, delta.y, delta.z, 0});
         }
         morphs_dirty_ = true;
     }
@@ -235,7 +250,7 @@ void Renderer::draw_mesh(const MeshDraw& draw)
         }
     }
     MeshCmd cmd{draw, slot, mesh_seq_++};
-    cmd.d.joints = nullptr;
+    cmd.draw.joints = nullptr;
     mesh_cmds_.push_back(cmd);
 }
 
@@ -244,19 +259,23 @@ void Renderer::draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint3
 {
     if (uv0.x == uv1.x && uv0.y == uv1.y)
     {
-        uv0 = {0, 0}, uv1 = {1, 1};
+        uv0 = {0, 0};
+        uv1 = {1, 1};
     }
-    const float hw = size.x * 0.5f;
-    const float hh = size.y * 0.5f;
-    const Vec3 local[4] = {{-hw, hh, 0}, {hw, hh, 0}, {hw, -hh, 0}, {-hw, -hh, 0}};
-    const float us[4] = {uv0.x, uv1.x, uv1.x, uv0.x};
-    const float vs[4] = {uv0.y, uv0.y, uv1.y, uv1.y};
+    const float half_width = size.x * 0.5f;
+    const float half_height = size.y * 0.5f;
+    const Vec3 local[4] = {{-half_width, half_height, 0},
+                           {half_width, half_height, 0},
+                           {half_width, -half_height, 0},
+                           {-half_width, -half_height, 0}};
+    const float u_values[4] = {uv0.x, uv1.x, uv1.x, uv0.x};
+    const float v_values[4] = {uv0.y, uv0.y, uv1.y, uv1.y};
     SpriteCmd cmd{order, sprite_seq_++, texture, {}};
     uint32_t rgba = pack_color(color);
     for (int i = 0; i < 4; ++i)
     {
-        Vec3 p = transform_point(model, local[i]);
-        cmd.v[i] = {p.x, p.y, p.z, us[i], vs[i], rgba};
+        Vec3 corner = transform_point(model, local[i]);
+        cmd.vertices[i] = {corner.x, corner.y, corner.z, u_values[i], v_values[i], rgba};
     }
     sprite_cmds_.push_back(cmd);
 }
@@ -292,7 +311,7 @@ void Renderer::draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t 
     fx_vertices_.insert(fx_vertices_.end(), vertices, vertices + size_t(quads) * 4);
 }
 
-void Renderer::push_screen_quad(uint32_t texture, BlendMode blend, bool linear, const SpriteVertex q[4])
+void Renderer::push_screen_quad(uint32_t texture, BlendMode blend, bool linear, const SpriteVertex corners[4])
 {
     if (screen_vertices_.size() / 4 >= kMaxQuads)
     {
@@ -310,29 +329,29 @@ void Renderer::push_screen_quad(uint32_t texture, BlendMode blend, bool linear, 
         screen_batches_.push_back({texture, blend, linear, quad, 0});
     }
     screen_batches_.back().quad_count++;
-    screen_vertices_.insert(screen_vertices_.end(), q, q + 4);
+    screen_vertices_.insert(screen_vertices_.end(), corners, corners + 4);
 }
 
 void Renderer::draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture)
 {
-    uint32_t c = pack_color(color);
-    SpriteVertex q[4] = {{pos.x, pos.y, 0, 0, 0, c},
-                         {pos.x + size.x, pos.y, 0, 1, 0, c},
-                         {pos.x + size.x, pos.y + size.y, 0, 1, 1, c},
-                         {pos.x, pos.y + size.y, 0, 0, 1, c}};
-    push_screen_quad(texture, BlendMode::Alpha, false, q);
+    uint32_t rgba = pack_color(color);
+    SpriteVertex corners[4] = {{pos.x, pos.y, 0, 0, 0, rgba},
+                               {pos.x + size.x, pos.y, 0, 1, 0, rgba},
+                               {pos.x + size.x, pos.y + size.y, 0, 1, 1, rgba},
+                               {pos.x, pos.y + size.y, 0, 0, 1, rgba}};
+    push_screen_quad(texture, BlendMode::Alpha, false, corners);
 }
 
-void Renderer::draw_screen_quad(const Vec2 p[4], const Vec2 uv[4], GamicColor color, uint32_t texture,
+void Renderer::draw_screen_quad(const Vec2 corners[4], const Vec2 uvs[4], GamicColor color, uint32_t texture,
                                 BlendMode blend, bool linear)
 {
-    uint32_t c = pack_color(color);
-    SpriteVertex q[4];
+    uint32_t rgba = pack_color(color);
+    SpriteVertex vertices[4];
     for (int i = 0; i < 4; ++i)
     {
-        q[i] = {p[i].x, p[i].y, 0, uv[i].x, uv[i].y, c};
+        vertices[i] = {corners[i].x, corners[i].y, 0, uvs[i].x, uvs[i].y, rgba};
     }
-    push_screen_quad(texture, blend == BlendMode::Opaque ? BlendMode::Alpha : blend, linear, q);
+    push_screen_quad(texture, blend == BlendMode::Opaque ? BlendMode::Alpha : blend, linear, vertices);
 }
 
 void Renderer::draw_text(Vec2 pos, float scale, GamicColor color, const char* text)
@@ -342,19 +361,19 @@ void Renderer::draw_text(Vec2 pos, float scale, GamicColor color, const char* te
         return;
     }
     static char buffer[64 * 1024]; // stb_easy_font: 4 verts/quad of {float x,y,z; uint8 rgba[4]}
-    unsigned char col[4] = {255, 255, 255, 255};
-    int quads = stb_easy_font_print(0, 0, const_cast<char*>(text), col, buffer, sizeof(buffer));
+    unsigned char white[4] = {255, 255, 255, 255};
+    int quads = stb_easy_font_print(0, 0, const_cast<char*>(text), white, buffer, sizeof(buffer));
     uint32_t rgba = pack_color(color);
-    for (int qi = 0; qi < quads; ++qi)
+    for (int quad = 0; quad < quads; ++quad)
     {
-        SpriteVertex q[4];
-        for (int v = 0; v < 4; ++v)
+        SpriteVertex corners[4];
+        for (int corner = 0; corner < 4; ++corner)
         {
-            float f[2];
-            std::memcpy(f, buffer + (qi * 4 + v) * 16, sizeof(f));
-            q[v] = {pos.x + f[0] * scale, pos.y + f[1] * scale, 0, 0.5f, 0.5f, rgba};
+            float position[2];
+            std::memcpy(position, buffer + (quad * 4 + corner) * 16, sizeof(position));
+            corners[corner] = {pos.x + position[0] * scale, pos.y + position[1] * scale, 0, 0.5f, 0.5f, rgba};
         }
-        push_screen_quad(0, BlendMode::Alpha, false, q);
+        push_screen_quad(0, BlendMode::Alpha, false, corners);
     }
 }
 
@@ -364,9 +383,9 @@ Vec2 Renderer::measure_text(const char* text, float scale) const
     {
         return {0, 0};
     }
-    char* t = const_cast<char*>(text);
-    return {static_cast<float>(stb_easy_font_width(t)) * scale,
-            static_cast<float>(stb_easy_font_height(t)) * scale};
+    char* chars = const_cast<char*>(text);
+    return {static_cast<float>(stb_easy_font_width(chars)) * scale,
+            static_cast<float>(stb_easy_font_height(chars)) * scale};
 }
 
 // Sorts mesh draws by (order, material, mesh, texture, shadows) and groups identical neighbours into
@@ -376,49 +395,51 @@ void Renderer::build_mesh_batches(std::vector<uint8_t>& instances)
     mesh_batches_.clear();
     std::vector<const MeshCmd*> sorted;
     sorted.reserve(mesh_cmds_.size());
-    for (const MeshCmd& c : mesh_cmds_)
+    for (const MeshCmd& cmd : mesh_cmds_)
     {
-        if (c.d.mesh < meshes_.size() && meshes_[c.d.mesh].vb)
+        if (cmd.draw.mesh < meshes_.size() && meshes_[cmd.draw.mesh].vb)
         {
-            sorted.push_back(&c);
+            sorted.push_back(&cmd);
         }
     }
-    auto key = [](const MeshCmd* c)
+    auto key = [](const MeshCmd* cmd)
     {
-        return std::make_tuple(c->d.order, c->d.material, c->d.mesh, c->d.texture, c->d.cast_shadows, c->seq);
+        return std::make_tuple(cmd->draw.order, cmd->draw.material, cmd->draw.mesh, cmd->draw.texture,
+                               cmd->draw.cast_shadows, cmd->sequence);
     };
     std::sort(sorted.begin(), sorted.end(),
               [&](const MeshCmd* a, const MeshCmd* b) { return key(a) < key(b); });
     instances.resize(sorted.size() * sizeof(InstanceData));
     for (size_t i = 0; i < sorted.size(); ++i)
     {
-        const MeshDraw& d = sorted[i]->d;
-        InstanceData inst{d.model,
-                          normal_matrix(d.model),
-                          {d.color.r, d.color.g, d.color.b, d.color.a},
-                          {d.emissive, 0, 0, 0},
-                          {},
-                          {},
-                          {}};
-        std::copy(std::begin(d.params), std::end(d.params), inst.params);
-        if (const GpuMesh& gm = meshes_[d.mesh]; gm.morph_targets > 0)
+        const MeshDraw& draw = sorted[i]->draw;
+        InstanceData instance{draw.model,
+                              normal_matrix(draw.model),
+                              {draw.color.r, draw.color.g, draw.color.b, draw.color.a},
+                              {draw.emissive, 0, 0, 0},
+                              {},
+                              {},
+                              {}};
+        std::copy(std::begin(draw.params), std::end(draw.params), instance.params);
+        if (const GpuMesh& gpu_mesh = meshes_[draw.mesh]; gpu_mesh.morph_targets > 0)
         {
-            inst.morph[0] = gm.morph_base, inst.morph[1] = gm.morph_vertices,
-            inst.morph[2] = gm.morph_targets;
-            std::copy(std::begin(d.morph), std::end(d.morph), inst.weights);
+            instance.morph[0] = gpu_mesh.morph_base;
+            instance.morph[1] = gpu_mesh.morph_vertices;
+            instance.morph[2] = gpu_mesh.morph_targets;
+            std::copy(std::begin(draw.morph), std::end(draw.morph), instance.weights);
         }
-        std::memcpy(instances.data() + i * sizeof(InstanceData), &inst, sizeof(inst));
-        const bool skinned = meshes_[d.mesh].skinned;
+        std::memcpy(instances.data() + i * sizeof(InstanceData), &instance, sizeof(instance));
+        const bool skinned = meshes_[draw.mesh].skinned;
         MeshBatch* last = mesh_batches_.empty() ? nullptr : &mesh_batches_.back();
-        if (last && !skinned && !last->skinned && last->mesh == d.mesh && last->material == d.material &&
-            last->texture == d.texture && last->cast_shadows == d.cast_shadows &&
-            sorted[i - 1]->d.order == d.order)
+        if (last && !skinned && !last->skinned && last->mesh == draw.mesh &&
+            last->material == draw.material && last->texture == draw.texture &&
+            last->cast_shadows == draw.cast_shadows && sorted[i - 1]->draw.order == draw.order)
         {
             last->instance_count++;
         }
         else
         {
-            mesh_batches_.push_back({d.mesh, d.material, d.texture, skinned, d.cast_shadows,
+            mesh_batches_.push_back({draw.mesh, draw.material, draw.texture, skinned, draw.cast_shadows,
                                      sorted[i]->joint_slot, static_cast<uint32_t>(i), 1});
         }
     }
@@ -427,30 +448,36 @@ void Renderer::build_mesh_batches(std::vector<uint8_t>& instances)
 void Renderer::draw_mesh_batches(const wgpu::RenderPassEncoder& pass, bool shadow_pass)
 {
     const wgpu::RenderPipeline* bound = nullptr;
-    for (const MeshBatch& b : mesh_batches_)
+    for (const MeshBatch& batch : mesh_batches_)
     {
-        if (shadow_pass && !b.cast_shadows)
+        if (shadow_pass && !batch.cast_shadows)
         {
             continue;
         }
         const wgpu::RenderPipeline* pipe;
         if (shadow_pass)
         {
-            pipe = b.skinned ? &pipes_.shadow_skinned : &pipes_.shadow;
+            pipe = batch.skinned ? &pipes_.shadow_skinned : &pipes_.shadow;
         }
-        else if (b.material)
+        else if (batch.material)
         {
-            const bool ok = b.material < materials_.size() && materials_[b.material].ok &&
-                            !materials_[b.material].desc.post &&
-                            (!b.skinned || materials_[b.material].skinned_ok);
+            const bool ok = batch.material < materials_.size() && materials_[batch.material].ok &&
+                            !materials_[batch.material].desc.post &&
+                            (!batch.skinned || materials_[batch.material].skinned_ok);
             // broken material: the built-in look (the error is logged)
-            pipe =
-                ok ? (b.skinned ? &materials_[b.material].pipeline_skinned : &materials_[b.material].pipeline)
-                   : (b.skinned ? &pipes_.mesh_skinned : &pipes_.mesh);
+            if (!ok)
+            {
+                pipe = batch.skinned ? &pipes_.mesh_skinned : &pipes_.mesh;
+            }
+            else
+            {
+                const GpuMaterial& material = materials_[batch.material];
+                pipe = batch.skinned ? &material.pipeline_skinned : &material.pipeline;
+            }
         }
         else
         {
-            pipe = b.skinned ? &pipes_.mesh_skinned : &pipes_.mesh;
+            pipe = batch.skinned ? &pipes_.mesh_skinned : &pipes_.mesh;
         }
         if (pipe != bound)
         {
@@ -459,16 +486,16 @@ void Renderer::draw_mesh_batches(const wgpu::RenderPassEncoder& pass, bool shado
             bound = pipe;
         }
         const uint32_t joint_offset =
-            static_cast<uint32_t>(b.joint_slot >= 0 ? b.joint_slot * kJointBlock : 0);
+            static_cast<uint32_t>(batch.joint_slot >= 0 ? batch.joint_slot * kJointBlock : 0);
         pass.SetBindGroup(1, object_group_, 1, &joint_offset);
         if (!shadow_pass)
         {
-            pass.SetBindGroup(2, texture_or_white(b.texture).material_group);
+            pass.SetBindGroup(2, texture_or_white(batch.texture).material_group);
         }
-        const GpuMesh& g = meshes_[b.mesh];
-        pass.SetVertexBuffer(0, g.vb);
-        pass.SetIndexBuffer(g.ib, wgpu::IndexFormat::Uint32);
-        pass.DrawIndexed(g.index_count, b.instance_count, 0, 0, b.first_instance);
+        const GpuMesh& gpu_mesh = meshes_[batch.mesh];
+        pass.SetVertexBuffer(0, gpu_mesh.vb);
+        pass.SetIndexBuffer(gpu_mesh.ib, wgpu::IndexFormat::Uint32);
+        pass.DrawIndexed(gpu_mesh.index_count, batch.instance_count, 0, 0, batch.first_instance);
         stats_.draw_calls++;
     }
 }

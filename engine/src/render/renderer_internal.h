@@ -62,6 +62,7 @@ static_assert(sizeof(FrameUniforms) <= kUniformStride);
 static_assert(sizeof(InstanceData) == 240);
 static_assert(sizeof(PostUniforms) == 32);
 
-std::string to_string(wgpu::StringView s);
+// A WebGPU string (a message or a name) as a std::string.
+std::string to_string(wgpu::StringView text);
 
 } // namespace gamic

@@ -15,8 +15,9 @@
 #include <tuple>
 #include <vector>
 
-struct FT_Bitmap_;
-using FT_Bitmap = FT_Bitmap_;
+// FreeType's bitmap type, declared the way FreeType names it (its header is only needed in fonts.cpp).
+struct FT_Bitmap_;            // NOLINT(readability-identifier-naming)
+using FT_Bitmap = FT_Bitmap_; // NOLINT(readability-identifier-naming)
 
 namespace gamic {
 

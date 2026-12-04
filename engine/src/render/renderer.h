@@ -31,6 +31,7 @@ struct SDL_Window;
 
 namespace gamic {
 
+// A static mesh vertex: position, normal, uv and color.
 struct MeshVertex
 {
     float px;
@@ -44,12 +45,14 @@ struct MeshVertex
     uint8_t rgba[4] = {255, 255, 255, 255}; // vertex color (glTF COLOR_0), multiplied into the lit color
 };
 
+// A static mesh's CPU data (triangles: three indices each).
 struct MeshData
 {
     std::vector<MeshVertex> vertices;
     std::vector<uint32_t> indices;
 };
 
+// How to start the renderer.
 struct RendererDesc
 {
     int width = 1280;
@@ -77,6 +80,7 @@ struct FrameParams
     float time = 0.0f; // seconds the frame shows (materials: time())
 };
 
+// How a draw combines with what is behind it.
 enum class BlendMode : uint8_t
 {
     Opaque,
@@ -103,6 +107,7 @@ struct MaterialDesc
     CullMode cull = CullMode::None;
 };
 
+// One mesh draw (MeshRenderer): what to draw, where and how.
 struct MeshDraw
 {
     uint32_t mesh = 0;
@@ -118,6 +123,7 @@ struct MeshDraw
     const std::vector<Mat4>* joints = nullptr; // skinning matrices (skinned meshes)
 };
 
+// The post-processing chain for the frame (PostProcess component).
 struct PostSettings
 {
     float bloom_strength = 0; // 0 = no bloom
@@ -155,23 +161,25 @@ struct FxVertex
 class Renderer
 {
 public:
+    // Creates the device (or the null renderer when desc.use_gpu is false) and every built-in resource.
+    // False with error set when no GPU device or shader could be created.
     bool init(const RendererDesc& desc, std::string* error);
     void shutdown();
 
     bool has_gpu() const { return device_ != nullptr; }
     int width() const { return width_; }
     // Change the virtual resolution (render targets are recreated; no-op when unchanged).
-    void set_resolution(int w, int h);
+    void set_resolution(int width, int height);
     // Pixels per virtual pixel of the render targets (the window's pixels over the virtual resolution, so a
     // Retina window is sharp); screen-space drawing stays in virtual pixels. 1 headless.
     static constexpr float kMinRenderScale = 0.5f; // set_render_scale clamps to these
     static constexpr float kMaxRenderScale = 3.0f;
-    void set_render_scale(float s);
+    void set_render_scale(float scale);
     float render_scale() const { return scale_; }
     // The share of the display image's pixels the 3D scene renders at (0.5..1; post scales it up). The UI is
     // unaffected: it always draws at the render scale.
-    void set_scene_fraction(float f);
-    float scene_fraction() const { return scene_frac_; }
+    void set_scene_fraction(float fraction);
+    float scene_fraction() const { return scene_fraction_; }
     // Graphics quality: multisample anti-aliasing of the scene pass (1 = off, 4 = 4x MSAA; WebGPU allows only
     // these) and the shadow map (0 = no shadows, 1 = 1024, 2 = 2048, 3 = 4096 px). Rebuilds what depends on
     // them.
@@ -180,10 +188,10 @@ public:
     int shadow_quality() const { return shadow_quality_; }
     // Pixel art ("fit": "integer"): the display image is shown at the largest whole-number zoom that fits
     // the window, nearest-filtered (a window smaller than the image falls back to a fractional fit).
-    void set_pixel_perfect(bool on) { pixel_perfect_ = on; }
+    void set_pixel_perfect(bool enabled) { pixel_perfect_ = enabled; }
     // UI documents sample their images nearest (pixel-art icons stay hard-edged when scaled; display.json
-    // "pixel_ui")
-    void set_ui_nearest(bool on) { ui_nearest_ = on; }
+    // "pixel_ui").
+    void set_ui_nearest(bool enabled) { ui_nearest_ = enabled; }
     bool pixel_perfect() const { return pixel_perfect_; }
     struct Rect
     {
@@ -192,21 +200,25 @@ public:
         float w;
         float h;
     };
-    // Where the display image lands in a w x h window (pixels).
-    Rect display_rect(uint32_t w, uint32_t h) const;
-    int pixel_width() const { return pw_; }
-    int pixel_height() const { return ph_; }
+    // Where the display image lands in a window of this size (pixels).
+    Rect display_rect(uint32_t window_width, uint32_t window_height) const;
+    int pixel_width() const { return output_width_; }
+    int pixel_height() const { return output_height_; }
     int height() const { return height_; }
     const wgpu::Device& device() const { return device_; }
     SDL_Window* window() const { return window_; }
 
     // Resource registration by asset id (ids are assigned by Assets; 0 = white / none).
-    void set_texture(uint32_t id, const uint8_t* rgba, int w, int h);
+    // Uploads (or replaces) a texture from RGBA8 pixels.
+    void set_texture(uint32_t id, const uint8_t* rgba, int width, int height);
     void release_texture(uint32_t id); // frees the GPU texture; the id then draws as white
     // Re-uploads a rectangle of an existing texture (rgba points at its first pixel; row_bytes = source
     // stride).
-    void update_texture(uint32_t id, int x, int y, int w, int h, const uint8_t* rgba, uint32_t row_bytes);
+    void update_texture(uint32_t id, int x, int y, int width, int height, const uint8_t* rgba,
+                        uint32_t row_bytes);
+    // Uploads (or replaces) a mesh's vertex and index buffers.
     void set_mesh(uint32_t id, const MeshData& mesh);
+    // The same for a skinned mesh (with its morph target deltas).
     void set_skinned_mesh(uint32_t id, const SkinnedMeshData& mesh);
     // Compiles a material. On failure it logs/returns the error; draws with it fall back to magenta.
     bool set_material(uint32_t id, const MaterialDesc& desc, std::string* error);
@@ -214,34 +226,47 @@ public:
     // Checks shader files (engine + materials) for changes and rebuilds (keeps old ones on error).
     void poll_shader_reload();
 
-    // ---- frame building
+    // ---- frame building (between begin_frame and end_frame; everything is queued and drawn at end_frame)
+
+    // Starts a frame with the camera and light; clears what the last frame queued.
     void begin_frame(const FrameParams& params);
-    void set_clear_color(GamicColor c) { clear_color_ = c; }
-    void set_globals(const float* values, uint32_t count); // shader globals: up to 64 floats (16 vec4)
+    void set_clear_color(GamicColor color) { clear_color_ = color; }
+    // Shader globals every material can read: up to 64 floats (16 vec4s).
+    void set_globals(const float* values, uint32_t count);
     void set_post(const PostSettings& post) { post_ = post; }
+    // Queues a mesh; draws with the same material, mesh, texture and order are batched into one call.
     void draw_mesh(const MeshDraw& draw);
+    // Queues a world-space sprite: a size.x by size.y quad in the model's XY plane, uv_min..uv_max of the
+    // texture (equal: the whole texture). order: low draws first.
     void draw_sprite(const Mat4& model, Vec2 size, GamicColor color, uint32_t texture, Vec2 uv_min,
                      Vec2 uv_max, int order);
+    // Queues a debug line in world space (drawn over the scene, unlit).
     void debug_line(Vec3 a, Vec3 b, GamicColor color);
-    void draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t texture,
-                       BlendMode blend);                                     // 4 verts per quad
-    void draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture); // screen px, top-left
+    // Queues effect quads (4 vertices each) in world space with HDR colors.
+    void draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t texture, BlendMode blend);
+    // Queues a screen rectangle: pos is its top-left in virtual px.
+    void draw_rect(Vec2 pos, Vec2 size, GamicColor color, uint32_t texture);
+    // Queues a screen quad by its corners (virtual px). linear = false samples nearest (pixel art).
     void draw_screen_quad(const Vec2 corners[4], const Vec2 uvs[4], GamicColor color, uint32_t texture,
-                          BlendMode blend,
-                          bool linear = true); // linear = false: nearest sampling (pixel art)
+                          BlendMode blend, bool linear = true);
+    // Queues text in the built-in bitmap font; scale 1 is 8 px per character.
     void draw_text(Vec2 pos, float scale, GamicColor color, const char* text);
     // Retained UI geometry (RmlUi): drawn after screen quads, premultiplied alpha, optional
     // transform/scissor.
+    // Uploads geometry RmlUi will draw many times; returns its handle.
     uint32_t ui_create_geometry(const UiVertex* vertices, uint32_t vertex_count, const int* indices,
                                 uint32_t index_count);
     void ui_release_geometry(uint32_t geometry);
+    // Queues retained geometry at translation (px). transform: optional; scissor: optional clip rect {x, y,
+    // width, height}.
     void ui_draw(uint32_t geometry, Vec2 translation, uint32_t texture, const Mat4* transform,
-                 const int* scissor_xywh);
+                 const int* scissor);
+    // The size draw_text would give this text.
     Vec2 measure_text(const char* text, float scale) const;
 
     // Optional hook to draw extra UI (e.g. ImGui) onto the window after the game image.
     using OverlayFn = std::function<void(const wgpu::RenderPassEncoder& pass)>;
-    void set_overlay(OverlayFn fn) { overlay_ = std::move(fn); }
+    void set_overlay(OverlayFn draw) { overlay_ = std::move(draw); }
     wgpu::TextureFormat swapchain_format() const { return surface_format_; }
     // Next end_frame also writes what the WINDOW shows (letterboxed game + overlay/inspector) to a PNG.
     void capture_window_next(const std::string& path) { window_capture_path_ = path; }
@@ -289,15 +314,15 @@ private:
     struct SpriteCmd
     {
         int order;
-        uint32_t seq;
+        uint32_t sequence;
         uint32_t texture;
-        SpriteVertex v[4];
+        SpriteVertex vertices[4];
     };
     struct MeshCmd
     {
-        MeshDraw d;         // d.joints is not used after draw_mesh
+        MeshDraw draw;      // draw.joints is not used after draw_mesh
         int32_t joint_slot; // index into joint_data_ (in units of kMaxJoints), -1 = none
-        uint32_t seq;
+        uint32_t sequence;
     };
     struct MeshBatch
     {
@@ -369,11 +394,11 @@ private:
         Vec2 translation;
         uint32_t texture;
         Mat4 transform;
-        bool scissor;
-        int sx;
-        int sy;
-        int sw;
-        int sh;
+        bool clipped; // drawn only inside the scissor rect below (render pixels)
+        int scissor_x;
+        int scissor_y;
+        int scissor_width;
+        int scissor_height;
     };
     struct ShaderFile
     {
@@ -382,20 +407,30 @@ private:
     };
     static constexpr int kBloomLevels = 5;
 
-    // renderer_device.cpp: device, surface, resources, readback
+    // renderer_device.cpp: device, surface, readback. renderer_resources.cpp: buffers, layouts, targets,
+    // textures.
     bool create_device(const RendererDesc& desc, std::string* error);
     bool create_static_resources(std::string* error);
+    bool request_adapter(std::string& message); // false: message says why
+    bool request_device(std::string& message);  // false: message says why
+    void log_gpu(const RendererDesc& desc);
+    bool choose_surface_format(); // false when the surface offers none
+    void create_samplers();
+    void create_group_layouts();
+    void create_uniforms();
+    void create_defaults();
     void create_size_targets();
-    wgpu::Texture make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h,
-                              const char* label, int samples = 1);
-    void create_texture(uint32_t id, const uint8_t* pixels, int w, int h);
+    wgpu::Texture make_target(wgpu::TextureFormat format, wgpu::TextureUsage usage, uint32_t width,
+                              uint32_t height, const char* label, int samples = 1);
+    void create_texture(uint32_t id, const uint8_t* pixels, int width, int height);
     wgpu::Buffer create_buffer(wgpu::BufferUsage usage, const void* data, uint64_t bytes, const char* label);
-    void ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage,
+    void ensure_buffer(wgpu::Buffer& buffer, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage,
                        const char* label);
     wgpu::BindGroup make_group(const wgpu::BindGroupLayout& layout,
                                std::initializer_list<wgpu::BindGroupEntry> entries);
-    bool wait(const wgpu::Future& f);
-    bool read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba);
+    bool wait(const wgpu::Future& future);
+    bool read_texture(const wgpu::Texture& texture, uint32_t width, uint32_t height,
+                      std::vector<uint8_t>& rgba);
     void configure_surface();
     bool create_surface(); // from the window (init, and recreate_surface)
 public:
@@ -409,19 +444,89 @@ private:
 
     // renderer_pipelines.cpp: shader loading, built-in pipelines, materials
     bool build_pipelines(std::string* error);
-    bool build_material(GpuMaterial& m, std::string* error);
-    void build_material_skinned(GpuMaterial& m, const std::string& body, const wgpu::PipelineLayout& pl);
+    bool build_material(GpuMaterial& material, std::string* error);
+    void build_material_skinned(GpuMaterial& material, const std::string& body,
+                                const wgpu::PipelineLayout& layout);
     std::string load_shader_source(const std::string& name, std::string* error) const;
     wgpu::ShaderModule compile(const std::string& source, const std::string& label, int prelude_lines,
                                std::string* error);
+    // The engine's own shader modules (engine/shaders), one per file.
+    struct EngineShaders
+    {
+        wgpu::ShaderModule mesh;
+        wgpu::ShaderModule shadow;
+        wgpu::ShaderModule sprite;
+        wgpu::ShaderModule line;
+        wgpu::ShaderModule fx;
+        wgpu::ShaderModule blit;
+        wgpu::ShaderModule post;
+        wgpu::ShaderModule ui;
+    };
+    bool compile_engine_shaders(EngineShaders& shaders, std::string& message);
+    void create_scene_pipelines(const EngineShaders& shaders, Pipelines& pipelines);
+    void create_screen_pipelines(const EngineShaders& shaders, Pipelines& pipelines);
+    wgpu::PipelineLayout pipeline_layout(std::initializer_list<wgpu::BindGroupLayout> groups);
+    // Ends the validation error scope pushed before creating something. False (message says why) when
+    // anything in it failed.
+    bool pop_errors(std::string& message);
+    static wgpu::VertexBufferLayout sprite_vertices();
+    static wgpu::VertexBufferLayout line_vertices();
 
     // renderer.cpp / renderer_submit.cpp: frame building and submission
-    void push_screen_quad(uint32_t texture, BlendMode blend, bool linear, const SpriteVertex q[4]);
+    void push_screen_quad(uint32_t texture, BlendMode blend, bool linear, const SpriteVertex corners[4]);
     const GpuTexture& texture_or_white(uint32_t id) const;
     void build_mesh_batches(std::vector<uint8_t>& instances);
     void draw_mesh_batches(const wgpu::RenderPassEncoder& pass, bool shadow_pass);
-    void run_post(const wgpu::CommandEncoder& enc);
-    void present(const wgpu::CommandEncoder& enc, const wgpu::TextureView& target, uint32_t w, uint32_t h);
+    // end_frame's steps (renderer_submit.cpp), in order.
+    // Where each kind of vertex sits in vertex_buffer_ this frame (byte offsets and sizes).
+    struct FrameVertices
+    {
+        std::vector<QuadBatch> world_batches; // world sprites, sorted and batched by texture
+        uint64_t world_bytes = 0;             // at offset 0
+        uint64_t screen_offset = 0;
+        uint64_t screen_bytes = 0;
+        uint64_t line_offset = 0;
+        uint64_t line_bytes = 0;
+        uint64_t fx_offset = 0;
+        uint64_t fx_bytes = 0;
+    };
+    // An offscreen copy of what the window shows, for a requested window capture.
+    struct WindowCapture
+    {
+        wgpu::Texture texture;
+        uint32_t width = 0;
+        uint32_t height = 0;
+    };
+    // One fullscreen pass of the post chain: reads source (and second), draws into target.
+    struct PostPass
+    {
+        const wgpu::RenderPipeline* pipeline;
+        wgpu::TextureView target;
+        wgpu::TextureView source;
+        wgpu::TextureView second;
+        uint32_t uniform_offset;
+        bool clear;
+    };
+    FrameVertices upload_vertices();
+    Mat4 light_view_proj() const;
+    bool upload_frame_uniforms(const Mat4& view_proj); // returns whether the shadow pass runs
+    void upload_instances();
+    void upload_ui_uniforms();
+    void draw_shadow_pass(const wgpu::CommandEncoder& encoder);
+    void draw_scene_pass(const wgpu::CommandEncoder& encoder, const FrameVertices& vertices);
+    void draw_screen_pass(const wgpu::CommandEncoder& encoder, const FrameVertices& vertices);
+    void draw_quads(const wgpu::RenderPassEncoder& pass, const std::vector<QuadBatch>& batches,
+                    uint64_t offset, uint64_t bytes, uint32_t camera_offset,
+                    const wgpu::RenderPipeline& alpha, const wgpu::RenderPipeline& additive);
+    void draw_ui(const wgpu::RenderPassEncoder& pass);
+    void run_post(const wgpu::CommandEncoder& encoder);
+    std::vector<PostPass> post_passes(bool post_material, std::vector<uint8_t>& uniforms);
+    void run_post_material(const wgpu::CommandEncoder& encoder);
+    bool present_window(const wgpu::CommandEncoder& encoder, WindowCapture& capture);
+    void present(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& target, uint32_t width,
+                 uint32_t height);
+    bool write_screenshot(const std::string& path);
+    bool write_window_capture(const WindowCapture& capture);
 
     int width_ = 1280;
     int height_ = 720;
@@ -430,11 +535,11 @@ private:
     int shadow_quality_ = 2;
     uint32_t shadow_size_ = 2048;
     void create_shadow_map();
-    int pw_ = 1280; // display image size: the virtual size times scale_
-    int ph_ = 720;
-    float scene_frac_ = 1;
-    int sw_ = 1280; // scene target size: the display image times scene_frac_
-    int sh_ = 720;
+    int output_width_ = 1280; // display image size: the virtual size times scale_
+    int output_height_ = 720;
+    float scene_fraction_ = 1;
+    int scene_width_ = 1280; // scene target size: the display image times scene_fraction_
+    int scene_height_ = 720;
     std::string shader_dir_;
     SDL_Window* window_ = nullptr;
 
@@ -444,8 +549,8 @@ private:
     wgpu::Queue queue_;
     wgpu::Surface surface_;
     wgpu::TextureFormat surface_format_ = wgpu::TextureFormat::Undefined;
-    uint32_t surface_w_ = 0;
-    uint32_t surface_h_ = 0;
+    uint32_t surface_width_ = 0;
+    uint32_t surface_height_ = 0;
     void* metal_view_ = nullptr; // SDL_MetalView backing the surface (Apple)
 
     wgpu::BindGroupLayout bgl_frame_, bgl_object_, bgl_material_, bgl_camera_, bgl_texture_, bgl_post_,
@@ -471,8 +576,8 @@ private:
     wgpu::TextureView post_temp_view_;
     wgpu::Texture bloom_[kBloomLevels];
     wgpu::TextureView bloom_view_[kBloomLevels];
-    uint32_t bloom_w_[kBloomLevels] = {};
-    uint32_t bloom_h_[kBloomLevels] = {};
+    uint32_t bloom_width_[kBloomLevels] = {};
+    uint32_t bloom_height_[kBloomLevels] = {};
     wgpu::BindGroup output_blit_group_;
     wgpu::BindGroup output_blit_nearest_group_;
     bool pixel_perfect_ = false;

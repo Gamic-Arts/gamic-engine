@@ -18,54 +18,54 @@ const char* const kEngineShaders[] = {
     "blit.wgsl",   "post.wgsl", "material.wgsl", "post_material.wgsl", "ui.wgsl",   "material_skinned.wgsl",
     "shadows.wgsl"};
 
-int count_lines(const std::string& s)
+int count_lines(const std::string& text)
 {
-    int n = 0;
-    for (char c : s)
+    int count = 0;
+    for (char character : text)
     {
-        n += c == '\n';
+        count += character == '\n';
     }
-    return n;
+    return count;
 }
 
 // Dawn reports ":<line>:<col> error"; shift lines so they point into the game's own file.
-std::string shift_lines(const std::string& msg, int offset)
+std::string shift_lines(const std::string& message, int offset)
 {
     if (offset == 0)
     {
-        return msg;
+        return message;
     }
-    static const std::regex re(R"(:(\d+):(\d+))");
+    static const std::regex kLineColumn(R"(:(\d+):(\d+))");
     std::string out;
-    auto begin = std::sregex_iterator(msg.begin(), msg.end(), re);
+    auto begin = std::sregex_iterator(message.begin(), message.end(), kLineColumn);
     size_t last = 0;
     for (auto it = begin; it != std::sregex_iterator(); ++it)
     {
         const int line = std::stoi((*it)[1]) - offset;
-        out += msg.substr(last, static_cast<size_t>(it->position()) - last);
+        out += message.substr(last, static_cast<size_t>(it->position()) - last);
         out += line > 0 ? ":" + std::to_string(line) + ":" + (*it)[2].str()
                         : (*it)[0].str() + " (engine prelude)";
         last = static_cast<size_t>(it->position() + it->length());
     }
-    return out + msg.substr(last);
+    return out + message.substr(last);
 }
 
 // Reads a game shader, expanding `#include "file"` lines relative to the including file.
 std::string read_file(const std::string& path, int depth = 0)
 {
-    std::ifstream in(path);
-    if (!in || depth > 8)
+    std::ifstream file(path);
+    if (!file || depth > 8)
     {
         return {};
     }
     std::ostringstream out;
     std::string line;
-    while (std::getline(in, line))
+    while (std::getline(file, line))
     {
         if (line.rfind("#include \"", 0) == 0)
         {
-            const std::string inc = line.substr(10, line.find('"', 10) - 10);
-            out << read_file((std::filesystem::path(path).parent_path() / inc).string(), depth + 1);
+            const std::string included = line.substr(10, line.find('"', 10) - 10);
+            out << read_file((std::filesystem::path(path).parent_path() / included).string(), depth + 1);
         }
         else
         {
@@ -77,8 +77,8 @@ std::string read_file(const std::string& path, int depth = 0)
 
 std::filesystem::file_time_type mtime_of(const std::string& path)
 {
-    std::error_code ec;
-    return std::filesystem::last_write_time(path, ec);
+    std::error_code ignored;
+    return std::filesystem::last_write_time(path, ignored);
 }
 
 } // namespace
@@ -86,8 +86,8 @@ std::filesystem::file_time_type mtime_of(const std::string& path)
 // Reads engine/shaders/<name>, expanding `#include "file"` lines (WGSL has no preprocessor).
 std::string Renderer::load_shader_source(const std::string& name, std::string* error) const
 {
-    std::ifstream in(std::filesystem::path(shader_dir_) / name);
-    if (!in)
+    std::ifstream file(std::filesystem::path(shader_dir_) / name);
+    if (!file)
     {
         if (error)
         {
@@ -97,12 +97,12 @@ std::string Renderer::load_shader_source(const std::string& name, std::string* e
     }
     std::ostringstream out;
     std::string line;
-    while (std::getline(in, line))
+    while (std::getline(file, line))
     {
         if (line.rfind("#include \"", 0) == 0)
         {
-            std::string inc = line.substr(10, line.find('"', 10) - 10);
-            std::string body = load_shader_source(inc, error);
+            const std::string included = line.substr(10, line.find('"', 10) - 10);
+            const std::string body = load_shader_source(included, error);
             if (body.empty())
             {
                 return {};
@@ -117,6 +117,31 @@ std::string Renderer::load_shader_source(const std::string& name, std::string* e
     return out.str();
 }
 
+bool Renderer::pop_errors(std::string& message)
+{
+    bool ok = true;
+    wait(device_.PopErrorScope(
+        wgpu::CallbackMode::WaitAnyOnly,
+        [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView text)
+    {
+        if (status != wgpu::PopErrorScopeStatus::Success || type != wgpu::ErrorType::NoError)
+        {
+            ok = false;
+            message = to_string(text);
+        }
+    }));
+    return ok;
+}
+
+wgpu::PipelineLayout Renderer::pipeline_layout(std::initializer_list<wgpu::BindGroupLayout> groups)
+{
+    std::vector<wgpu::BindGroupLayout> list(groups);
+    wgpu::PipelineLayoutDescriptor layout_desc;
+    layout_desc.bindGroupLayoutCount = list.size();
+    layout_desc.bindGroupLayouts = list.data();
+    return device_.CreatePipelineLayout(&layout_desc);
+}
+
 // Compiles in its own error scope so failures name the file (prelude_lines: lines before the
 // game's code, subtracted from reported line numbers).
 wgpu::ShaderModule Renderer::compile(const std::string& source, const std::string& label, int prelude_lines,
@@ -125,26 +150,20 @@ wgpu::ShaderModule Renderer::compile(const std::string& source, const std::strin
     device_.PushErrorScope(wgpu::ErrorFilter::Validation);
     wgpu::ShaderSourceWGSL wgsl;
     wgsl.code = source.c_str();
-    wgpu::ShaderModuleDescriptor d;
-    d.nextInChain = &wgsl;
-    d.label = label.c_str();
-    wgpu::ShaderModule m = device_.CreateShaderModule(&d);
-    bool ok = true;
-    wait(device_.PopErrorScope(
-        wgpu::CallbackMode::WaitAnyOnly,
-        [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg)
+    wgpu::ShaderModuleDescriptor module_desc;
+    module_desc.nextInChain = &wgsl;
+    module_desc.label = label.c_str();
+    wgpu::ShaderModule module = device_.CreateShaderModule(&module_desc);
+    std::string message;
+    if (!pop_errors(message))
     {
-        if (status == wgpu::PopErrorScopeStatus::Success && type == wgpu::ErrorType::NoError)
-        {
-            return;
-        }
-        ok = false;
         if (error)
         {
-            *error = label + ": " + shift_lines(to_string(msg), prelude_lines);
+            *error = label + ": " + shift_lines(message, prelude_lines);
         }
-    }));
-    return ok ? m : nullptr;
+        return nullptr;
+    }
+    return module;
 }
 
 namespace {
@@ -153,8 +172,8 @@ struct PipeSpec
 {
     const char* label;
     const wgpu::ShaderModule* module;
-    const char* vs;
-    const char* fs; // null = depth only
+    const char* vertex_entry;
+    const char* fragment_entry; // null = depth only
     const wgpu::VertexBufferLayout* vertex;
     const wgpu::PipelineLayout* layout;
     wgpu::PrimitiveTopology topology;
@@ -167,235 +186,219 @@ struct PipeSpec
     uint32_t samples = 1; // the scene pass's MSAA sample count
 };
 
-wgpu::RenderPipeline make_pipeline(const wgpu::Device& device, const PipeSpec& s)
+wgpu::CullMode to_wgpu(CullMode cull)
+{
+    switch (cull)
+    {
+    case CullMode::Back:
+        return wgpu::CullMode::Back;
+    case CullMode::Front:
+        return wgpu::CullMode::Front;
+    default:
+        return wgpu::CullMode::None;
+    }
+}
+
+wgpu::RenderPipeline make_pipeline(const wgpu::Device& device, const PipeSpec& spec)
 {
     wgpu::BlendState alpha;
     alpha.color = {wgpu::BlendOperation::Add, wgpu::BlendFactor::SrcAlpha,
                    wgpu::BlendFactor::OneMinusSrcAlpha};
     alpha.alpha = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One, wgpu::BlendFactor::OneMinusSrcAlpha};
-    wgpu::BlendState premul;
-    premul.color = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One, wgpu::BlendFactor::OneMinusSrcAlpha};
-    premul.alpha = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One, wgpu::BlendFactor::OneMinusSrcAlpha};
+    wgpu::BlendState premultiplied;
+    premultiplied.color = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One,
+                           wgpu::BlendFactor::OneMinusSrcAlpha};
+    premultiplied.alpha = {wgpu::BlendOperation::Add, wgpu::BlendFactor::One,
+                           wgpu::BlendFactor::OneMinusSrcAlpha};
     wgpu::BlendState additive;
     additive.color = {wgpu::BlendOperation::Add, wgpu::BlendFactor::SrcAlpha, wgpu::BlendFactor::One};
     additive.alpha = {wgpu::BlendOperation::Add, wgpu::BlendFactor::Zero, wgpu::BlendFactor::One};
 
-    wgpu::RenderPipelineDescriptor d;
-    d.label = s.label;
-    d.layout = *s.layout;
-    d.vertex.module = *s.module;
-    d.vertex.entryPoint = s.vs;
-    d.vertex.bufferCount = s.vertex ? 1 : 0;
-    d.vertex.buffers = s.vertex;
-    d.primitive.topology = s.topology;
-    d.primitive.cullMode = s.cull == CullMode::Back    ? wgpu::CullMode::Back
-                           : s.cull == CullMode::Front ? wgpu::CullMode::Front
-                                                       : wgpu::CullMode::None;
-    d.primitive.frontFace = wgpu::FrontFace::CCW;
-    d.multisample.count = s.samples;
-    wgpu::DepthStencilState ds;
-    ds.format = kDepthFormat;
-    ds.depthWriteEnabled = s.depth_write ? wgpu::OptionalBool::True : wgpu::OptionalBool::False;
-    ds.depthCompare = s.compare;
-    if (s.depth)
+    wgpu::RenderPipelineDescriptor pipeline_desc;
+    pipeline_desc.label = spec.label;
+    pipeline_desc.layout = *spec.layout;
+    pipeline_desc.vertex.module = *spec.module;
+    pipeline_desc.vertex.entryPoint = spec.vertex_entry;
+    pipeline_desc.vertex.bufferCount = spec.vertex ? 1 : 0;
+    pipeline_desc.vertex.buffers = spec.vertex;
+    pipeline_desc.primitive.topology = spec.topology;
+    pipeline_desc.primitive.cullMode = to_wgpu(spec.cull);
+    pipeline_desc.primitive.frontFace = wgpu::FrontFace::CCW;
+    pipeline_desc.multisample.count = spec.samples;
+    wgpu::DepthStencilState depth_state;
+    depth_state.format = kDepthFormat;
+    depth_state.depthWriteEnabled = spec.depth_write ? wgpu::OptionalBool::True : wgpu::OptionalBool::False;
+    depth_state.depthCompare = spec.compare;
+    if (spec.depth)
     {
-        d.depthStencil = &ds;
+        pipeline_desc.depthStencil = &depth_state;
     }
     wgpu::ColorTargetState target;
-    target.format = s.color;
-    if (s.blend == BlendMode::Alpha)
+    target.format = spec.color;
+    if (spec.blend == BlendMode::Alpha)
     {
         target.blend = &alpha;
     }
-    if (s.blend == BlendMode::Additive)
+    if (spec.blend == BlendMode::Additive)
     {
         target.blend = &additive;
     }
-    if (s.blend == BlendMode::Premultiplied)
+    if (spec.blend == BlendMode::Premultiplied)
     {
-        target.blend = &premul;
+        target.blend = &premultiplied;
     }
-    wgpu::FragmentState fs;
-    fs.module = *s.module;
-    fs.entryPoint = s.fs;
-    fs.targetCount = 1;
-    fs.targets = &target;
-    if (s.fs)
+    wgpu::FragmentState fragment;
+    fragment.module = *spec.module;
+    fragment.entryPoint = spec.fragment_entry;
+    fragment.targetCount = 1;
+    fragment.targets = &target;
+    if (spec.fragment_entry)
     {
-        d.fragment = &fs;
+        pipeline_desc.fragment = &fragment;
     }
-    return device.CreateRenderPipeline(&d);
+    return device.CreateRenderPipeline(&pipeline_desc);
 }
 
-wgpu::VertexAttribute attr(wgpu::VertexFormat f, uint64_t offset, uint32_t loc)
+wgpu::VertexAttribute attribute(wgpu::VertexFormat format, uint64_t offset, uint32_t location)
 {
-    wgpu::VertexAttribute a;
-    a.format = f;
-    a.offset = offset;
-    a.shaderLocation = loc;
-    return a;
+    wgpu::VertexAttribute result;
+    result.format = format;
+    result.offset = offset;
+    result.shaderLocation = location;
+    return result;
 }
 
-wgpu::VertexBufferLayout vbl(const wgpu::VertexAttribute* a, size_t n, uint64_t stride)
+wgpu::VertexBufferLayout vertex_layout(const wgpu::VertexAttribute* attributes, size_t count, uint64_t stride)
 {
-    wgpu::VertexBufferLayout l;
-    l.arrayStride = stride;
-    l.attributeCount = n;
-    l.attributes = a;
-    return l;
+    wgpu::VertexBufferLayout layout;
+    layout.arrayStride = stride;
+    layout.attributeCount = count;
+    layout.attributes = attributes;
+    return layout;
 }
 
-using VF = wgpu::VertexFormat;
-const wgpu::VertexAttribute kMeshAttrs[] = {
-    attr(VF::Float32x3, offsetof(MeshVertex, px), 0), attr(VF::Float32x3, offsetof(MeshVertex, nx), 1),
-    attr(VF::Float32x2, offsetof(MeshVertex, u), 2), attr(VF::Unorm8x4, offsetof(MeshVertex, rgba), 5)};
+// Vertex attributes per vertex type; the locations match the shaders' VertexIn structs.
+using Format = wgpu::VertexFormat;
+const wgpu::VertexAttribute kMeshAttributes[] = {attribute(Format::Float32x3, offsetof(MeshVertex, px), 0),
+                                                 attribute(Format::Float32x3, offsetof(MeshVertex, nx), 1),
+                                                 attribute(Format::Float32x2, offsetof(MeshVertex, u), 2),
+                                                 attribute(Format::Unorm8x4, offsetof(MeshVertex, rgba), 5)};
+const wgpu::VertexAttribute kSkinnedAttributes[] = {
+    attribute(Format::Float32x3, offsetof(SkinnedVertex, px), 0),
+    attribute(Format::Float32x3, offsetof(SkinnedVertex, nx), 1),
+    attribute(Format::Float32x2, offsetof(SkinnedVertex, u), 2),
+    attribute(Format::Uint8x4, offsetof(SkinnedVertex, joints), 3),
+    attribute(Format::Float32x4, offsetof(SkinnedVertex, weights), 4),
+    attribute(Format::Unorm8x4, offsetof(SkinnedVertex, color), 5)};
+const wgpu::VertexAttribute kSkinnedShadowAttributes[] = {
+    attribute(Format::Float32x3, offsetof(SkinnedVertex, px), 0),
+    attribute(Format::Uint8x4, offsetof(SkinnedVertex, joints), 3),
+    attribute(Format::Float32x4, offsetof(SkinnedVertex, weights), 4)};
+const wgpu::VertexAttribute kFxAttributes[] = {attribute(Format::Float32x3, offsetof(FxVertex, x), 0),
+                                               attribute(Format::Float32x2, offsetof(FxVertex, u), 1),
+                                               attribute(Format::Float32x4, offsetof(FxVertex, r), 2)};
+const wgpu::VertexAttribute kUiAttributes[] = {attribute(Format::Float32x2, offsetof(UiVertex, x), 0),
+                                               attribute(Format::Unorm8x4, offsetof(UiVertex, rgba), 1),
+                                               attribute(Format::Float32x2, offsetof(UiVertex, u), 2)};
+
+// Entry points wrapped around a post material's `fn post(uv: vec2f) -> vec4f`: a fullscreen triangle.
+const char* const kPostEntryPoints = R"(
+struct GamicPostVSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn gamic_post_vs(@builtin(vertex_index) i: u32) -> GamicPostVSOut {
+    let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+    return GamicPostVSOut(vec4f(p * 2.0 - 1.0, 0.0, 1.0), vec2f(p.x, 1.0 - p.y));
+}
+@fragment fn gamic_post_fs(i: GamicPostVSOut) -> @location(0) vec4f { return post(i.uv); }
+)";
+
+// The pipeline for a game's mesh material (drawn in the scene pass with reversed-Z depth).
+PipeSpec mesh_material_spec(const MaterialDesc& desc, const wgpu::ShaderModule& module,
+                            const wgpu::VertexBufferLayout& vertices, const wgpu::PipelineLayout& layout,
+                            int msaa)
+{
+    return {desc.name.c_str(),
+            &module,
+            "vs_main",
+            "fs_main",
+            &vertices,
+            &layout,
+            wgpu::PrimitiveTopology::TriangleList,
+            desc.blend,
+            true,
+            desc.depth_test ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::Always,
+            desc.depth_write,
+            kSceneFormat,
+            desc.cull,
+            static_cast<uint32_t>(msaa)};
+}
 
 } // namespace
 
-bool Renderer::build_pipelines(std::string* error)
+// Sprites and screen quads share one vertex type (a private Renderer type, so these live here).
+wgpu::VertexBufferLayout Renderer::sprite_vertices()
 {
-    std::string err;
-    const char* names[] = {"mesh.wgsl", "shadow.wgsl", "sprite.wgsl", "line.wgsl",
-                           "fx.wgsl",   "blit.wgsl",   "post.wgsl",   "ui.wgsl"};
-    wgpu::ShaderModule mods[8];
-    for (int i = 0; i < 8; ++i)
+    static const wgpu::VertexAttribute kAttributes[] = {
+        attribute(Format::Float32x3, offsetof(SpriteVertex, x), 0),
+        attribute(Format::Float32x2, offsetof(SpriteVertex, u), 1),
+        attribute(Format::Unorm8x4, offsetof(SpriteVertex, rgba), 2)};
+    return vertex_layout(kAttributes, 3, sizeof(SpriteVertex));
+}
+
+wgpu::VertexBufferLayout Renderer::line_vertices()
+{
+    static const wgpu::VertexAttribute kAttributes[] = {
+        attribute(Format::Float32x3, offsetof(LineVertex, x), 0),
+        attribute(Format::Unorm8x4, offsetof(LineVertex, rgba), 1)};
+    return vertex_layout(kAttributes, 2, sizeof(LineVertex));
+}
+
+bool Renderer::compile_engine_shaders(EngineShaders& shaders, std::string& message)
+{
+    const std::pair<const char*, wgpu::ShaderModule EngineShaders::*> files[] = {
+        {"mesh.wgsl", &EngineShaders::mesh},     {"shadow.wgsl", &EngineShaders::shadow},
+        {"sprite.wgsl", &EngineShaders::sprite}, {"line.wgsl", &EngineShaders::line},
+        {"fx.wgsl", &EngineShaders::fx},         {"blit.wgsl", &EngineShaders::blit},
+        {"post.wgsl", &EngineShaders::post},     {"ui.wgsl", &EngineShaders::ui}};
+    for (const auto& [name, module] : files)
     {
-        std::string src = load_shader_source(names[i], &err);
-        if (!src.empty())
+        const std::string source = load_shader_source(name, &message);
+        if (!source.empty())
         {
-            mods[i] = compile(src, std::string("engine/shaders/") + names[i], 0, &err);
+            shaders.*module = compile(source, std::string("engine/shaders/") + name, 0, &message);
         }
-        if (!mods[i])
+        if (!(shaders.*module))
         {
-            if (error)
-            {
-                *error = err;
-            }
             return false;
         }
     }
-    const wgpu::ShaderModule &m_mesh = mods[0], &m_shadow = mods[1], &m_sprite = mods[2], &m_line = mods[3],
-                             &m_fx = mods[4], &m_blit = mods[5], &m_post = mods[6], &m_ui = mods[7];
-
-    auto pipeline_layout = [&](std::initializer_list<wgpu::BindGroupLayout> groups)
-    {
-        std::vector<wgpu::BindGroupLayout> v(groups);
-        wgpu::PipelineLayoutDescriptor d;
-        d.bindGroupLayoutCount = v.size();
-        d.bindGroupLayouts = v.data();
-        return device_.CreatePipelineLayout(&d);
-    };
-    const wgpu::PipelineLayout pl_mesh = pipeline_layout({bgl_frame_, bgl_object_, bgl_material_});
-    const wgpu::PipelineLayout pl_shadow = pipeline_layout({bgl_frame_, bgl_object_});
-    const wgpu::PipelineLayout pl_sprite = pipeline_layout({bgl_camera_, bgl_texture_});
-    const wgpu::PipelineLayout pl_line = pipeline_layout({bgl_camera_});
-    const wgpu::PipelineLayout pl_blit = pipeline_layout({bgl_texture_});
-    const wgpu::PipelineLayout pl_post = pipeline_layout({bgl_post_});
-    const wgpu::PipelineLayout pl_ui = pipeline_layout({bgl_ui_, bgl_texture_});
-
-    const wgpu::VertexAttribute skin_attrs[] = {attr(VF::Float32x3, offsetof(SkinnedVertex, px), 0),
-                                                attr(VF::Float32x3, offsetof(SkinnedVertex, nx), 1),
-                                                attr(VF::Float32x2, offsetof(SkinnedVertex, u), 2),
-                                                attr(VF::Uint8x4, offsetof(SkinnedVertex, joints), 3),
-                                                attr(VF::Float32x4, offsetof(SkinnedVertex, weights), 4),
-                                                attr(VF::Unorm8x4, offsetof(SkinnedVertex, color), 5)};
-    const wgpu::VertexAttribute skin_shadow_attrs[] = {
-        attr(VF::Float32x3, offsetof(SkinnedVertex, px), 0),
-        attr(VF::Uint8x4, offsetof(SkinnedVertex, joints), 3),
-        attr(VF::Float32x4, offsetof(SkinnedVertex, weights), 4)};
-    const wgpu::VertexAttribute sprite_attrs[] = {attr(VF::Float32x3, offsetof(SpriteVertex, x), 0),
-                                                  attr(VF::Float32x2, offsetof(SpriteVertex, u), 1),
-                                                  attr(VF::Unorm8x4, offsetof(SpriteVertex, rgba), 2)};
-    const wgpu::VertexAttribute line_attrs[] = {attr(VF::Float32x3, offsetof(LineVertex, x), 0),
-                                                attr(VF::Unorm8x4, offsetof(LineVertex, rgba), 1)};
-    const wgpu::VertexAttribute fx_attrs[] = {attr(VF::Float32x3, offsetof(FxVertex, x), 0),
-                                              attr(VF::Float32x2, offsetof(FxVertex, u), 1),
-                                              attr(VF::Float32x4, offsetof(FxVertex, r), 2)};
-    const wgpu::VertexBufferLayout vb_mesh = vbl(kMeshAttrs, 4, sizeof(MeshVertex));
-    const wgpu::VertexBufferLayout vb_mesh_pos = vbl(kMeshAttrs, 1, sizeof(MeshVertex));
-    const wgpu::VertexBufferLayout vb_skin = vbl(skin_attrs, 6, sizeof(SkinnedVertex));
-    const wgpu::VertexBufferLayout vb_skin_shadow = vbl(skin_shadow_attrs, 3, sizeof(SkinnedVertex));
-    const wgpu::VertexBufferLayout vb_sprite = vbl(sprite_attrs, 3, sizeof(SpriteVertex));
-    const wgpu::VertexBufferLayout vb_line = vbl(line_attrs, 2, sizeof(LineVertex));
-    const wgpu::VertexBufferLayout vb_fx = vbl(fx_attrs, 3, sizeof(FxVertex));
-    const wgpu::VertexAttribute ui_attrs[] = {attr(VF::Float32x2, offsetof(UiVertex, x), 0),
-                                              attr(VF::Unorm8x4, offsetof(UiVertex, rgba), 1),
-                                              attr(VF::Float32x2, offsetof(UiVertex, u), 2)};
-    const wgpu::VertexBufferLayout vb_ui = vbl(ui_attrs, 3, sizeof(UiVertex));
-
-    using T = wgpu::PrimitiveTopology;
-    using C = wgpu::CompareFunction;
-    using B = BlendMode;
-    const auto hdr = kSceneFormat;
-    const auto ldr = kOutputFormat;
-    device_.PushErrorScope(wgpu::ErrorFilter::Validation);
-    Pipelines p;
-    auto mk = [&](const PipeSpec& s)
-    {
-        return make_pipeline(device_, s);
-    };
-    const auto samples = static_cast<uint32_t>(msaa_);
-    auto mk_scene = [&](PipeSpec s) {   // drawn in the (MSAA, reversed-Z) scene pass
-        s.samples = samples;
-        if (s.compare == C::LessEqual){ s.compare = C::GreaterEqual;
+    return true;
 }
-        return make_pipeline(device_, s);
-    };
-    p.mesh = mk_scene({"mesh", &m_mesh, "vs_main", "fs_main", &vb_mesh, &pl_mesh, T::TriangleList, B::Opaque,
-                       true, C::LessEqual, true, hdr});
-    p.mesh_skinned = mk_scene({"mesh_skinned", &m_mesh, "vs_skinned", "fs_main", &vb_skin, &pl_mesh,
-                               T::TriangleList, B::Opaque, true, C::LessEqual, true, hdr});
-    p.shadow = mk({"shadow", &m_shadow, "vs_main", nullptr, &vb_mesh_pos, &pl_shadow, T::TriangleList,
-                   B::Opaque, true, C::LessEqual, true, hdr});
-    p.shadow_skinned = mk({"shadow_skinned", &m_shadow, "vs_skinned", nullptr, &vb_skin_shadow, &pl_shadow,
-                           T::TriangleList, B::Opaque, true, C::LessEqual, true, hdr});
-    p.sprite_world = mk_scene({"sprite_world", &m_sprite, "vs_main", "fs_main", &vb_sprite, &pl_sprite,
-                               T::TriangleList, B::Alpha, true, C::LessEqual, false, hdr});
-    p.line = mk_scene({"line", &m_line, "vs_main", "fs_main", &vb_line, &pl_line, T::LineList, B::Alpha, true,
-                       C::LessEqual, false, hdr});
-    p.fx_alpha = mk_scene({"fx_alpha", &m_fx, "vs_main", "fs_main", &vb_fx, &pl_sprite, T::TriangleList,
-                           B::Alpha, true, C::LessEqual, false, hdr});
-    p.fx_add = mk_scene({"fx_add", &m_fx, "vs_main", "fs_main", &vb_fx, &pl_sprite, T::TriangleList,
-                         B::Additive, true, C::LessEqual, false, hdr});
-    p.screen_alpha = mk({"screen_alpha", &m_sprite, "vs_main", "fs_main", &vb_sprite, &pl_sprite,
-                         T::TriangleList, B::Alpha, false, C::Always, false, ldr});
-    p.screen_add = mk({"screen_add", &m_sprite, "vs_main", "fs_main", &vb_sprite, &pl_sprite, T::TriangleList,
-                       B::Additive, false, C::Always, false, ldr});
-    p.prefilter = mk({"bloom prefilter", &m_post, "vs_main", "fs_prefilter", nullptr, &pl_post,
-                      T::TriangleList, B::Opaque, false, C::Always, false, hdr});
-    p.downsample = mk({"bloom down", &m_post, "vs_main", "fs_downsample", nullptr, &pl_post, T::TriangleList,
-                       B::Opaque, false, C::Always, false, hdr});
-    p.upsample = mk({"bloom up", &m_post, "vs_main", "fs_upsample", nullptr, &pl_post, T::TriangleList,
-                     B::Additive, false, C::Always, false, hdr});
-    p.composite = mk({"composite", &m_post, "vs_main", "fs_composite", nullptr, &pl_post, T::TriangleList,
-                      B::Opaque, false, C::Always, false, ldr});
-    p.ui = mk({"ui", &m_ui, "vs_main", "fs_main", &vb_ui, &pl_ui, T::TriangleList, B::Premultiplied, false,
-               C::Always, false, ldr});
-    if (surface_)
-    {
-        p.blit = mk({"blit", &m_blit, "vs_main", "fs_main", nullptr, &pl_blit, T::TriangleList, B::Opaque,
-                     false, C::Always, false, surface_format_});
-    }
-    bool ok = true;
-    wait(device_.PopErrorScope(
-        wgpu::CallbackMode::WaitAnyOnly,
-        [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg)
-    {
-        if (status != wgpu::PopErrorScopeStatus::Success || type != wgpu::ErrorType::NoError)
-        {
-            ok = false;
-            err = to_string(msg);
-        }
-    }));
-    if (!ok)
+
+bool Renderer::build_pipelines(std::string* error)
+{
+    EngineShaders shaders;
+    std::string message;
+    if (!compile_engine_shaders(shaders, message))
     {
         if (error)
         {
-            *error = "pipeline error: " + err;
+            *error = message;
         }
         return false;
     }
-    pipes_ = std::move(p);
+    device_.PushErrorScope(wgpu::ErrorFilter::Validation);
+    Pipelines pipelines;
+    create_scene_pipelines(shaders, pipelines);
+    create_screen_pipelines(shaders, pipelines);
+    if (!pop_errors(message))
+    {
+        if (error)
+        {
+            *error = "pipeline error: " + message;
+        }
+        return false;
+    }
+    pipes_ = std::move(pipelines);
     shader_files_.clear();
     for (const char* name : kEngineShaders)
     {
@@ -404,148 +407,196 @@ bool Renderer::build_pipelines(std::string* error)
     return true;
 }
 
-bool Renderer::build_material(GpuMaterial& m, std::string* error)
+// Meshes, shadows, world sprites, lines and effects: drawn into the HDR scene (or the shadow map).
+void Renderer::create_scene_pipelines(const EngineShaders& shaders, Pipelines& pipelines)
 {
-    const MaterialDesc& d = m.desc;
-    m.mtime = mtime_of(d.shader_path);
-    std::string err;
-    const std::string prelude = load_shader_source(d.post ? "post_material.wgsl" : "material.wgsl", &err);
-    const std::string body = read_file(d.shader_path);
-    if (prelude.empty() || body.empty())
+    using Topology = wgpu::PrimitiveTopology;
+    using Compare = wgpu::CompareFunction;
+    using Blend = BlendMode;
+    const auto hdr = kSceneFormat;
+    const wgpu::PipelineLayout mesh_layout = pipeline_layout({bgl_frame_, bgl_object_, bgl_material_});
+    const wgpu::PipelineLayout shadow_layout = pipeline_layout({bgl_frame_, bgl_object_});
+    const wgpu::PipelineLayout sprite_layout = pipeline_layout({bgl_camera_, bgl_texture_});
+    const wgpu::PipelineLayout line_layout = pipeline_layout({bgl_camera_});
+    const wgpu::VertexBufferLayout mesh = vertex_layout(kMeshAttributes, 4, sizeof(MeshVertex));
+    const wgpu::VertexBufferLayout mesh_position = vertex_layout(kMeshAttributes, 1, sizeof(MeshVertex));
+    const wgpu::VertexBufferLayout skinned = vertex_layout(kSkinnedAttributes, 6, sizeof(SkinnedVertex));
+    const wgpu::VertexBufferLayout skinned_shadow =
+        vertex_layout(kSkinnedShadowAttributes, 3, sizeof(SkinnedVertex));
+    const wgpu::VertexBufferLayout sprite = sprite_vertices();
+    const wgpu::VertexBufferLayout line = line_vertices();
+    const wgpu::VertexBufferLayout effects = vertex_layout(kFxAttributes, 3, sizeof(FxVertex));
+    // the scene pass is multisampled and uses reversed-Z depth (nearer = greater)
+    auto scene_pipeline = [&](PipeSpec spec)
     {
-        if (error)
+        spec.samples = static_cast<uint32_t>(msaa_);
+        if (spec.compare == Compare::LessEqual)
         {
-            *error = body.empty() ? "material " + d.name + ": cannot read shader " + d.shader_path : err;
+            spec.compare = Compare::GreaterEqual;
         }
-        return false;
-    }
-    std::string src = prelude + body;
-    if (d.post)
-    {
-        src += R"(
-struct GamicPostVSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
-@vertex fn gamic_post_vs(@builtin(vertex_index) i: u32) -> GamicPostVSOut {
-    let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
-    return GamicPostVSOut(vec4f(p * 2.0 - 1.0, 0.0, 1.0), vec2f(p.x, 1.0 - p.y));
-}
-@fragment fn gamic_post_fs(i: GamicPostVSOut) -> @location(0) vec4f { return post(i.uv); }
-)";
-    }
-    const wgpu::ShaderModule mod = compile(src, d.shader_path, count_lines(prelude), &err);
-    if (!mod)
-    {
-        if (error)
-        {
-            *error = err;
-        }
-        return false;
-    }
-    auto pipeline_layout = [&](std::initializer_list<wgpu::BindGroupLayout> groups)
-    {
-        std::vector<wgpu::BindGroupLayout> v(groups);
-        wgpu::PipelineLayoutDescriptor pd;
-        pd.bindGroupLayoutCount = v.size();
-        pd.bindGroupLayouts = v.data();
-        return device_.CreatePipelineLayout(&pd);
+        return make_pipeline(device_, spec);
     };
-    device_.PushErrorScope(wgpu::ErrorFilter::Validation);
-    wgpu::RenderPipeline pipe;
-    if (d.post)
+    // the shadow map is its own single-sampled pass with ordinary depth
+    auto shadow_pipeline = [&](const PipeSpec& spec)
     {
-        const wgpu::PipelineLayout pl = pipeline_layout({bgl_post_mat_, bgl_globals_});
-        pipe = make_pipeline(device_, {d.name.c_str(), &mod, "gamic_post_vs", "gamic_post_fs", nullptr, &pl,
-                                       wgpu::PrimitiveTopology::TriangleList, BlendMode::Opaque, false,
-                                       wgpu::CompareFunction::Always, false, kOutputFormat});
+        return make_pipeline(device_, spec);
+    };
+    pipelines.mesh =
+        scene_pipeline({"mesh", &shaders.mesh, "vs_main", "fs_main", &mesh, &mesh_layout,
+                        Topology::TriangleList, Blend::Opaque, true, Compare::LessEqual, true, hdr});
+    pipelines.mesh_skinned =
+        scene_pipeline({"mesh_skinned", &shaders.mesh, "vs_skinned", "fs_main", &skinned, &mesh_layout,
+                        Topology::TriangleList, Blend::Opaque, true, Compare::LessEqual, true, hdr});
+    pipelines.shadow =
+        shadow_pipeline({"shadow", &shaders.shadow, "vs_main", nullptr, &mesh_position, &shadow_layout,
+                         Topology::TriangleList, Blend::Opaque, true, Compare::LessEqual, true, hdr});
+    pipelines.shadow_skinned = shadow_pipeline({"shadow_skinned", &shaders.shadow, "vs_skinned", nullptr,
+                                                &skinned_shadow, &shadow_layout, Topology::TriangleList,
+                                                Blend::Opaque, true, Compare::LessEqual, true, hdr});
+    pipelines.sprite_world =
+        scene_pipeline({"sprite_world", &shaders.sprite, "vs_main", "fs_main", &sprite, &sprite_layout,
+                        Topology::TriangleList, Blend::Alpha, true, Compare::LessEqual, false, hdr});
+    pipelines.line = scene_pipeline({"line", &shaders.line, "vs_main", "fs_main", &line, &line_layout,
+                                     Topology::LineList, Blend::Alpha, true, Compare::LessEqual, false, hdr});
+    pipelines.fx_alpha =
+        scene_pipeline({"fx_alpha", &shaders.fx, "vs_main", "fs_main", &effects, &sprite_layout,
+                        Topology::TriangleList, Blend::Alpha, true, Compare::LessEqual, false, hdr});
+    pipelines.fx_add =
+        scene_pipeline({"fx_add", &shaders.fx, "vs_main", "fs_main", &effects, &sprite_layout,
+                        Topology::TriangleList, Blend::Additive, true, Compare::LessEqual, false, hdr});
+}
+
+// Screen-space quads, the bloom chain, the composite, the UI and the window blit: no depth.
+void Renderer::create_screen_pipelines(const EngineShaders& shaders, Pipelines& pipelines)
+{
+    using Topology = wgpu::PrimitiveTopology;
+    using Blend = BlendMode;
+    const auto hdr = kSceneFormat;
+    const auto ldr = kOutputFormat;
+    const wgpu::PipelineLayout sprite_layout = pipeline_layout({bgl_camera_, bgl_texture_});
+    const wgpu::PipelineLayout blit_layout = pipeline_layout({bgl_texture_});
+    const wgpu::PipelineLayout post_layout = pipeline_layout({bgl_post_});
+    const wgpu::PipelineLayout ui_layout = pipeline_layout({bgl_ui_, bgl_texture_});
+    const wgpu::VertexBufferLayout sprite = sprite_vertices();
+    const wgpu::VertexBufferLayout ui = vertex_layout(kUiAttributes, 3, sizeof(UiVertex));
+    auto flat = [&](const char* label, const wgpu::ShaderModule& module, const char* fragment_entry,
+                    const wgpu::VertexBufferLayout* vertices, const wgpu::PipelineLayout& layout, Blend blend,
+                    wgpu::TextureFormat format)
+    {
+        return make_pipeline(device_, {label, &module, "vs_main", fragment_entry, vertices, &layout,
+                                       Topology::TriangleList, blend, false, wgpu::CompareFunction::Always,
+                                       false, format});
+    };
+    pipelines.screen_alpha =
+        flat("screen_alpha", shaders.sprite, "fs_main", &sprite, sprite_layout, Blend::Alpha, ldr);
+    pipelines.screen_add =
+        flat("screen_add", shaders.sprite, "fs_main", &sprite, sprite_layout, Blend::Additive, ldr);
+    pipelines.prefilter =
+        flat("bloom prefilter", shaders.post, "fs_prefilter", nullptr, post_layout, Blend::Opaque, hdr);
+    pipelines.downsample =
+        flat("bloom down", shaders.post, "fs_downsample", nullptr, post_layout, Blend::Opaque, hdr);
+    pipelines.upsample =
+        flat("bloom up", shaders.post, "fs_upsample", nullptr, post_layout, Blend::Additive, hdr);
+    pipelines.composite =
+        flat("composite", shaders.post, "fs_composite", nullptr, post_layout, Blend::Opaque, ldr);
+    pipelines.ui = flat("ui", shaders.ui, "fs_main", &ui, ui_layout, Blend::Premultiplied, ldr);
+    if (surface_)
+    {
+        pipelines.blit =
+            flat("blit", shaders.blit, "fs_main", nullptr, blit_layout, Blend::Opaque, surface_format_);
+    }
+}
+
+bool Renderer::build_material(GpuMaterial& material, std::string* error)
+{
+    const MaterialDesc& desc = material.desc;
+    material.mtime = mtime_of(desc.shader_path);
+    auto fail = [&](const std::string& message)
+    {
+        if (error)
+        {
+            *error = message;
+        }
+        return false;
+    };
+    std::string message;
+    const std::string prelude =
+        load_shader_source(desc.post ? "post_material.wgsl" : "material.wgsl", &message);
+    const std::string body = read_file(desc.shader_path);
+    if (body.empty())
+    {
+        return fail("material " + desc.name + ": cannot read shader " + desc.shader_path);
+    }
+    if (prelude.empty())
+    {
+        return fail(message);
+    }
+    const std::string source = desc.post ? prelude + body + kPostEntryPoints : prelude + body;
+    const wgpu::ShaderModule module = compile(source, desc.shader_path, count_lines(prelude), &message);
+    if (!module)
+    {
+        return fail(message);
+    }
+    device_.PushErrorScope(wgpu::ErrorFilter::Validation);
+    wgpu::RenderPipeline pipeline;
+    if (desc.post)
+    {
+        const wgpu::PipelineLayout layout = pipeline_layout({bgl_post_mat_, bgl_globals_});
+        pipeline =
+            make_pipeline(device_, {desc.name.c_str(), &module, "gamic_post_vs", "gamic_post_fs", nullptr,
+                                    &layout, wgpu::PrimitiveTopology::TriangleList, BlendMode::Opaque, false,
+                                    wgpu::CompareFunction::Always, false, kOutputFormat});
     }
     else
     {
-        const wgpu::PipelineLayout pl = pipeline_layout({bgl_frame_, bgl_object_, bgl_material_});
-        const wgpu::VertexBufferLayout vb = vbl(kMeshAttrs, 4, sizeof(MeshVertex));
-        pipe = make_pipeline(
-            device_, {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl,
-                      wgpu::PrimitiveTopology::TriangleList, d.blend, true,
-                      d.depth_test ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::Always,
-                      d.depth_write, kSceneFormat, d.cull, static_cast<uint32_t>(msaa_)});
-        build_material_skinned(m, body, pl);
+        const wgpu::PipelineLayout layout = pipeline_layout({bgl_frame_, bgl_object_, bgl_material_});
+        const wgpu::VertexBufferLayout vertices = vertex_layout(kMeshAttributes, 4, sizeof(MeshVertex));
+        pipeline = make_pipeline(device_, mesh_material_spec(desc, module, vertices, layout, msaa_));
+        build_material_skinned(material, body, layout);
     }
-    bool ok = true;
-    wait(device_.PopErrorScope(
-        wgpu::CallbackMode::WaitAnyOnly,
-        [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg)
+    if (!pop_errors(message))
     {
-        if (status != wgpu::PopErrorScopeStatus::Success || type != wgpu::ErrorType::NoError)
-        {
-            ok = false;
-            err = to_string(msg);
-        }
-    }));
-    if (!ok)
-    {
-        if (error)
-        {
-            *error =
-                "material " + d.name + " (" + d.shader_path + "): " + err +
-                (d.post ? " (post materials define fn post(uv: vec2f) -> vec4f)"
-                        : " (mesh materials define vs_main(v: VertexIn) and fs_main; see docs/MATERIALS.md)");
-        }
-        return false;
+        const char* hint =
+            desc.post ? " (post materials define fn post(uv: vec2f) -> vec4f)"
+                      : " (mesh materials define vs_main(v: VertexIn) and fs_main; see docs/MATERIALS.md)";
+        return fail("material " + desc.name + " (" + desc.shader_path + "): " + message + hint);
     }
-    m.pipeline = std::move(pipe);
-    m.ok = true;
+    material.pipeline = std::move(pipeline);
+    material.ok = true;
     return true;
 }
 
 // The skinned variant of a mesh material: the same body over material_skinned.wgsl. A failure only
 // costs that variant (skinned draws fall back to the built-in look) and is logged.
-void Renderer::build_material_skinned(GpuMaterial& m, const std::string& body, const wgpu::PipelineLayout& pl)
+void Renderer::build_material_skinned(GpuMaterial& material, const std::string& body,
+                                      const wgpu::PipelineLayout& layout)
 {
-    const MaterialDesc& d = m.desc;
-    m.skinned_ok = false;
-    std::string err;
-    const std::string prelude = load_shader_source("material_skinned.wgsl", &err);
+    const MaterialDesc& desc = material.desc;
+    material.skinned_ok = false;
+    std::string message;
+    const std::string prelude = load_shader_source("material_skinned.wgsl", &message);
     if (prelude.empty())
     {
         return;
     }
-    const wgpu::ShaderModule mod =
-        compile(prelude + body, d.shader_path + " (skinned)", count_lines(prelude), &err);
-    if (!mod)
+    const wgpu::ShaderModule module =
+        compile(prelude + body, desc.shader_path + " (skinned)", count_lines(prelude), &message);
+    if (!module)
     {
-        GAMIC_WARN("render", "material %s on skinned meshes: %s", d.name.c_str(), err.c_str());
+        GAMIC_WARN("render", "material %s on skinned meshes: %s", desc.name.c_str(), message.c_str());
         return;
     }
-    const wgpu::VertexAttribute attrs[] = {
-        attr(wgpu::VertexFormat::Float32x3, offsetof(SkinnedVertex, px), 0),
-        attr(wgpu::VertexFormat::Float32x3, offsetof(SkinnedVertex, nx), 1),
-        attr(wgpu::VertexFormat::Float32x2, offsetof(SkinnedVertex, u), 2),
-        attr(wgpu::VertexFormat::Uint8x4, offsetof(SkinnedVertex, joints), 3),
-        attr(wgpu::VertexFormat::Float32x4, offsetof(SkinnedVertex, weights), 4),
-        attr(wgpu::VertexFormat::Unorm8x4, offsetof(SkinnedVertex, color), 5)};
-    const wgpu::VertexBufferLayout vb = vbl(attrs, 6, sizeof(SkinnedVertex));
+    const wgpu::VertexBufferLayout vertices = vertex_layout(kSkinnedAttributes, 6, sizeof(SkinnedVertex));
     device_.PushErrorScope(wgpu::ErrorFilter::Validation);
-    wgpu::RenderPipeline pipe = make_pipeline(
-        device_,
-        {d.name.c_str(), &mod, "vs_main", "fs_main", &vb, &pl, wgpu::PrimitiveTopology::TriangleList, d.blend,
-         true, d.depth_test ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::Always,
-         d.depth_write, kSceneFormat, d.cull, static_cast<uint32_t>(msaa_)});
-    bool ok = true;
-    wait(device_.PopErrorScope(
-        wgpu::CallbackMode::WaitAnyOnly,
-        [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg)
+    wgpu::RenderPipeline pipeline =
+        make_pipeline(device_, mesh_material_spec(desc, module, vertices, layout, msaa_));
+    if (!pop_errors(message))
     {
-        if (status != wgpu::PopErrorScopeStatus::Success || type != wgpu::ErrorType::NoError)
-        {
-            ok = false;
-            err = to_string(msg);
-        }
-    }));
-    if (!ok)
-    {
-        GAMIC_WARN("render", "material %s on skinned meshes: %s", d.name.c_str(), err.c_str());
+        GAMIC_WARN("render", "material %s on skinned meshes: %s", desc.name.c_str(), message.c_str());
         return;
     }
-    m.pipeline_skinned = std::move(pipe);
-    m.skinned_ok = true;
+    material.pipeline_skinned = std::move(pipeline);
+    material.skinned_ok = true;
 }
 
 bool Renderer::set_material(uint32_t id, const MaterialDesc& desc, std::string* error)
@@ -558,18 +609,18 @@ bool Renderer::set_material(uint32_t id, const MaterialDesc& desc, std::string* 
     {
         materials_.resize(id + 1);
     }
-    GpuMaterial& m = materials_[id];
-    m.desc = desc;
-    m.ok = false;
-    std::string err;
-    if (build_material(m, &err))
+    GpuMaterial& material = materials_[id];
+    material.desc = desc;
+    material.ok = false;
+    std::string message;
+    if (build_material(material, &message))
     {
         return true;
     }
-    GAMIC_ERROR("render", "%s", err.c_str());
+    GAMIC_ERROR("render", "%s", message.c_str());
     if (error)
     {
-        *error = err;
+        *error = message;
     }
     return false;
 }
@@ -587,47 +638,49 @@ void Renderer::poll_shader_reload()
     }
     next_shader_poll_ = now + 0.5;
     bool engine_changed = false;
-    for (const auto& f : shader_files_)
+    for (const auto& file : shader_files_)
     {
-        if (mtime_of((std::filesystem::path(shader_dir_) / f.name).string()) != f.mtime)
+        if (mtime_of((std::filesystem::path(shader_dir_) / file.name).string()) != file.mtime)
         {
             engine_changed = true;
         }
     }
     if (engine_changed)
     {
-        std::string err;
-        if (build_pipelines(&err))
+        std::string message;
+        if (build_pipelines(&message))
         {
             GAMIC_INFO("render", "engine shaders reloaded");
         }
         else
         {
-            GAMIC_ERROR("render", "shader reload failed (keeping previous shaders): %s", err.c_str());
-            for (auto& f : shader_files_)
+            GAMIC_ERROR("render", "shader reload failed (keeping previous shaders): %s", message.c_str());
+            for (auto& file : shader_files_)
             {
-                f.mtime = mtime_of((std::filesystem::path(shader_dir_) / f.name).string());
+                file.mtime = mtime_of((std::filesystem::path(shader_dir_) / file.name).string());
             }
         }
     }
     for (size_t id = 1; id < materials_.size(); ++id)
     {
-        GpuMaterial& m = materials_[id];
-        if (m.desc.shader_path.empty() || (!engine_changed && mtime_of(m.desc.shader_path) == m.mtime))
+        GpuMaterial& material = materials_[id];
+        if (material.desc.shader_path.empty() ||
+            (!engine_changed && mtime_of(material.desc.shader_path) == material.mtime))
         {
             continue;
         }
-        GpuMaterial next = m;
-        std::string err;
-        if (build_material(next, &err))
+        GpuMaterial next = material;
+        std::string message;
+        if (build_material(next, &message))
         {
-            m = std::move(next);
-            GAMIC_INFO("render", "material %s reloaded", m.desc.name.c_str());
+            material = std::move(next);
+            GAMIC_INFO("render", "material %s reloaded", material.desc.name.c_str());
         }
         else
         {
-            m.mtime = mtime_of(m.desc.shader_path); // don't retry until it changes again
-            GAMIC_ERROR("render", "material reload failed (keeping the previous version): %s", err.c_str());
+            material.mtime = mtime_of(material.desc.shader_path); // don't retry until it changes again
+            GAMIC_ERROR("render", "material reload failed (keeping the previous version): %s",
+                        message.c_str());
         }
     }
 }

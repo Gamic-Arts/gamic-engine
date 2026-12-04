@@ -1,5 +1,6 @@
-// Renderer: WebGPU device + surface, static resources (targets, layouts, textures), readback.
-// Pipelines: renderer_pipelines.cpp. Frame building: renderer.cpp. Submission: renderer_submit.cpp.
+// Renderer: WebGPU device + surface, readback, init / shutdown.
+// Resources: renderer_resources.cpp. Pipelines: renderer_pipelines.cpp. Frame building: renderer.cpp.
+// Submission: renderer_submit.cpp.
 #include "render/renderer.h"
 #include "render/renderer_internal.h"
 
@@ -16,57 +17,74 @@
 
 namespace gamic {
 
-std::string to_string(wgpu::StringView s)
+std::string to_string(wgpu::StringView text)
 {
-    if (!s.data)
+    if (!text.data)
     {
         return {};
     }
-    return s.length == WGPU_STRLEN ? std::string(s.data) : std::string(s.data, s.length);
+    return text.length == WGPU_STRLEN ? std::string(text.data) : std::string(text.data, text.length);
 }
 
-bool Renderer::wait(const wgpu::Future& f)
+bool Renderer::wait(const wgpu::Future& future)
 {
-    return instance_.WaitAny(f, UINT64_MAX) == wgpu::WaitStatus::Success;
+    return instance_.WaitAny(future, UINT64_MAX) == wgpu::WaitStatus::Success;
 }
 
 // ---- Device / surface -------------------------------------------------------------------------
 bool Renderer::create_device(const RendererDesc& desc, std::string* error)
 {
-    const wgpu::InstanceFeatureName features[] = {wgpu::InstanceFeatureName::TimedWaitAny};
-    wgpu::InstanceDescriptor idesc;
-    idesc.requiredFeatureCount = 1;
-    idesc.requiredFeatures = features;
-    instance_ = wgpu::CreateInstance(&idesc);
-    if (!instance_)
+    auto fail = [&](std::string message)
     {
         if (error)
         {
-            *error = "wgpu::CreateInstance failed";
+            *error = std::move(message);
         }
         return false;
-    }
-
-    if (window_)
+    };
+    const wgpu::InstanceFeatureName features[] = {wgpu::InstanceFeatureName::TimedWaitAny};
+    wgpu::InstanceDescriptor instance_desc;
+    instance_desc.requiredFeatureCount = 1;
+    instance_desc.requiredFeatures = features;
+    instance_ = wgpu::CreateInstance(&instance_desc);
+    if (!instance_)
     {
-        create_surface();
-        if (!surface_)
-        {
-            if (error)
-            {
-                *error = std::string("cannot create a WebGPU surface for the window: ") + SDL_GetError();
-            }
-            return false;
-        }
+        return fail("wgpu::CreateInstance failed");
     }
-
-    wgpu::RequestAdapterOptions opts;
-    opts.powerPreference = wgpu::PowerPreference::HighPerformance;
-    opts.compatibleSurface = surface_;
+    if (window_ && !create_surface())
+    {
+        return fail(std::string("cannot create a WebGPU surface for the window: ") + SDL_GetError());
+    }
     std::string message;
+    if (!request_adapter(message))
+    {
+        return fail("no WebGPU adapter (GPU) available: " + message);
+    }
+    if (!request_device(message))
+    {
+        return fail("WebGPU device creation failed: " + message);
+    }
+    queue_ = device_.GetQueue();
+    log_gpu(desc);
+    if (surface_ && !choose_surface_format())
+    {
+        return fail("the window surface reports no supported formats");
+    }
+    if (surface_)
+    {
+        configure_surface();
+    }
+    return true;
+}
+
+bool Renderer::request_adapter(std::string& message)
+{
+    wgpu::RequestAdapterOptions options;
+    options.powerPreference = wgpu::PowerPreference::HighPerformance;
+    options.compatibleSurface = surface_;
     wait(instance_.RequestAdapter(
-        &opts, wgpu::CallbackMode::WaitAnyOnly,
-        [&](wgpu::RequestAdapterStatus status, wgpu::Adapter adapter, wgpu::StringView msg)
+        &options, wgpu::CallbackMode::WaitAnyOnly,
+        [&](wgpu::RequestAdapterStatus status, wgpu::Adapter adapter, wgpu::StringView text)
     {
         if (status == wgpu::RequestAdapterStatus::Success)
         {
@@ -74,33 +92,32 @@ bool Renderer::create_device(const RendererDesc& desc, std::string* error)
         }
         else
         {
-            message = to_string(msg);
+            message = to_string(text);
         }
     }));
-    if (!adapter_)
-    {
-        if (error)
-        {
-            *error = "no WebGPU adapter (GPU) available: " + message;
-        }
-        return false;
-    }
+    return static_cast<bool>(adapter_);
+}
 
-    wgpu::DeviceDescriptor ddesc;
-    ddesc.SetUncapturedErrorCallback([](const wgpu::Device&, wgpu::ErrorType type, wgpu::StringView msg)
-    { GAMIC_ERROR("render", "WebGPU error (type %d): %s", static_cast<int>(type), to_string(msg).c_str()); });
-    ddesc.SetDeviceLostCallback(wgpu::CallbackMode::AllowSpontaneous,
-                                [](const wgpu::Device&, wgpu::DeviceLostReason reason, wgpu::StringView msg)
+bool Renderer::request_device(std::string& message)
+{
+    wgpu::DeviceDescriptor device_desc;
+    device_desc.SetUncapturedErrorCallback([](const wgpu::Device&, wgpu::ErrorType type,
+                                              wgpu::StringView text) {
+        GAMIC_ERROR("render", "WebGPU error (type %d): %s", static_cast<int>(type), to_string(text).c_str());
+    });
+    device_desc.SetDeviceLostCallback(
+        wgpu::CallbackMode::AllowSpontaneous,
+        [](const wgpu::Device&, wgpu::DeviceLostReason reason, wgpu::StringView text)
     {
         if (reason != wgpu::DeviceLostReason::Destroyed &&
             reason != wgpu::DeviceLostReason::CallbackCancelled)
         {
-            GAMIC_ERROR("render", "WebGPU device lost: %s", to_string(msg).c_str());
+            GAMIC_ERROR("render", "WebGPU device lost: %s", to_string(text).c_str());
         }
     });
     wait(adapter_.RequestDevice(
-        &ddesc, wgpu::CallbackMode::WaitAnyOnly,
-        [&](wgpu::RequestDeviceStatus status, wgpu::Device device, wgpu::StringView msg)
+        &device_desc, wgpu::CallbackMode::WaitAnyOnly,
+        [&](wgpu::RequestDeviceStatus status, wgpu::Device device, wgpu::StringView text)
     {
         if (status == wgpu::RequestDeviceStatus::Success)
         {
@@ -108,19 +125,14 @@ bool Renderer::create_device(const RendererDesc& desc, std::string* error)
         }
         else
         {
-            message = to_string(msg);
+            message = to_string(text);
         }
     }));
-    if (!device_)
-    {
-        if (error)
-        {
-            *error = "WebGPU device creation failed: " + message;
-        }
-        return false;
-    }
-    queue_ = device_.GetQueue();
+    return static_cast<bool>(device_);
+}
 
+void Renderer::log_gpu(const RendererDesc& desc)
+{
     wgpu::AdapterInfo info;
     adapter_.GetInfo(&info);
     static const char* const kBackends[] = {"undefined", "null",   "WebGPU", "D3D11",   "D3D12",
@@ -129,42 +141,38 @@ bool Renderer::create_device(const RendererDesc& desc, std::string* error)
     GAMIC_INFO("render", "GPU: %s (%s via Dawn), virtual resolution %dx%d%s", to_string(info.device).c_str(),
                backend < std::size(kBackends) ? kBackends[backend] : "?", width_, height_,
                desc.debug_gpu ? " [--gpu-debug: Dawn validation is always on]" : "");
+}
 
-    if (surface_)
+// BGRA8 when the surface offers it (what the pipelines are tuned for), else its first format.
+bool Renderer::choose_surface_format()
+{
+    wgpu::SurfaceCapabilities capabilities;
+    surface_.GetCapabilities(adapter_, &capabilities);
+    if (capabilities.formatCount == 0)
     {
-        wgpu::SurfaceCapabilities caps;
-        surface_.GetCapabilities(adapter_, &caps);
-        if (caps.formatCount == 0)
+        return false;
+    }
+    surface_format_ = capabilities.formats[0];
+    for (size_t i = 0; i < capabilities.formatCount; ++i)
+    {
+        if (capabilities.formats[i] == wgpu::TextureFormat::BGRA8Unorm)
         {
-            if (error)
-            {
-                *error = "the window surface reports no supported formats";
-            }
-            return false;
+            surface_format_ = capabilities.formats[i];
         }
-        surface_format_ = caps.formats[0];
-        for (size_t i = 0; i < caps.formatCount; ++i)
-        {
-            if (caps.formats[i] == wgpu::TextureFormat::BGRA8Unorm)
-            {
-                surface_format_ = caps.formats[i];
-            }
-        }
-        configure_surface();
     }
     return true;
 }
 
 void Renderer::configure_surface()
 {
-    int w = 0;
-    int h = 0;
-    SDL_GetWindowSizeInPixels(window_, &w, &h);
-    if (w <= 0 || h <= 0)
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(window_, &width, &height);
+    if (width <= 0 || height <= 0)
     {
         return;
     }
-    if (static_cast<uint32_t>(w) == surface_w_ && static_cast<uint32_t>(h) == surface_h_)
+    if (static_cast<uint32_t>(width) == surface_width_ && static_cast<uint32_t>(height) == surface_height_)
     {
         return;
     }
@@ -172,447 +180,52 @@ void Renderer::configure_surface()
     config.device = device_;
     config.format = surface_format_;
     config.usage = wgpu::TextureUsage::RenderAttachment;
-    config.width = static_cast<uint32_t>(w);
-    config.height = static_cast<uint32_t>(h);
+    config.width = static_cast<uint32_t>(width);
+    config.height = static_cast<uint32_t>(height);
     config.presentMode = wgpu::PresentMode::Fifo;
     config.alphaMode = wgpu::CompositeAlphaMode::Auto;
     surface_.Configure(&config);
-    surface_w_ = config.width;
-    surface_h_ = config.height;
-}
-
-// ---- Static resources -------------------------------------------------------------------------
-wgpu::Buffer Renderer::create_buffer(wgpu::BufferUsage usage, const void* data, uint64_t bytes,
-                                     const char* label)
-{
-    wgpu::BufferDescriptor bd;
-    bd.label = label;
-    bd.usage = usage | wgpu::BufferUsage::CopyDst;
-    bd.size = (bytes + 3) & ~uint64_t{3};
-    wgpu::Buffer buf = device_.CreateBuffer(&bd);
-    if (data && bytes)
-    {
-        // WriteBuffer sizes must be multiples of 4: pad a copy instead of reading past the caller's data.
-        const auto n = static_cast<size_t>(bytes);
-        const auto padded = static_cast<size_t>(bd.size);
-        if (n == padded)
-        {
-            queue_.WriteBuffer(buf, 0, data, n);
-        }
-        else
-        {
-            std::vector<uint8_t> tmp(padded, 0);
-            std::memcpy(tmp.data(), data, n);
-            queue_.WriteBuffer(buf, 0, tmp.data(), padded);
-        }
-    }
-    return buf;
-}
-
-void Renderer::ensure_buffer(wgpu::Buffer& buf, uint64_t& capacity, uint64_t bytes, wgpu::BufferUsage usage,
-                             const char* label)
-{
-    if (buf && bytes <= capacity)
-    {
-        return;
-    }
-    capacity = std::max<uint64_t>(bytes, capacity * 2);
-    capacity = (capacity + 255) & ~uint64_t{255};
-    buf = create_buffer(usage, nullptr, capacity, label);
-}
-
-wgpu::BindGroup Renderer::make_group(const wgpu::BindGroupLayout& layout,
-                                     std::initializer_list<wgpu::BindGroupEntry> entries)
-{
-    std::vector<wgpu::BindGroupEntry> v(entries);
-    wgpu::BindGroupDescriptor d;
-    d.layout = layout;
-    d.entryCount = v.size();
-    d.entries = v.data();
-    return device_.CreateBindGroup(&d);
-}
-
-namespace {
-wgpu::BindGroupEntry buffer_entry(uint32_t binding, const wgpu::Buffer& buf, uint64_t size)
-{
-    wgpu::BindGroupEntry e;
-    e.binding = binding;
-    e.buffer = buf;
-    e.size = size;
-    return e;
-}
-wgpu::BindGroupEntry view_entry(uint32_t binding, const wgpu::TextureView& view)
-{
-    wgpu::BindGroupEntry e;
-    e.binding = binding;
-    e.textureView = view;
-    return e;
-}
-wgpu::BindGroupEntry sampler_entry(uint32_t binding, const wgpu::Sampler& s)
-{
-    wgpu::BindGroupEntry e;
-    e.binding = binding;
-    e.sampler = s;
-    return e;
-}
-} // namespace
-
-wgpu::Texture Renderer::make_target(wgpu::TextureFormat fmt, wgpu::TextureUsage usage, uint32_t w, uint32_t h,
-                                    const char* label, int samples)
-{
-    wgpu::TextureDescriptor td;
-    td.sampleCount = static_cast<uint32_t>(samples);
-    td.label = label;
-    td.size = {w, h, 1};
-    td.format = fmt;
-    td.usage = usage;
-    return device_.CreateTexture(&td);
-}
-
-void Renderer::create_shadow_map()
-{
-    shadow_size_ = shadow_quality_ <= 1   ? 1024u
-                   : shadow_quality_ == 2 ? 2048u
-                                          : 4096u; // quality 0 keeps a small map, unused
-    shadow_map_ =
-        make_target(kDepthFormat, wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
-                    shadow_size_, shadow_size_, "shadow map");
-    shadow_view_ = shadow_map_.CreateView();
-}
-
-void Renderer::set_graphics(int msaa, int shadow_quality)
-{
-    msaa = msaa >= 4 ? 4 : 1;
-    shadow_quality = std::clamp(shadow_quality, 0, 3);
-    const bool msaa_changed = msaa != msaa_, map_changed = (shadow_quality <= 1 ? 1 : shadow_quality) !=
-                                                           (shadow_quality_ <= 1 ? 1 : shadow_quality_);
-    msaa_ = msaa, shadow_quality_ = shadow_quality;
-    if (!device_)
-    {
-        return;
-    }
-    if (map_changed)
-    {
-        // every texture's material group binds the shadow map
-        create_shadow_map();
-        for (GpuTexture& t : textures_)
-        {
-            if (t.texture)
-            {
-                t.material_group = make_group(
-                    bgl_material_, {view_entry(0, t.texture.CreateView()), sampler_entry(1, sampler_linear_),
-                                    view_entry(2, shadow_view_), sampler_entry(3, sampler_shadow_)});
-            }
-        }
-    }
-    if (msaa_changed)
-    {
-        // the scene targets and every pipeline drawn into them
-        create_size_targets();
-        std::string err;
-        if (!build_pipelines(&err))
-        {
-            GAMIC_ERROR("render", "pipelines at %dx MSAA: %s", msaa_, err.c_str());
-        }
-        for (size_t id = 1; id < materials_.size(); ++id)
-        {
-            if (!materials_[id].desc.shader_path.empty() && !build_material(materials_[id], &err))
-            {
-                GAMIC_ERROR("render", "%s", err.c_str());
-            }
-        }
-    }
-}
-
-void Renderer::set_render_scale(float s)
-{
-    s = std::clamp(s, kMinRenderScale, kMaxRenderScale);
-    if (std::fabs(s - scale_) < 1e-3f)
-    {
-        return;
-    }
-    scale_ = s;
-    const int w = width_;
-    const int h = height_;
-    width_ = -1; // force the targets to be recreated at the new pixel size
-    set_resolution(w, h);
-}
-
-void Renderer::set_scene_fraction(float f)
-{
-    f = std::clamp(f, 0.5f, 1.0f);
-    if (std::fabs(f - scene_frac_) < 1e-3f)
-    {
-        return;
-    }
-    scene_frac_ = f;
-    const int w = width_;
-    const int h = height_;
-    width_ = -1; // force the targets to be recreated
-    set_resolution(w, h);
-}
-
-// Render targets sized by the virtual resolution times the render scale (recreated by set_resolution).
-void Renderer::create_size_targets()
-{
-    const auto W = static_cast<uint32_t>(pw_); // display image (+ UI)
-    const auto H = static_cast<uint32_t>(ph_);
-    const auto SW = static_cast<uint32_t>(sw_); // scene and its post chain
-    const auto SH = static_cast<uint32_t>(sh_);
-    using U = wgpu::TextureUsage;
-    scene_target_ = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, SW, SH, "scene (HDR)");
-    depth_target_ = make_target(kDepthFormat, U::RenderAttachment, SW, SH, "scene depth", msaa_);
-    // MSAA: the scene pass draws into a multisampled target that resolves into scene_target_
-    scene_msaa_ =
-        msaa_ > 1 ? make_target(kSceneFormat, U::RenderAttachment, SW, SH, "scene (HDR, multisampled)", msaa_)
-                  : nullptr;
-    scene_msaa_view_ = scene_msaa_ ? scene_msaa_.CreateView() : nullptr;
-    output_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding | U::CopySrc, W, H,
-                          "display image");
-    post_temp_ = make_target(kOutputFormat, U::RenderAttachment | U::TextureBinding, SW, SH, "post input");
-    scene_view_ = scene_target_.CreateView();
-    depth_view_ = depth_target_.CreateView();
-    output_view_ = output_.CreateView();
-    post_temp_view_ = post_temp_.CreateView();
-    for (int i = 0; i < kBloomLevels; ++i)
-    {
-        bloom_w_[i] = std::max(1u, SW >> (i + 1));
-        bloom_h_[i] = std::max(1u, SH >> (i + 1));
-        bloom_[i] = make_target(kSceneFormat, U::RenderAttachment | U::TextureBinding, bloom_w_[i],
-                                bloom_h_[i], "bloom mip");
-        bloom_view_[i] = bloom_[i].CreateView();
-    }
-}
-
-void Renderer::set_resolution(int w, int h)
-{
-    w = std::clamp(w, 16, 8192), h = std::clamp(h, 16, 8192);
-    if (w == width_ && h == height_)
-    {
-        return;
-    }
-    width_ = w, height_ = h;
-    pw_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(w) * scale_))),
-    ph_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(h) * scale_)));
-    sw_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(pw_) * scene_frac_)));
-    sh_ = std::max(16, static_cast<int>(std::lround(static_cast<float>(ph_) * scene_frac_)));
-    if (!device_)
-    {
-        return;
-    }
-    create_size_targets();
-    output_blit_group_ =
-        make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_linear_)});
-    output_blit_nearest_group_ =
-        make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_nearest_)});
-}
-
-bool Renderer::create_static_resources(std::string* error)
-{
-    auto make_sampler =
-        [&](wgpu::FilterMode filter, bool compare, wgpu::AddressMode address = wgpu::AddressMode::ClampToEdge)
-    {
-        wgpu::SamplerDescriptor sd;
-        sd.minFilter = sd.magFilter = filter;
-        sd.mipmapFilter = wgpu::MipmapFilterMode::Nearest;
-        sd.addressModeU = sd.addressModeV = sd.addressModeW = address;
-        if (compare)
-        {
-            sd.compare = wgpu::CompareFunction::LessEqual;
-        }
-        return device_.CreateSampler(&sd);
-    };
-    sampler_nearest_ = make_sampler(wgpu::FilterMode::Nearest, false);
-    sampler_linear_ = make_sampler(wgpu::FilterMode::Linear, false);
-    sampler_shadow_ = make_sampler(wgpu::FilterMode::Nearest, false); // mesh.wgsl compares depth itself
-    sampler_repeat_ = make_sampler(wgpu::FilterMode::Linear, false, wgpu::AddressMode::Repeat);
-    sampler_repeat_nearest_ = make_sampler(wgpu::FilterMode::Nearest, false, wgpu::AddressMode::Repeat);
-
-    create_shadow_map();
-    create_size_targets();
-
-    // Bind group layouts (see the @group/@binding declarations in engine/shaders/*.wgsl).
-    auto layout = [&](std::initializer_list<wgpu::BindGroupLayoutEntry> entries, const char* label)
-    {
-        std::vector<wgpu::BindGroupLayoutEntry> v(entries);
-        wgpu::BindGroupLayoutDescriptor d;
-        d.label = label;
-        d.entryCount = v.size();
-        d.entries = v.data();
-        return device_.CreateBindGroupLayout(&d);
-    };
-    auto uniform = [](uint32_t binding, wgpu::ShaderStage vis, uint64_t size, bool dynamic)
-    {
-        wgpu::BindGroupLayoutEntry e;
-        e.binding = binding;
-        e.visibility = vis;
-        e.buffer.type = wgpu::BufferBindingType::Uniform;
-        e.buffer.hasDynamicOffset = dynamic;
-        e.buffer.minBindingSize = size;
-        return e;
-    };
-    auto storage = [](uint32_t binding, wgpu::ShaderStage vis)
-    {
-        wgpu::BindGroupLayoutEntry e;
-        e.binding = binding;
-        e.visibility = vis;
-        e.buffer.type = wgpu::BufferBindingType::ReadOnlyStorage;
-        return e;
-    };
-    auto texture = [](uint32_t binding, wgpu::TextureSampleType type)
-    {
-        wgpu::BindGroupLayoutEntry e;
-        e.binding = binding;
-        e.visibility = wgpu::ShaderStage::Fragment;
-        e.texture.sampleType = type;
-        e.texture.viewDimension = wgpu::TextureViewDimension::e2D;
-        return e;
-    };
-    auto sampler = [](uint32_t binding, wgpu::SamplerBindingType type)
-    {
-        wgpu::BindGroupLayoutEntry e;
-        e.binding = binding;
-        e.visibility = wgpu::ShaderStage::Fragment;
-        e.sampler.type = type;
-        return e;
-    };
-    const auto VF = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
-    const auto F = wgpu::ShaderStage::Fragment;
-    bgl_frame_ = layout(
-        {uniform(0, VF, sizeof(FrameUniforms), false), uniform(1, VF, sizeof(globals_), false)}, "frame");
-    bgl_object_ = layout({storage(0, VF), uniform(1, wgpu::ShaderStage::Vertex, kJointBlock, true),
-                          storage(2, wgpu::ShaderStage::Vertex)},
-                         "object");
-    bgl_material_ = layout(
-        {texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering),
-         texture(2, wgpu::TextureSampleType::Depth), sampler(3, wgpu::SamplerBindingType::NonFiltering)},
-        "material");
-    bgl_camera_ = layout({uniform(0, wgpu::ShaderStage::Vertex, sizeof(Mat4), true)}, "camera");
-    bgl_texture_ =
-        layout({texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering)},
-               "texture");
-    bgl_post_ =
-        layout({texture(0, wgpu::TextureSampleType::Float), texture(1, wgpu::TextureSampleType::Float),
-                sampler(2, wgpu::SamplerBindingType::Filtering), uniform(3, F, sizeof(PostUniforms), true)},
-               "post");
-    bgl_post_mat_ =
-        layout({texture(0, wgpu::TextureSampleType::Float), sampler(1, wgpu::SamplerBindingType::Filtering),
-                uniform(2, F, sizeof(PostMaterialUniforms), false)},
-               "post material");
-    bgl_globals_ = layout({uniform(0, F, sizeof(globals_), false)}, "globals");
-    bgl_ui_ = layout({uniform(0, wgpu::ShaderStage::Vertex, 80, true)}, "ui draw");
-
-    frame_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, kUniformStride, "frame uniforms");
-    globals_uniforms_ =
-        create_buffer(wgpu::BufferUsage::Uniform, nullptr, sizeof(globals_), "shader globals");
-    post_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, kUniformStride * 16, "post uniforms");
-    post_mat_uniforms_ = create_buffer(wgpu::BufferUsage::Uniform, nullptr, sizeof(PostMaterialUniforms),
-                                       "post material uniforms");
-    frame_group_ = make_group(bgl_frame_, {buffer_entry(0, frame_uniforms_, sizeof(FrameUniforms)),
-                                           buffer_entry(1, globals_uniforms_, sizeof(globals_))});
-    globals_group_ = make_group(bgl_globals_, {buffer_entry(0, globals_uniforms_, sizeof(globals_))});
-    output_blit_group_ =
-        make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_linear_)});
-    output_blit_nearest_group_ =
-        make_group(bgl_texture_, {view_entry(0, output_view_), sampler_entry(1, sampler_nearest_)});
-    {
-        uint64_t cap = 0;
-        ensure_buffer(camera_uniforms_, cap, 2 * kUniformStride, wgpu::BufferUsage::Uniform,
-                      "camera uniforms");
-        camera_group_ = make_group(bgl_camera_, {buffer_entry(0, camera_uniforms_, sizeof(Mat4))});
-    }
-
-    const uint8_t white[4] = {255, 255, 255, 255};
-    textures_.clear();
-    create_texture(0, white, 1, 1);
-    meshes_.assign(1, GpuMesh{});
-    materials_.assign(1, GpuMaterial{});
-
-    std::vector<uint32_t> indices(kMaxQuads * 6);
-    for (uint32_t q = 0; q < kMaxQuads; ++q)
-    {
-        uint32_t b = q * 4;
-        uint32_t* i = &indices[q * 6];
-        i[0] = b, i[1] = b + 1, i[2] = b + 2, i[3] = b, i[4] = b + 2, i[5] = b + 3;
-    }
-    quad_index_buffer_ = create_buffer(wgpu::BufferUsage::Index, indices.data(),
-                                       indices.size() * sizeof(uint32_t), "quad indices");
-
-    if (!sampler_nearest_ || !sampler_linear_ || !sampler_shadow_ || !scene_target_ || !depth_target_ ||
-        !shadow_map_ || !output_ || !quad_index_buffer_)
-    {
-        if (error)
-        {
-            *error = "GPU resource creation failed (see WebGPU errors above)";
-        }
-        return false;
-    }
-    return true;
-}
-
-void Renderer::create_texture(uint32_t id, const uint8_t* pixels, int w, int h)
-{
-    if (textures_.size() <= id)
-    {
-        textures_.resize(id + 1);
-    }
-    GpuTexture& t = textures_[id];
-    wgpu::TextureDescriptor td;
-    td.size = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
-    td.format = wgpu::TextureFormat::RGBA8Unorm;
-    td.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst;
-    t.texture = device_.CreateTexture(&td);
-    wgpu::TexelCopyTextureInfo dst;
-    dst.texture = t.texture;
-    wgpu::TexelCopyBufferLayout src;
-    src.bytesPerRow = static_cast<uint32_t>(w) * 4;
-    src.rowsPerImage = static_cast<uint32_t>(h);
-    queue_.WriteTexture(&dst, pixels, static_cast<size_t>(w) * static_cast<size_t>(h) * 4, &src, &td.size);
-    wgpu::TextureView view = t.texture.CreateView();
-    t.nearest_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_nearest_)});
-    t.linear_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_linear_)});
-    t.ui_group = make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_repeat_)});
-    t.ui_nearest_group =
-        make_group(bgl_texture_, {view_entry(0, view), sampler_entry(1, sampler_repeat_nearest_)});
-    t.material_group =
-        make_group(bgl_material_, {view_entry(0, view), sampler_entry(1, sampler_linear_),
-                                   view_entry(2, shadow_view_), sampler_entry(3, sampler_shadow_)});
+    surface_width_ = config.width;
+    surface_height_ = config.height;
 }
 
 // ---- Readback ---------------------------------------------------------------------------------
-bool Renderer::read_texture(const wgpu::Texture& tex, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba)
+bool Renderer::read_texture(const wgpu::Texture& texture, uint32_t width, uint32_t height,
+                            std::vector<uint8_t>& rgba)
 {
-    const uint32_t row = (w * 4 + 255) & ~255u; // bytesPerRow must be a multiple of 256
-    wgpu::BufferDescriptor bd;
-    bd.size = static_cast<uint64_t>(row) * h;
-    bd.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst;
-    wgpu::Buffer buf = device_.CreateBuffer(&bd);
-    wgpu::CommandEncoder enc = device_.CreateCommandEncoder();
+    const uint32_t row = (width * 4 + 255) & ~255u; // bytesPerRow must be a multiple of 256
+    wgpu::BufferDescriptor buffer_desc;
+    buffer_desc.size = static_cast<uint64_t>(row) * height;
+    buffer_desc.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst;
+    wgpu::Buffer buffer = device_.CreateBuffer(&buffer_desc);
+    wgpu::CommandEncoder encoder = device_.CreateCommandEncoder();
     wgpu::TexelCopyTextureInfo src;
-    src.texture = tex;
+    src.texture = texture;
     wgpu::TexelCopyBufferInfo dst;
-    dst.buffer = buf;
+    dst.buffer = buffer;
     dst.layout.bytesPerRow = row;
-    dst.layout.rowsPerImage = h;
-    wgpu::Extent3D size{w, h, 1};
-    enc.CopyTextureToBuffer(&src, &dst, &size);
-    wgpu::CommandBuffer cb = enc.Finish();
-    queue_.Submit(1, &cb);
+    dst.layout.rowsPerImage = height;
+    wgpu::Extent3D size{width, height, 1};
+    encoder.CopyTextureToBuffer(&src, &dst, &size);
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue_.Submit(1, &commands);
     bool mapped = false;
-    wait(buf.MapAsync(wgpu::MapMode::Read, 0, static_cast<size_t>(bd.size), wgpu::CallbackMode::WaitAnyOnly,
-                      [&](wgpu::MapAsyncStatus status, wgpu::StringView)
+    wait(buffer.MapAsync(wgpu::MapMode::Read, 0, static_cast<size_t>(buffer_desc.size),
+                         wgpu::CallbackMode::WaitAnyOnly, [&](wgpu::MapAsyncStatus status, wgpu::StringView)
     { mapped = status == wgpu::MapAsyncStatus::Success; }));
     if (!mapped)
     {
         return false;
     }
-    const auto* p = static_cast<const uint8_t*>(buf.GetConstMappedRange(0, static_cast<size_t>(bd.size)));
-    rgba.resize(static_cast<size_t>(w) * h * 4);
-    for (uint32_t y = 0; y < h; ++y)
+    const auto* mapped_bytes =
+        static_cast<const uint8_t*>(buffer.GetConstMappedRange(0, static_cast<size_t>(buffer_desc.size)));
+    rgba.resize(static_cast<size_t>(width) * height * 4);
+    for (uint32_t y = 0; y < height; ++y)
     {
-        std::memcpy(&rgba[static_cast<size_t>(y) * w * 4], p + static_cast<size_t>(y) * row, w * 4);
+        std::memcpy(&rgba[static_cast<size_t>(y) * width * 4], mapped_bytes + static_cast<size_t>(y) * row,
+                    width * 4);
     }
-    buf.Unmap();
+    buffer.Unmap();
     return true;
 }
 
@@ -661,7 +274,7 @@ void Renderer::drop_surface()
         surface_.Unconfigure();
     }
     surface_ = nullptr;
-    surface_w_ = surface_h_ = 0;
+    surface_width_ = surface_height_ = 0;
 #endif
 }
 
@@ -681,7 +294,10 @@ bool Renderer::init(const RendererDesc& desc, std::string* error)
 {
     width_ = desc.width;
     height_ = desc.height;
-    pw_ = sw_ = width_, ph_ = sh_ = height_;
+    output_width_ = width_;
+    scene_width_ = width_;
+    output_height_ = height_;
+    scene_height_ = height_;
     window_ = desc.window;
     shader_dir_ = desc.shader_dir;
     if (!desc.use_gpu)
@@ -716,7 +332,8 @@ void Renderer::shutdown()
     scene_target_ = depth_target_ = shadow_map_ = output_ = post_temp_ = nullptr;
     for (int i = 0; i < kBloomLevels; ++i)
     {
-        bloom_view_[i] = nullptr, bloom_[i] = nullptr;
+        bloom_view_[i] = nullptr;
+        bloom_[i] = nullptr;
     }
     sampler_nearest_ = sampler_linear_ = sampler_shadow_ = sampler_repeat_ = sampler_repeat_nearest_ =
         nullptr;
@@ -727,7 +344,7 @@ void Renderer::shutdown()
         surface_.Unconfigure();
     }
     surface_ = nullptr;
-    surface_w_ = surface_h_ = 0;
+    surface_width_ = surface_height_ = 0;
     queue_ = nullptr;
     if (device_)
     {

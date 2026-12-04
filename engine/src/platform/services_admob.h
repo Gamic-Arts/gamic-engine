@@ -7,9 +7,20 @@
 
 namespace gamic {
 class Services;
-void admob_start(Services& s);
-void admob_request_tracking(Services& s);
-void admob_privacy_show(Services& s);
-void admob_load(Services& s, uint32_t kind, const std::string& unit);
-void admob_show(Services& s, uint32_t kind);
+
+// Asks for consent where the law needs it (Google's UMP form), then moves the ads state on: NeedsTracking,
+// Ready (the SDK started) or Unavailable. The ServicesBackend methods of the same names forward here.
+void admob_start(Services& services);
+
+// Shows Apple's tracking prompt, then starts the SDK (Ready) or reports Unavailable.
+void admob_request_tracking(Services& services);
+
+// Shows Google's privacy options form, then re-checks consent as admob_start does.
+void admob_privacy_show(Services& services);
+
+// Loads an ad of kind (0 interstitial, 1 rewarded) from the ad unit id; the status becomes Loaded or Failed.
+void admob_load(Services& services, uint32_t kind, const std::string& unit);
+
+// Shows the loaded ad of kind; when it closes the result is Rewarded (rewarded ad watched) or Closed.
+void admob_show(Services& services, uint32_t kind);
 } // namespace gamic

@@ -1,3 +1,4 @@
+// Files the player picks or drops, save data and haptics (see platform.h).
 #include "platform/platform.h"
 #include "platform/haptics.h"
 
@@ -18,10 +19,10 @@ void Platform::init(const std::string& game_name, bool headless)
     headless_ = headless;
     if (!headless)
     {
-        if (char* p = SDL_GetPrefPath("gamic", game_name.c_str()))
+        if (char* pref_path = SDL_GetPrefPath("gamic", game_name.c_str()))
         {
-            save_dir_ = p;
-            SDL_free(p);
+            save_dir_ = pref_path;
+            SDL_free(pref_path);
         }
     }
 }
@@ -29,9 +30,11 @@ void Platform::init(const std::string& game_name, bool headless)
 std::string Platform::path_for(const std::string& name) const
 {
     std::string safe;
-    for (char c : name)
+    for (char letter : name)
     {
-        safe += (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.') ? c : '_';
+        const bool allowed = std::isalnum(static_cast<unsigned char>(letter)) || letter == '-' ||
+                             letter == '_' || letter == '.';
+        safe += allowed ? letter : '_';
     }
     return (std::filesystem::path(save_dir_) / safe).string();
 }
@@ -82,20 +85,20 @@ bool Platform::save(const std::string& name, const void* data, uint32_t bytes)
 {
     if (headless_ || save_dir_.empty())
     {
-        auto& m = memory_[name];
-        m.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + bytes);
+        std::vector<uint8_t>& stored = memory_[name];
+        stored.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + bytes);
         return true;
     }
-    std::ofstream f(path_for(name), std::ios::binary);
-    f.write(static_cast<const char*>(data), static_cast<std::streamsize>(bytes));
-    if (!f)
+    std::ofstream file(path_for(name), std::ios::binary);
+    file.write(static_cast<const char*>(data), static_cast<std::streamsize>(bytes));
+    if (!file)
     {
         GAMIC_ERROR("platform", "save_data(\"%s\") failed writing %s", name.c_str(), path_for(name).c_str());
     }
-    return static_cast<bool>(f);
+    return static_cast<bool>(file);
 }
 
-uint32_t Platform::load(const std::string& name, void* out, uint32_t cap)
+uint32_t Platform::load(const std::string& name, void* out, uint32_t capacity)
 {
     std::vector<uint8_t> bytes;
     if (headless_ || save_dir_.empty())
@@ -109,16 +112,16 @@ uint32_t Platform::load(const std::string& name, void* out, uint32_t cap)
     }
     else
     {
-        std::ifstream f(path_for(name), std::ios::binary);
-        if (!f)
+        std::ifstream file(path_for(name), std::ios::binary);
+        if (!file)
         {
             return 0;
         }
-        bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
     }
     if (out)
     {
-        std::memcpy(out, bytes.data(), std::min<size_t>(bytes.size(), cap));
+        std::memcpy(out, bytes.data(), std::min<size_t>(bytes.size(), capacity));
     }
     return static_cast<uint32_t>(bytes.size());
 }

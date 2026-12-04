@@ -46,177 +46,184 @@ namespace {
 GamicAdSlot* g_slots[2] = {nil, nil};
 bool g_started = false;
 
-GamicAdSlot* slot(Services& s, uint32_t kind)
+GamicAdSlot* slot(Services& services, uint32_t kind)
 {
     if (!g_slots[kind])
     {
         g_slots[kind] = [[GamicAdSlot alloc] init];
         g_slots[kind].kind = kind;
     }
-    g_slots[kind].services = &s;
+    g_slots[kind].services = &services;
     return g_slots[kind];
 }
 
-void start_sdk(Services& s)
+void start_sdk(Services& services)
 {
     if (g_started)
     {
-        s.set_ads_state(AdsState::Ready);
+        services.set_ads_state(AdsState::Ready);
         return;
     }
     g_started = true;
-    Services* sp = &s;
+    Services* services_pointer = &services;
     [GADMobileAds.sharedInstance startWithCompletionHandler:^(GADInitializationStatus*) {
       NSLog(@"[gamic] ads: the SDK started");
       dispatch_async(dispatch_get_main_queue(), ^{
-        sp->set_ads_state(AdsState::Ready);
+        services_pointer->set_ads_state(AdsState::Ready);
       });
     }];
 }
 
-// after consent: the tracking prompt (once the game asks), else the SDK
-void after_consent(Services& s)
+// After consent: wait for the game to ask for the tracking prompt, or start the SDK if it was answered
+// before.
+void after_consent(Services& services)
 {
-    UMPConsentInformation* ci = UMPConsentInformation.sharedInstance;
-    s.set_privacy_required(ci.privacyOptionsRequirementStatus == UMPPrivacyOptionsRequirementStatusRequired);
-    NSLog(@"[gamic] ads: consent status %ld, can request ads: %@", (long)ci.consentStatus,
-          ci.canRequestAds ? @"yes" : @"no");
-    if (!ci.canRequestAds)
+    UMPConsentInformation* consent = UMPConsentInformation.sharedInstance;
+    services.set_privacy_required(consent.privacyOptionsRequirementStatus ==
+                                  UMPPrivacyOptionsRequirementStatusRequired);
+    NSLog(@"[gamic] ads: consent status %ld, can request ads: %@", (long)consent.consentStatus,
+          consent.canRequestAds ? @"yes" : @"no");
+    if (!consent.canRequestAds)
     {
-        // (an AdMob app with no consent message published (Privacy & messaging) never gets here with yes)
-        s.set_ads_state(AdsState::Unavailable);
+        // An AdMob app with no consent message published (Privacy & messaging) always ends up here.
+        services.set_ads_state(AdsState::Unavailable);
         return;
     }
     if (ATTrackingManager.trackingAuthorizationStatus == ATTrackingManagerAuthorizationStatusNotDetermined)
     {
-        s.set_ads_state(AdsState::NeedsTracking);
+        services.set_ads_state(AdsState::NeedsTracking);
     }
     else
     {
-        start_sdk(s);
+        start_sdk(services);
     }
+}
+
+// Shows the consent form if this user needs one, then continues with after_consent.
+void present_consent_form(Services* services_pointer)
+{
+    [UMPConsentForm
+        loadAndPresentIfRequiredFromViewController:services_top_view_controller()
+                                 completionHandler:^(NSError* form_error) {
+                                   if (form_error)
+                                   {
+                                       NSLog(@"[gamic] consent form: %@", form_error.localizedDescription);
+                                   }
+                                   dispatch_async(dispatch_get_main_queue(), ^{
+                                     after_consent(*services_pointer);
+                                   });
+                                 }];
 }
 } // namespace
 
-void admob_start(Services& s)
+void admob_start(Services& services)
 {
-    Services* sp = &s;
-    UMPConsentInformation* ci = UMPConsentInformation.sharedInstance;
-    [ci requestConsentInfoUpdateWithParameters:[[UMPRequestParameters alloc] init]
-                             completionHandler:^(NSError* e) {
-                               if (e)
-                               {
-                                   NSLog(@"[gamic] consent: %@", e.localizedDescription);
-                               }
-                               dispatch_async(dispatch_get_main_queue(), ^{
-                                 [UMPConsentForm
-                                     loadAndPresentIfRequiredFromViewController:services_top_view_controller()
-                                                              completionHandler:^(NSError* fe) {
-                                                                if (fe)
-                                                                {
-                                                                    NSLog(@"[gamic] consent form: %@",
-                                                                          fe.localizedDescription);
-                                                                }
-                                                                dispatch_async(dispatch_get_main_queue(), ^{
-                                                                  after_consent(*sp);
-                                                                });
-                                                              }];
-                               });
-                             }];
+    Services* services_pointer = &services;
+    UMPConsentInformation* consent = UMPConsentInformation.sharedInstance;
+    [consent requestConsentInfoUpdateWithParameters:[[UMPRequestParameters alloc] init]
+                                  completionHandler:^(NSError* error) {
+                                    if (error)
+                                    {
+                                        NSLog(@"[gamic] consent: %@", error.localizedDescription);
+                                    }
+                                    dispatch_async(dispatch_get_main_queue(), ^{
+                                      present_consent_form(services_pointer);
+                                    });
+                                  }];
 }
 
-void admob_request_tracking(Services& s)
+void admob_request_tracking(Services& services)
 {
-    Services* sp = &s;
+    Services* services_pointer = &services;
     [ATTrackingManager
         requestTrackingAuthorizationWithCompletionHandler:^(ATTrackingManagerAuthorizationStatus) {
           dispatch_async(dispatch_get_main_queue(), ^{
             if (UMPConsentInformation.sharedInstance.canRequestAds)
             {
-                start_sdk(*sp);
+                start_sdk(*services_pointer);
             }
             else
             {
-                sp->set_ads_state(AdsState::Unavailable);
+                services_pointer->set_ads_state(AdsState::Unavailable);
             }
           });
         }];
 }
 
-void admob_privacy_show(Services& s)
+void admob_privacy_show(Services& services)
 {
-    Services* sp = &s;
+    Services* services_pointer = &services;
     [UMPConsentForm
         presentPrivacyOptionsFormFromViewController:services_top_view_controller()
-                                  completionHandler:^(NSError* e) {
-                                    if (e)
+                                  completionHandler:^(NSError* error) {
+                                    if (error)
                                     {
-                                        NSLog(@"[gamic] privacy options: %@", e.localizedDescription);
+                                        NSLog(@"[gamic] privacy options: %@", error.localizedDescription);
                                     }
                                     dispatch_async(dispatch_get_main_queue(), ^{
-                                      after_consent(*sp);
+                                      after_consent(*services_pointer);
                                     });
                                   }];
 }
 
-void admob_load(Services& s, uint32_t kind, const std::string& unit)
+void admob_load(Services& services, uint32_t kind, const std::string& unit)
 {
-    GamicAdSlot* sl = slot(s, kind);
-    NSString* u = [NSString stringWithUTF8String:unit.c_str()] ?: @"";
-    Services* sp = &s;
-    auto done = ^(id ad, NSError* e) {
+    GamicAdSlot* ad_slot = slot(services, kind);
+    NSString* unit_id = [NSString stringWithUTF8String:unit.c_str()] ?: @"";
+    Services* services_pointer = &services;
+    auto done = ^(id ad, NSError* error) {
       dispatch_async(dispatch_get_main_queue(), ^{
-        if (e || !ad)
+        if (error || !ad)
         {
-            NSLog(@"[gamic] ad load (%@): %@", u, e.localizedDescription);
-            sp->set_ad_status(kind, AdStatus::Failed);
+            NSLog(@"[gamic] ad load (%@): %@", unit_id, error.localizedDescription);
+            services_pointer->set_ad_status(kind, AdStatus::Failed);
             return;
         }
-        NSLog(@"[gamic] ads: loaded (%@)", u);
-        sl.ad = ad;
-        ((GADInterstitialAd*)ad).fullScreenContentDelegate = sl; // both formats have the property
-        sp->set_ad_status(kind, AdStatus::Loaded);
+        NSLog(@"[gamic] ads: loaded (%@)", unit_id);
+        ad_slot.ad = ad;
+        ((GADInterstitialAd*)ad).fullScreenContentDelegate = ad_slot; // both formats have the property
+        services_pointer->set_ad_status(kind, AdStatus::Loaded);
       });
     };
     if (kind == 1)
     {
-        [GADRewardedAd loadWithAdUnitID:u
+        [GADRewardedAd loadWithAdUnitID:unit_id
                                 request:[GADRequest request]
-                      completionHandler:^(GADRewardedAd* ad, NSError* e) {
-                        done(ad, e);
+                      completionHandler:^(GADRewardedAd* ad, NSError* error) {
+                        done(ad, error);
                       }];
     }
     else
     {
-        [GADInterstitialAd loadWithAdUnitID:u
+        [GADInterstitialAd loadWithAdUnitID:unit_id
                                     request:[GADRequest request]
-                          completionHandler:^(GADInterstitialAd* ad, NSError* e) {
-                            done(ad, e);
+                          completionHandler:^(GADInterstitialAd* ad, NSError* error) {
+                            done(ad, error);
                           }];
     }
 }
 
-void admob_show(Services& s, uint32_t kind)
+void admob_show(Services& services, uint32_t kind)
 {
-    GamicAdSlot* sl = slot(s, kind);
+    GamicAdSlot* ad_slot = slot(services, kind);
     UIViewController* top = services_top_view_controller();
-    sl.earned = NO;
-    if (!sl.ad)
+    ad_slot.earned = NO;
+    if (!ad_slot.ad)
     {
-        s.set_ad_status(kind, AdStatus::None);
-        s.set_ad_result(kind, AdResult::Closed);
+        services.set_ad_status(kind, AdStatus::None);
+        services.set_ad_result(kind, AdResult::Closed);
         return;
     }
     if (kind == 1)
     {
-        [(GADRewardedAd*)sl.ad presentFromRootViewController:top
-                                    userDidEarnRewardHandler:^{
-                                      sl.earned = YES;
-                                    }];
+        [(GADRewardedAd*)ad_slot.ad presentFromRootViewController:top
+                                         userDidEarnRewardHandler:^{
+                                           ad_slot.earned = YES;
+                                         }];
     }
     else
     {
-        [(GADInterstitialAd*)sl.ad presentFromRootViewController:top];
+        [(GADInterstitialAd*)ad_slot.ad presentFromRootViewController:top];
     }
 }
 

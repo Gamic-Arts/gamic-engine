@@ -18,9 +18,9 @@ UIViewController* services_top_view_controller();
 @interface GamicGCDismisser : NSObject <GKGameCenterControllerDelegate>
 @end
 @implementation GamicGCDismisser
-- (void)gameCenterViewControllerDidFinish:(GKGameCenterViewController*)vc
+- (void)gameCenterViewControllerDidFinish:(GKGameCenterViewController*)controller
 {
-    [vc dismissViewControllerAnimated:YES completion:nil];
+    [controller dismissViewControllerAnimated:YES completion:nil];
 }
 @end
 
@@ -35,11 +35,11 @@ UIViewController* services_top_view_controller()
         {
             continue;
         }
-        for (UIWindow* w in ((UIWindowScene*)scene).windows)
+        for (UIWindow* window in ((UIWindowScene*)scene).windows)
         {
-            if (w.isKeyWindow)
+            if (window.isKeyWindow)
             {
-                key = w;
+                key = window;
             }
         }
         if (!key)
@@ -61,9 +61,9 @@ void on_main(void (^block)(void))
     dispatch_async(dispatch_get_main_queue(), block);
 }
 
-NSString* ns(const std::string& s)
+NSString* ns(const std::string& text)
 {
-    return [NSString stringWithUTF8String:s.c_str()] ?: @"";
+    return [NSString stringWithUTF8String:text.c_str()] ?: @"";
 }
 
 class AppleServices final : public ServicesBackend
@@ -77,9 +77,9 @@ public:
         }
     }
 
-    void start(Services& s) override
+    void start(Services& services) override
     {
-        Services* sp = &s;
+        Services* services_pointer = &services;
         // iCloud: values changed on another device arrive later; read the store's copy now
         NSUbiquitousKeyValueStore* store = [NSUbiquitousKeyValueStore defaultStore];
         observer_ = [[NSNotificationCenter defaultCenter]
@@ -87,25 +87,25 @@ public:
                         object:store
                          queue:[NSOperationQueue mainQueue]
                     usingBlock:^(NSNotification*) {
-                      sp->cloud_changed();
+                      services_pointer->cloud_changed();
                     }];
         [store synchronize];
         // a notification permission answered before
         [[UNUserNotificationCenter currentNotificationCenter]
-            getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings* st) {
-              const UNAuthorizationStatus a = st.authorizationStatus;
+            getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings* settings) {
+              const UNAuthorizationStatus status = settings.authorizationStatus;
               on_main(^{
-                if (sp->notify_permission() != NotifyPermission::NotAsked)
+                if (services_pointer->notify_permission() != NotifyPermission::NotAsked)
                 {
                     return;
                 }
-                if (a == UNAuthorizationStatusAuthorized || a == UNAuthorizationStatusProvisional)
+                if (status == UNAuthorizationStatusAuthorized || status == UNAuthorizationStatusProvisional)
                 {
-                    sp->set_notify(NotifyPermission::Granted);
+                    services_pointer->set_notify(NotifyPermission::Granted);
                 }
-                else if (a == UNAuthorizationStatusDenied)
+                else if (status == UNAuthorizationStatusDenied)
                 {
-                    sp->set_notify(NotifyPermission::Denied);
+                    services_pointer->set_notify(NotifyPermission::Denied);
                 }
               });
             }];
@@ -113,40 +113,43 @@ public:
 
     // ---- ads (services_admob.mm, or unavailable) ----
 #ifdef GAMIC_HAS_ADMOB
-    void ads_start(Services& s) override { admob_start(s); }
-    void ads_request_tracking(Services& s) override { admob_request_tracking(s); }
-    void ads_privacy_show(Services& s) override { admob_privacy_show(s); }
-    void ad_load(Services& s, uint32_t kind, const std::string& unit) override { admob_load(s, kind, unit); }
-    void ad_show(Services& s, uint32_t kind) override { admob_show(s, kind); }
+    void ads_start(Services& services) override { admob_start(services); }
+    void ads_request_tracking(Services& services) override { admob_request_tracking(services); }
+    void ads_privacy_show(Services& services) override { admob_privacy_show(services); }
+    void ad_load(Services& services, uint32_t kind, const std::string& unit) override
+    {
+        admob_load(services, kind, unit);
+    }
+    void ad_show(Services& services, uint32_t kind) override { admob_show(services, kind); }
 #else
-    void ads_start(Services& s) override { s.set_ads_state(AdsState::Unavailable); }
+    void ads_start(Services& services) override { services.set_ads_state(AdsState::Unavailable); }
     void ads_request_tracking(Services&) override {}
     void ads_privacy_show(Services&) override {}
-    void ad_load(Services& s, uint32_t kind, const std::string&) override
+    void ad_load(Services& services, uint32_t kind, const std::string&) override
     {
-        s.set_ad_status(kind, AdStatus::Failed);
+        services.set_ad_status(kind, AdStatus::Failed);
     }
-    void ad_show(Services& s, uint32_t kind) override { s.set_ad_status(kind, AdStatus::None); }
+    void ad_show(Services& services, uint32_t kind) override { services.set_ad_status(kind, AdStatus::None); }
 #endif
 
     // ---- Game Center ----
-    void gs_sign_in(Services& s) override
+    void gs_sign_in(Services& services) override
     {
-        Services* sp = &s;
-        GKLocalPlayer.localPlayer.authenticateHandler = ^(UIViewController* vc, NSError* err) {
+        Services* services_pointer = &services;
+        GKLocalPlayer.localPlayer.authenticateHandler = ^(UIViewController* sign_in, NSError* error) {
           on_main(^{
-            if (vc)
+            if (sign_in)
             {
-                [services_top_view_controller() presentViewController:vc animated:YES completion:nil];
+                [services_top_view_controller() presentViewController:sign_in animated:YES completion:nil];
             }
             if (GKLocalPlayer.localPlayer.isAuthenticated)
             {
-                sp->set_gs_state(GsState::SignedIn);
+                services_pointer->set_gs_state(GsState::SignedIn);
             }
-            else if (!vc)
+            else if (!sign_in)
             {
-                sp->set_gs_state(err && err.code == GKErrorNotSupported ? GsState::Unavailable
-                                                                        : GsState::SignedOut);
+                const bool unsupported = error && error.code == GKErrorNotSupported;
+                services_pointer->set_gs_state(unsupported ? GsState::Unavailable : GsState::SignedOut);
             }
           });
         };
@@ -161,10 +164,10 @@ public:
                            context:0
                             player:GKLocalPlayer.localPlayer
                     leaderboardIDs:@[ ns(board) ]
-                 completionHandler:^(NSError* e) {
-                   if (e)
+                 completionHandler:^(NSError* error) {
+                   if (error)
                    {
-                       NSLog(@"[gamic] Game Center score: %@", e.localizedDescription);
+                       NSLog(@"[gamic] Game Center score: %@", error.localizedDescription);
                    }
                  }];
     }
@@ -174,14 +177,14 @@ public:
         {
             return;
         }
-        GKAchievement* a = [[GKAchievement alloc] initWithIdentifier:ns(id)];
-        a.percentComplete = 100;
-        a.showsCompletionBanner = YES;
-        [GKAchievement reportAchievements:@[ a ]
-                    withCompletionHandler:^(NSError* e) {
-                      if (e)
+        GKAchievement* achievement = [[GKAchievement alloc] initWithIdentifier:ns(id)];
+        achievement.percentComplete = 100;
+        achievement.showsCompletionBanner = YES;
+        [GKAchievement reportAchievements:@[ achievement ]
+                    withCompletionHandler:^(NSError* error) {
+                      if (error)
                       {
-                          NSLog(@"[gamic] Game Center achievement: %@", e.localizedDescription);
+                          NSLog(@"[gamic] Game Center achievement: %@", error.localizedDescription);
                       }
                     }];
     }
@@ -191,16 +194,22 @@ public:
         {
             return;
         }
-        GKGameCenterViewController* vc =
-            board.empty()
-                ? [[GKGameCenterViewController alloc] initWithState:GKGameCenterViewControllerStateDashboard]
-                : [[GKGameCenterViewController alloc]
-                      initWithLeaderboardID:ns(board)
-                                playerScope:GKLeaderboardPlayerScopeGlobal
-                                  timeScope:scope == 1 ? GKLeaderboardTimeScopeToday
-                                                       : GKLeaderboardTimeScopeAllTime];
-        vc.gameCenterDelegate = dismisser_;
-        [services_top_view_controller() presentViewController:vc animated:YES completion:nil];
+        GKGameCenterViewController* screen = nil;
+        if (board.empty())
+        {
+            screen =
+                [[GKGameCenterViewController alloc] initWithState:GKGameCenterViewControllerStateDashboard];
+        }
+        else
+        {
+            const GKLeaderboardTimeScope time_scope =
+                scope == 1 ? GKLeaderboardTimeScopeToday : GKLeaderboardTimeScopeAllTime;
+            screen = [[GKGameCenterViewController alloc] initWithLeaderboardID:ns(board)
+                                                                   playerScope:GKLeaderboardPlayerScopeGlobal
+                                                                     timeScope:time_scope];
+        }
+        screen.gameCenterDelegate = dismisser_;
+        [services_top_view_controller() presentViewController:screen animated:YES completion:nil];
     }
 
     // ---- iCloud key-value ----
@@ -213,78 +222,86 @@ public:
     }
     bool cloud_get(const std::string& key, std::string& out) override
     {
-        NSData* d = [[NSUbiquitousKeyValueStore defaultStore] dataForKey:ns(key)];
-        if (!d)
+        NSData* data = [[NSUbiquitousKeyValueStore defaultStore] dataForKey:ns(key)];
+        if (!data)
         {
             return false;
         }
-        out.assign(static_cast<const char*>(d.bytes), d.length);
+        out.assign(static_cast<const char*>(data.bytes), data.length);
         return true;
     }
 
     // ---- notifications ----
-    void notify_request(Services& s) override
+    void notify_request(Services& services) override
     {
-        Services* sp = &s;
+        Services* services_pointer = &services;
         [[UNUserNotificationCenter currentNotificationCenter]
             requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
                           completionHandler:^(BOOL granted, NSError*) {
                             on_main(^{
-                              sp->set_notify(granted ? NotifyPermission::Granted : NotifyPermission::Denied);
+                              services_pointer->set_notify(granted ? NotifyPermission::Granted
+                                                                   : NotifyPermission::Denied);
                             });
                           }];
     }
     void notify_schedule(const std::string& id, const std::string& title, const std::string& body,
                          int32_t date, int32_t hhmm) override
     {
-        UNMutableNotificationContent* c = [[UNMutableNotificationContent alloc] init];
-        c.title = ns(title);
-        c.body = ns(body);
-        c.sound = [UNNotificationSound defaultSound];
+        UNMutableNotificationContent* content = [[UNMutableNotificationContent alloc] init];
+        content.title = ns(title);
+        content.body = ns(body);
+        content.sound = [UNNotificationSound defaultSound];
         NSDateComponents* when = [[NSDateComponents alloc] init];
-        when.year = date / 10000, when.month = (date / 100) % 100, when.day = date % 100;
-        when.hour = hhmm / 100, when.minute = hhmm % 100;
-        UNCalendarNotificationTrigger* t =
+        when.year = date / 10000;
+        when.month = (date / 100) % 100;
+        when.day = date % 100;
+        when.hour = hhmm / 100;
+        when.minute = hhmm % 100;
+        UNCalendarNotificationTrigger* trigger =
             [UNCalendarNotificationTrigger triggerWithDateMatchingComponents:when repeats:NO];
-        UNNotificationRequest* r = [UNNotificationRequest requestWithIdentifier:ns(id) content:c trigger:t];
+        UNNotificationRequest* request = [UNNotificationRequest requestWithIdentifier:ns(id)
+                                                                              content:content
+                                                                              trigger:trigger];
         [[UNUserNotificationCenter currentNotificationCenter]
-            addNotificationRequest:r
-             withCompletionHandler:^(NSError* e) {
-               if (e)
+            addNotificationRequest:request
+             withCompletionHandler:^(NSError* error) {
+               if (error)
                {
-                   NSLog(@"[gamic] notification: %@", e.localizedDescription);
+                   NSLog(@"[gamic] notification: %@", error.localizedDescription);
                }
              }];
     }
     void notify_cancel(const std::string& prefix) override
     {
-        NSString* p = ns(prefix);
+        NSString* id_prefix = ns(prefix);
         UNUserNotificationCenter* center = [UNUserNotificationCenter currentNotificationCenter];
-        [center getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest*>* reqs) {
-          NSMutableArray<NSString*>* ids = [NSMutableArray array];
-          for (UNNotificationRequest* r in reqs)
-          {
-              if ([r.identifier hasPrefix:p])
+        [center
+            getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest*>* pending) {
+              NSMutableArray<NSString*>* ids = [NSMutableArray array];
+              for (UNNotificationRequest* request in pending)
               {
-                  [ids addObject:r.identifier];
+                  if ([request.identifier hasPrefix:id_prefix])
+                  {
+                      [ids addObject:request.identifier];
+                  }
               }
-          }
-          [center removePendingNotificationRequestsWithIdentifiers:ids];
-        }];
+              [center removePendingNotificationRequestsWithIdentifiers:ids];
+            }];
     }
 
     // ---- an earlier version's files (Application Support) ----
     bool read_app_file(const std::string& name, std::string& out) override
     {
-        NSURL* dir = [[NSFileManager defaultManager] URLsForDirectory:NSApplicationSupportDirectory
-                                                            inDomains:NSUserDomainMask]
-                         .firstObject;
-        NSData* d = dir ? [NSData dataWithContentsOfURL:[dir URLByAppendingPathComponent:ns(name)]] : nil;
-        if (!d)
+        NSURL* folder = [[NSFileManager defaultManager] URLsForDirectory:NSApplicationSupportDirectory
+                                                               inDomains:NSUserDomainMask]
+                            .firstObject;
+        NSData* data =
+            folder ? [NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:ns(name)]] : nil;
+        if (!data)
         {
             return false;
         }
-        out.assign(static_cast<const char*>(d.bytes), d.length);
+        out.assign(static_cast<const char*>(data.bytes), data.length);
         return true;
     }
 

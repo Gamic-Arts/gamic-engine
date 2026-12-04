@@ -14,17 +14,17 @@ void device_haptic(uint32_t kind)
     {
         return;
     }
-    jclass cls = env->GetObjectClass(activity);
-    jmethodID m = env->GetMethodID(cls, "haptic", "(I)V");
-    if (m)
+    jclass activity_class = env->GetObjectClass(activity);
+    jmethodID haptic_method = env->GetMethodID(activity_class, "haptic", "(I)V");
+    if (haptic_method)
     {
-        env->CallVoidMethod(activity, m, static_cast<jint>(kind > 2 ? 2 : kind));
+        env->CallVoidMethod(activity, haptic_method, static_cast<jint>(kind > 2 ? 2 : kind));
     }
     if (env->ExceptionCheck())
     {
         env->ExceptionClear();
     }
-    env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity_class);
     env->DeleteLocalRef(activity);
 }
 

@@ -1,3 +1,5 @@
+// Platform services (ads, game services, cloud store, reminders): the shared state machine games poll,
+// simulated in headless runs and forwarded to the platform's backend otherwise.
 #include "platform/services.h"
 
 #include <nlohmann/json.hpp>
@@ -5,6 +7,19 @@
 #include <cstring>
 
 namespace gamic {
+
+namespace {
+// Copies as much of value as fits into out (capacity bytes; out may be null to ask for the size) and returns
+// the value's full size.
+uint32_t copy_out(const std::string& value, void* out, uint32_t capacity)
+{
+    if (out && capacity)
+    {
+        std::memcpy(out, value.data(), std::min<size_t>(capacity, value.size()));
+    }
+    return static_cast<uint32_t>(value.size());
+}
+} // namespace
 
 Services::Services() = default;
 Services::~Services() = default;
@@ -27,20 +42,21 @@ void Services::tick()
     {
         return;
     }
-    for (uint32_t k = 0; k < 2; ++k)
+    for (uint32_t kind = 0; kind < 2; ++kind)
     {
-        Ad& a = ad_[k];
-        if (a.ticks > 0 && --a.ticks == 0)
+        Ad& ad = ads_[kind];
+        if (ad.ticks == 0 || --ad.ticks > 0)
         {
-            if (a.status == AdStatus::Loading)
-            {
-                a.status = sim_.fill ? AdStatus::Loaded : AdStatus::Failed;
-            }
-            else if (a.status == AdStatus::Showing)
-            {
-                a.status = AdStatus::None; // used up: load the next one
-                a.result = k == 1 && sim_.reward ? AdResult::Rewarded : AdResult::Closed;
-            }
+            continue;
+        }
+        if (ad.status == AdStatus::Loading)
+        {
+            ad.status = sim_.fill ? AdStatus::Loaded : AdStatus::Failed;
+        }
+        else if (ad.status == AdStatus::Showing)
+        {
+            ad.status = AdStatus::None; // used up: the game loads the next one
+            ad.result = kind == 1 && sim_.reward ? AdResult::Rewarded : AdResult::Closed;
         }
     }
     if (gs_state_ == GsState::SigningIn)
@@ -62,9 +78,14 @@ void Services::ads_start()
     }
     if (headless_)
     {
-        ads_state_ = !sim_.ads              ? AdsState::Unavailable
-                     : sim_.tracking_prompt ? AdsState::NeedsTracking
-                                            : AdsState::Ready;
+        if (!sim_.ads)
+        {
+            ads_state_ = AdsState::Unavailable;
+        }
+        else
+        {
+            ads_state_ = sim_.tracking_prompt ? AdsState::NeedsTracking : AdsState::Ready;
+        }
         return;
     }
     ads_state_ = AdsState::Consent;
@@ -101,15 +122,16 @@ void Services::ad_load(uint32_t kind, const std::string& unit)
     {
         return;
     }
-    Ad& a = ad_[kind];
-    if (a.status == AdStatus::Loading || a.status == AdStatus::Loaded || a.status == AdStatus::Showing)
+    Ad& ad = ads_[kind];
+    if (ad.status == AdStatus::Loading || ad.status == AdStatus::Loaded || ad.status == AdStatus::Showing)
     {
         return;
     }
-    a.status = AdStatus::Loading, a.unit = unit;
+    ad.status = AdStatus::Loading;
+    ad.unit = unit;
     if (headless_)
     {
-        a.ticks = 2;
+        ad.ticks = 2; // the simulated network: loaded two ticks later
     }
     else
     {
@@ -119,16 +141,17 @@ void Services::ad_load(uint32_t kind, const std::string& unit)
 
 bool Services::ad_show(uint32_t kind)
 {
-    if (kind > 1 || ad_[kind].status != AdStatus::Loaded)
+    if (kind > 1 || ads_[kind].status != AdStatus::Loaded)
     {
         return false;
     }
-    Ad& a = ad_[kind];
-    a.status = AdStatus::Showing, a.result = AdResult::None;
+    Ad& ad = ads_[kind];
+    ad.status = AdStatus::Showing;
+    ad.result = AdResult::None;
     ++ads_shown_;
     if (headless_)
     {
-        a.ticks = 3;
+        ad.ticks = 3; // the simulated ad closes three ticks later
     }
     else
     {
@@ -143,9 +166,9 @@ AdResult Services::ad_take_result(uint32_t kind)
     {
         return AdResult::None;
     }
-    const AdResult r = ad_[kind].result;
-    ad_[kind].result = AdResult::None;
-    return r;
+    const AdResult result = ads_[kind].result;
+    ads_[kind].result = AdResult::None;
+    return result;
 }
 
 // ---- game services ---------------------------------------------------------------------------------
@@ -220,18 +243,18 @@ bool Services::cloud_set(const std::string& key, const void* data, uint32_t byte
     {
         return false;
     }
-    std::string v(static_cast<const char*>(data), bytes);
+    std::string value(static_cast<const char*>(data), bytes);
     if (headless_)
     {
-        cloud_[key] = std::move(v);
+        cloud_[key] = std::move(value);
         return true;
     }
-    return backend_->cloud_set(key, v);
+    return backend_->cloud_set(key, value);
 }
 
-uint32_t Services::cloud_get(const std::string& key, void* out, uint32_t cap)
+uint32_t Services::cloud_get(const std::string& key, void* out, uint32_t capacity)
 {
-    std::string v;
+    std::string value;
     if (headless_)
     {
         auto it = cloud_.find(key);
@@ -239,17 +262,13 @@ uint32_t Services::cloud_get(const std::string& key, void* out, uint32_t cap)
         {
             return 0;
         }
-        v = it->second;
+        value = it->second;
     }
-    else if (!backend_->cloud_get(key, v))
+    else if (!backend_->cloud_get(key, value))
     {
         return 0;
     }
-    if (out && cap)
-    {
-        std::memcpy(out, v.data(), std::min<size_t>(cap, v.size()));
-    }
-    return static_cast<uint32_t>(v.size());
+    return copy_out(value, out, capacity);
 }
 
 // ---- notifications ---------------------------------------------------------------------------------
@@ -297,13 +316,13 @@ void Services::notify_cancel(const std::string& prefix)
     backend_->notify_cancel(prefix);
 }
 
-uint32_t Services::read_app_file(const std::string& name, void* out, uint32_t cap)
+uint32_t Services::read_app_file(const std::string& name, void* out, uint32_t capacity)
 {
     if (name.empty() || name.find("..") != std::string::npos)
     {
         return 0;
     }
-    std::string v;
+    std::string value;
     if (headless_)
     {
         auto it = sim_.app_files.find(name);
@@ -311,44 +330,40 @@ uint32_t Services::read_app_file(const std::string& name, void* out, uint32_t ca
         {
             return 0;
         }
-        v = it->second;
+        value = it->second;
     }
-    else if (!backend_->read_app_file(name, v))
+    else if (!backend_->read_app_file(name, value))
     {
         return 0;
     }
-    if (out && cap)
-    {
-        std::memcpy(out, v.data(), std::min<size_t>(cap, v.size()));
-    }
-    return static_cast<uint32_t>(v.size());
+    return copy_out(value, out, capacity);
 }
 
 nlohmann::json Services::dump() const
 {
-    static const char* kAds[] = {"idle", "consent", "needs_tracking", "ready", "unavailable"};
-    static const char* kAd[] = {"none", "loading", "loaded", "showing", "failed"};
-    static const char* kGs[] = {"signed_out", "signing_in", "signed_in", "unavailable"};
-    static const char* kNotify[] = {"not_asked", "asking", "granted", "denied", "unavailable"};
-    nlohmann::json j;
-    j["ads"] = kAds[static_cast<uint32_t>(ads_state_)];
-    j["interstitial"] = kAd[static_cast<uint32_t>(ad_[0].status)];
-    j["rewarded"] = kAd[static_cast<uint32_t>(ad_[1].status)];
-    j["ads_shown"] = ads_shown_;
-    j["game_services"] = kGs[static_cast<uint32_t>(gs_state_)];
-    j["scores"] = scores_;
-    j["achievements"] = achievements_;
-    j["shown"] = shown_;
-    nlohmann::json c = nlohmann::json::object();
-    for (const auto& [k, v] : cloud_)
+    static constexpr const char* kAdsStates[] = {"idle", "consent", "needs_tracking", "ready", "unavailable"};
+    static constexpr const char* kAdStatuses[] = {"none", "loading", "loaded", "showing", "failed"};
+    static constexpr const char* kGsStates[] = {"signed_out", "signing_in", "signed_in", "unavailable"};
+    static constexpr const char* kPermissions[] = {"not_asked", "asking", "granted", "denied", "unavailable"};
+    nlohmann::json out;
+    out["ads"] = kAdsStates[static_cast<uint32_t>(ads_state_)];
+    out["interstitial"] = kAdStatuses[static_cast<uint32_t>(ads_[0].status)];
+    out["rewarded"] = kAdStatuses[static_cast<uint32_t>(ads_[1].status)];
+    out["ads_shown"] = ads_shown_;
+    out["game_services"] = kGsStates[static_cast<uint32_t>(gs_state_)];
+    out["scores"] = scores_;
+    out["achievements"] = achievements_;
+    out["shown"] = shown_;
+    nlohmann::json cloud_sizes = nlohmann::json::object();
+    for (const auto& [key, value] : cloud_)
     {
-        c[k] = v.size(); // sizes (values may be binary)
+        cloud_sizes[key] = value.size(); // sizes only: values may be binary
     }
-    j["cloud"] = c;
-    j["cloud_changes"] = cloud_changes_;
-    j["notify"] = kNotify[static_cast<uint32_t>(notify_)];
-    j["notifications"] = notifications_;
-    return j;
+    out["cloud"] = cloud_sizes;
+    out["cloud_changes"] = cloud_changes_;
+    out["notify"] = kPermissions[static_cast<uint32_t>(notify_)];
+    out["notifications"] = notifications_;
+    return out;
 }
 
 } // namespace gamic

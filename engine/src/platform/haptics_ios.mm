@@ -6,19 +6,19 @@ namespace gamic {
 
 void device_haptic(uint32_t kind)
 {
-    static UIImpactFeedbackGenerator* gens[3];
+    static UIImpactFeedbackGenerator* generators[3];
     if (kind > 2)
     {
         kind = 2;
     }
-    if (!gens[kind])
+    if (!generators[kind])
     {
         const UIImpactFeedbackStyle styles[3] = {UIImpactFeedbackStyleLight, UIImpactFeedbackStyleMedium,
                                                  UIImpactFeedbackStyleHeavy};
-        gens[kind] = [[UIImpactFeedbackGenerator alloc] initWithStyle:styles[kind]];
-        [gens[kind] prepare];
+        generators[kind] = [[UIImpactFeedbackGenerator alloc] initWithStyle:styles[kind]];
+        [generators[kind] prepare];
     }
-    [gens[kind] impactOccurred];
+    [generators[kind] impactOccurred];
 }
 
 } // namespace gamic

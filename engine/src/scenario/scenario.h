@@ -14,6 +14,8 @@
 
 namespace gamic {
 
+// One scripted input event (an "input" entry). Exactly one kind is set: an action, a pointer event, or one of
+// the other kinds below (has_pointer marks those as "not an action").
 struct ScenarioInput
 {
     uint64_t frame = 0;
@@ -32,15 +34,20 @@ struct ScenarioInput
     std::string text;     // {"frame": N, "text": "AB12"}: typed into the focused text field
     int ui_key = -1;    // {"frame": N, "key": "Backspace"}: an editing key (Delete Left Right Home End Enter)
     int pad_stick = -1; // {"frame": N, "pad_left": [x, y]} (0) / "pad_right" (1): a stick held from N
-    float pad_x = 0, pad_y = 0;
-    bool has_mouse =
-        false; // {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}: mouse motion/wheel/buttons
-    float mouse_dx = 0, mouse_dy = 0, wheel = 0;
+    float pad_x = 0;
+    float pad_y = 0;
+    // {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}: mouse motion, wheel and right button
+    bool has_mouse = false;
+    float mouse_dx = 0;
+    float mouse_dy = 0;
+    float wheel = 0;
     int right = -1; // -1 unchanged, 0 released, 1 held
-    float pointer_x = 0, pointer_y = 0;
+    float pointer_x = 0;
+    float pointer_y = 0;
     uint32_t finger = 0; // pointer events: 0 = mouse, N > 0 = touch finger N (multi-touch)
 };
 
+// A screenshot to take after `frame` ticks, optionally compared with a golden image.
 struct ScenarioScreenshot
 {
     uint64_t frame = 0;
@@ -62,6 +69,7 @@ struct ImageDiff
 // Compares two PNG files; when `diff_path` is non-empty, writes a visualization (changed pixels red).
 ImageDiff compare_images(const std::string& a, const std::string& b, const std::string& diff_path = {});
 
+// An assertion on the state dump: the value at `path` compared with `value` by `op`.
 struct ScenarioExpect
 {
     std::string path; // JSON pointer into the state dump, e.g. "/state/score" or
@@ -71,6 +79,7 @@ struct ScenarioExpect
     int64_t frame = -1; // evaluate after this many ticks; -1 = at the end of the run
 };
 
+// A whole scenario file.
 struct Scenario
 {
     std::string description;
@@ -81,11 +90,12 @@ struct Scenario
     std::string locale; // optional: the device language games see (Game::language), e.g. "de"
     std::string clock;  // optional: the calendar clock at the start, "YYYY-MM-DDTHH:MM:SS" (api local_time)
     bool realtime = false; // optional: pace ticks to the wall clock (network tests: replies take real time)
-    int width = 0, height = 0; // optional "resolution": [w, h] (virtual; default 1280x720)
-    float safe_area[4] = {};   // optional "safe_area": [left, top, right, bottom] insets, virtual px
-    nlohmann::json display; // optional "display": keys of config/display.json that override it for this run
-    nlohmann::json
-        services; // optional "services": how the simulated platform services behave (platform/services.h)
+    int width = 0;         // optional "resolution": [w, h] (virtual; default 1280x720)
+    int height = 0;
+    float safe_area[4] = {}; // optional "safe_area": [left, top, right, bottom] insets, virtual px
+    nlohmann::json display;  // optional "display": keys of config/display.json that override it for this run
+    // optional "services": how the simulated platform services behave (platform/services.h)
+    nlohmann::json services;
     std::vector<ScenarioInput> input;
     std::vector<ScenarioScreenshot> screenshots;
     std::string dump_state; // optional output path
@@ -93,7 +103,12 @@ struct Scenario
     std::vector<ScenarioExpect> expect;
 };
 
+// Reads a scenario from parsed JSON into out. False with error set (what is wrong, and the accepted form)
+// when a field is missing or malformed; error may be null.
 bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error);
+
+// Reads and parses the scenario file at path (see parse_scenario). False with error set when the file can't
+// be opened or is not valid JSON.
 bool load_scenario(const std::string& path, Scenario& out, std::string* error);
 
 // Returns one human-readable message per failed expectation (empty = all passed).

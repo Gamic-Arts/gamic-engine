@@ -1,3 +1,5 @@
+// Reading scenario files, checking their expectations against a state dump, and comparing screenshots with
+// golden images (see scenario.h).
 #include "scenario/scenario.h"
 
 #include <stb_image.h>
@@ -8,22 +10,409 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 
 namespace gamic {
 namespace {
 
-bool fail(std::string* error, const std::string& msg)
+using nlohmann::json;
+
+constexpr int kChangedThreshold = 24; // a pixel counts as changed when a channel differs by more than this
+constexpr const char* kUiKeys[] = {"Backspace", "Delete", "Left", "Right", "Home", "End", "Enter"};
+constexpr const char* kExpectOps[] = {"==", "!=", "<", "<=", ">", ">=", "exists", "contains", "excludes"};
+
+bool fail(std::string* error, const std::string& message)
 {
     if (error)
     {
-        *error = msg;
+        *error = message;
     }
     return false;
 }
 
+bool valid_clock(const std::string& clock)
+{
+    int year = 0;
+    int month = 0;
+    int day = 0;
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
+    const int fields =
+        std::sscanf(clock.c_str(), "%d-%d-%dT%d:%d:%d", &year, &month, &day, &hour, &minute, &second);
+    return fields >= 3 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
+// The run's settings: everything but input, screenshots and expectations.
+bool parse_settings(const json& doc, Scenario& out, std::string* error)
+{
+    out.description = doc.value("description", "");
+    out.game = doc.value("game", "");
+    out.scene = doc.value("scene", "");
+    out.frames = doc.value("frames", uint64_t{60});
+    out.seed = doc.value("seed", uint64_t{1});
+    out.realtime = doc.value("realtime", false);
+    out.clock = doc.value("clock", "");
+    out.locale = doc.value("locale", "");
+    out.dump_state = doc.value("dump_state", "");
+    out.from_state = doc.value("from_state", "");
+    if (doc.contains("services"))
+    {
+        out.services = doc["services"];
+    }
+    if (!out.clock.empty() && !valid_clock(out.clock))
+    {
+        return fail(error, "\"clock\" must be a date and time like \"2026-11-30T18:00:00\" (or just "
+                           "\"2026-11-30\"), got \"" +
+                               out.clock + "\"");
+    }
+    if (doc.contains("resolution"))
+    {
+        const json& resolution = doc["resolution"];
+        if (!resolution.is_array() || resolution.size() != 2 || resolution[0].get<int>() < 16 ||
+            resolution[1].get<int>() < 16)
+        {
+            return fail(error,
+                        "\"resolution\" must be [width, height] in pixels (each >= 16), e.g. [720, 1560]");
+        }
+        out.width = resolution[0].get<int>();
+        out.height = resolution[1].get<int>();
+    }
+    if (doc.contains("display"))
+    {
+        out.display = doc["display"];
+        if (!out.display.is_object())
+        {
+            return fail(
+                error,
+                "\"display\" must be an object of config/display.json keys, e.g. {\"fit\": \"integer\"}");
+        }
+    }
+    if (doc.contains("safe_area"))
+    {
+        const json& insets = doc["safe_area"];
+        if (!insets.is_array() || insets.size() != 4)
+        {
+            return fail(error, "\"safe_area\" must be [left, top, right, bottom] insets in virtual px, "
+                               "e.g. [0, 80, 0, 50]");
+        }
+        for (size_t i = 0; i < 4; ++i)
+        {
+            out.safe_area[i] = insets[i].get<float>();
+        }
+    }
+    return true;
+}
+
+// When the event happens: "time" (seconds, sub-tick) or "frame", and an optional late "deliver_frame".
+bool parse_timing(const json& entry, ScenarioInput& input, std::string* error)
+{
+    if (entry.contains("time"))
+    {
+        input.time = entry["time"].get<double>();
+        if (input.time < 0)
+        {
+            return fail(error, "input \"time\" must be >= 0 (seconds)");
+        }
+        input.frame = static_cast<uint64_t>(input.time * 60.0 + 1e-9); // the tick containing it (60 Hz)
+    }
+    else
+    {
+        input.frame = entry.at("frame").get<uint64_t>();
+    }
+    input.deliver_frame = entry.value("deliver_frame", int64_t{-1});
+    if (input.deliver_frame >= 0 && static_cast<uint64_t>(input.deliver_frame) < input.frame)
+    {
+        return fail(error, "input \"deliver_frame\" " + std::to_string(input.deliver_frame) +
+                               " is before the event happens (frame " + std::to_string(input.frame) + ")");
+    }
+    input.move = entry.value("move", false);
+    return true;
+}
+
+bool parse_mouse(const json& entry, ScenarioInput& input, std::string* error)
+{
+    if (entry.contains("mouse"))
+    {
+        const json& motion = entry["mouse"];
+        if (!motion.is_array() || motion.size() != 2)
+        {
+            return fail(error, "\"mouse\" must be [dx, dy] in window px");
+        }
+        input.mouse_dx = motion[0].get<float>();
+        input.mouse_dy = motion[1].get<float>();
+    }
+    input.has_mouse = true;
+    input.wheel = entry.value("wheel", 0.0f);
+    if (entry.contains("right"))
+    {
+        input.right = entry["right"].get<bool>() ? 1 : 0;
+    }
+    return true;
+}
+
+bool parse_pad(const json& entry, ScenarioInput& input, std::string* error)
+{
+    const bool left = entry.contains("pad_left");
+    const json& stick = entry[left ? "pad_left" : "pad_right"];
+    if (!stick.is_array() || stick.size() != 2)
+    {
+        return fail(error, "\"pad_left\" / \"pad_right\" take [x, y] (-1..1, +y up)");
+    }
+    input.pad_stick = left ? 0 : 1;
+    input.pad_x = stick[0].get<float>();
+    input.pad_y = stick[1].get<float>();
+    return true;
+}
+
+bool parse_key(const json& entry, ScenarioInput& input, std::string* error)
+{
+    const std::string key = entry["key"].get<std::string>();
+    for (int i = 0; i < static_cast<int>(std::size(kUiKeys)); ++i)
+    {
+        if (key == kUiKeys[i])
+        {
+            input.ui_key = i;
+        }
+    }
+    if (input.ui_key < 0)
+    {
+        return fail(error, "\"key\" \"" + key + "\": use Backspace, Delete, Left, Right, Home, End or Enter");
+    }
+    return true;
+}
+
+bool parse_speech(const json& entry, ScenarioInput& input, std::string* error)
+{
+    const json& heard = entry["speech"];
+    if (heard.is_string())
+    {
+        input.speech.push_back(heard.get<std::string>());
+    }
+    else if (heard.is_array())
+    {
+        for (const json& alternative : heard)
+        {
+            input.speech.push_back(alternative.get<std::string>());
+        }
+    }
+    if (input.speech.empty())
+    {
+        return fail(error, "\"speech\" takes a transcript or a list of them, best first");
+    }
+    input.speech_final = entry.value("final", true);
+    return true;
+}
+
+// Input that is not an action or a pointer event (mouse, gamepad stick, typing, a command...). Sets handled
+// when the entry is one of those; has_pointer then marks it as "not an action" for the runner.
+bool parse_special_input(const json& entry, ScenarioInput& input, bool& handled, std::string* error)
+{
+    handled = true;
+    input.has_pointer = true;
+    if (entry.contains("mouse") || entry.contains("wheel") || entry.contains("right"))
+    {
+        return parse_mouse(entry, input, error);
+    }
+    if (entry.contains("pad_left") || entry.contains("pad_right"))
+    {
+        return parse_pad(entry, input, error);
+    }
+    if (entry.contains("text") && entry["text"].is_string())
+    {
+        input.text = entry["text"].get<std::string>();
+        return true;
+    }
+    if (entry.contains("key") && entry["key"].is_string())
+    {
+        return parse_key(entry, input, error);
+    }
+    if (entry.contains("mic_level"))
+    {
+        input.mic_level = entry["mic_level"].get<float>();
+        return true;
+    }
+    if (entry.contains("speech"))
+    {
+        return parse_speech(entry, input, error);
+    }
+    if (entry.contains("command"))
+    {
+        input.command = entry["command"].get<std::string>();
+        return true;
+    }
+    if (entry.contains("pick_file"))
+    {
+        input.pick_file = entry["pick_file"].get<std::string>();
+        return true;
+    }
+    if (entry.contains("click"))
+    {
+        const std::string target = entry["click"].get<std::string>();
+        if (target.empty() || target[0] != '#')
+        {
+            return fail(error, "\"click\" takes an element id like \"#play\" (got \"" + target + "\")");
+        }
+        input.click = target.substr(1);
+        return true;
+    }
+    handled = false;
+    input.has_pointer = false;
+    return true;
+}
+
+bool parse_input(const json& entry, ScenarioInput& input, std::string* error)
+{
+    if (!parse_timing(entry, input, error))
+    {
+        return false;
+    }
+    bool handled = false;
+    if (!parse_special_input(entry, input, handled, error))
+    {
+        return false;
+    }
+    if (handled)
+    {
+        return true;
+    }
+    if (entry.contains("pointer"))
+    {
+        const json& point = entry["pointer"];
+        if (!point.is_array() || point.size() != 2)
+        {
+            return fail(error, "\"pointer\" must be [x, y] in virtual pixels");
+        }
+        input.has_pointer = true;
+        input.pointer_x = point[0].get<float>();
+        input.pointer_y = point[1].get<float>();
+        input.finger = entry.value("finger", 0u);
+    }
+    else
+    {
+        input.action = entry.at("action").get<std::string>();
+    }
+    input.down = entry.value("down", true);
+    return true;
+}
+
+bool parse_expect(const json& entry, uint64_t frames, ScenarioExpect& expect, std::string* error)
+{
+    expect.path = entry.at("path").get<std::string>();
+    expect.op = entry.value("op", "==");
+    expect.value = entry.value("value", json());
+    expect.frame = entry.value("frame", int64_t{-1});
+    if (expect.frame > static_cast<int64_t>(frames))
+    {
+        return fail(error, "expect on \"" + expect.path + "\" at frame " + std::to_string(expect.frame) +
+                               " is beyond scenario length");
+    }
+    const bool known = std::any_of(std::begin(kExpectOps), std::end(kExpectOps),
+                                   [&](const char* op) { return expect.op == op; });
+    if (!known)
+    {
+        return fail(error,
+                    "unknown expect op \"" + expect.op + "\" (use == != < <= > >= exists contains excludes)");
+    }
+    if (expect.op != "exists" && expect.value.is_null() && !entry.contains("value"))
+    {
+        return fail(error, "expect on \"" + expect.path + "\" is missing \"value\"");
+    }
+    return true;
+}
+
+bool parse_lists(const json& doc, Scenario& out, std::string* error)
+{
+    for (const json& entry : doc.value("input", json::array()))
+    {
+        ScenarioInput input;
+        if (!parse_input(entry, input, error))
+        {
+            return false;
+        }
+        out.input.push_back(std::move(input));
+    }
+    for (const json& entry : doc.value("screenshots", json::array()))
+    {
+        ScenarioScreenshot shot;
+        shot.frame = entry.at("frame").get<uint64_t>();
+        shot.path = entry.at("path").get<std::string>();
+        shot.golden = entry.value("golden", std::string{});
+        shot.max_mean_diff = entry.value("max_mean_diff", shot.max_mean_diff);
+        shot.max_changed_frac = entry.value("max_changed_frac", shot.max_changed_frac);
+        out.screenshots.push_back(std::move(shot));
+    }
+    for (const json& entry : doc.value("expect", json::array()))
+    {
+        ScenarioExpect expect;
+        if (!parse_expect(entry, out.frames, expect, error))
+        {
+            return false;
+        }
+        out.expect.push_back(std::move(expect));
+    }
+    return true;
+}
+
+// float32 values round-trip through JSON as doubles (0.8f -> 0.800000011920929), so numeric equality uses a
+// tiny relative tolerance.
+bool nearly_equal(double a, double b)
+{
+    return std::fabs(a - b) <= 1e-6 * std::max({1.0, std::fabs(a), std::fabs(b)});
+}
+
+// Why actual fails the expectation, or nothing when it passes.
+std::optional<std::string> check(const ScenarioExpect& expect, const json& actual)
+{
+    const bool numbers = actual.is_number() && expect.value.is_number();
+    bool passed = false;
+    if (expect.op == "==" || expect.op == "!=")
+    {
+        const bool equal =
+            numbers ? nearly_equal(actual.get<double>(), expect.value.get<double>()) : actual == expect.value;
+        passed = expect.op == "==" ? equal : !equal;
+    }
+    else if (expect.op == "contains" || expect.op == "excludes")
+    {
+        // a substring of a string, or an element of an array
+        bool has = false;
+        if (actual.is_string() && expect.value.is_string())
+        {
+            has = actual.get<std::string>().find(expect.value.get<std::string>()) != std::string::npos;
+        }
+        else if (actual.is_array())
+        {
+            has = std::find(actual.begin(), actual.end(), expect.value) != actual.end();
+        }
+        else
+        {
+            return expect.path + ": op " + expect.op +
+                   " needs a string or an array, got actual=" + actual.dump();
+        }
+        passed = expect.op == "contains" ? has : !has;
+    }
+    else
+    {
+        if (!numbers)
+        {
+            return expect.path + ": op " + expect.op + " needs numbers, got actual=" + actual.dump() +
+                   " expected=" + expect.value.dump();
+        }
+        const auto value = actual.get<double>();
+        const auto limit = expect.value.get<double>();
+        passed = (expect.op == "<" && value < limit) || (expect.op == "<=" && value <= limit) ||
+                 (expect.op == ">" && value > limit) || (expect.op == ">=" && value >= limit);
+    }
+    if (passed)
+    {
+        return std::nullopt;
+    }
+    return expect.path + ": expected " + expect.op + " " + expect.value.dump() + ", actual " + actual.dump();
+}
+
 } // namespace
 
-bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error)
+bool parse_scenario(const json& doc, Scenario& out, std::string* error)
 {
     out = Scenario{};
     if (!doc.is_object())
@@ -32,277 +421,20 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
     }
     try
     {
-        out.description = doc.value("description", "");
-        out.game = doc.value("game", "");
-        out.scene = doc.value("scene", "");
-        out.frames = doc.value("frames", uint64_t{60});
-        out.seed = doc.value("seed", uint64_t{1});
-        out.realtime = doc.value("realtime", false);
-        out.clock = doc.value("clock", "");
-        out.locale = doc.value("locale", "");
-        if (doc.contains("services"))
+        if (!parse_settings(doc, out, error) || !parse_lists(doc, out, error))
         {
-            out.services = doc["services"];
-        }
-        if (!out.clock.empty())
-        {
-            int y, mo, d, h = 0, mi = 0, s = 0;
-            if (std::sscanf(out.clock.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) < 3 || mo < 1 ||
-                mo > 12 || d < 1 || d > 31)
-            {
-                if (error)
-                {
-                    *error = "\"clock\" must be a date and time like \"2026-11-30T18:00:00\" (or just "
-                             "\"2026-11-30\"), got \"" +
-                             out.clock + "\"";
-                }
-                return false;
-            }
-        }
-        out.dump_state = doc.value("dump_state", "");
-        out.from_state = doc.value("from_state", "");
-        if (doc.contains("resolution"))
-        {
-            const auto& r = doc["resolution"];
-            if (!r.is_array() || r.size() != 2 || r[0].get<int>() < 16 || r[1].get<int>() < 16)
-            {
-                return fail(
-                    error, "\"resolution\" must be [width, height] in pixels (each >= 16), e.g. [720, 1560]");
-            }
-            out.width = r[0].get<int>(), out.height = r[1].get<int>();
-        }
-        if (doc.contains("display"))
-        {
-            out.display = doc["display"];
-            if (!out.display.is_object())
-            {
-                return fail(
-                    error,
-                    "\"display\" must be an object of config/display.json keys, e.g. {\"fit\": \"integer\"}");
-            }
-        }
-        if (doc.contains("safe_area"))
-        {
-            const auto& r = doc["safe_area"];
-            if (!r.is_array() || r.size() != 4)
-            {
-                return fail(error, "\"safe_area\" must be [left, top, right, bottom] insets in virtual px, "
-                                   "e.g. [0, 80, 0, 50]");
-            }
-            for (int i = 0; i < 4; ++i)
-            {
-                out.safe_area[i] = r[size_t(i)].get<float>();
-            }
-        }
-
-        for (const auto& e : doc.value("input", nlohmann::json::array()))
-        {
-            ScenarioInput in;
-            if (e.contains("time"))
-            {
-                in.time = e["time"].get<double>();
-                if (in.time < 0)
-                {
-                    return fail(error, "input \"time\" must be >= 0 (seconds)");
-                }
-                in.frame = static_cast<uint64_t>(in.time * 60.0 + 1e-9); // the tick containing it (60 Hz)
-            }
-            else
-            {
-                in.frame = e.at("frame").get<uint64_t>();
-            }
-            in.deliver_frame = e.value("deliver_frame", int64_t{-1});
-            if (in.deliver_frame >= 0 && static_cast<uint64_t>(in.deliver_frame) < in.frame)
-            {
-                return fail(error, "input \"deliver_frame\" " + std::to_string(in.deliver_frame) +
-                                       " is before the event happens (frame " + std::to_string(in.frame) +
-                                       ")");
-            }
-            in.move = e.value("move", false);
-            if (e.contains("mouse") || e.contains("wheel") || e.contains("right"))
-            {
-                in.has_mouse = in.has_pointer = true; // not an action
-                if (e.contains("mouse"))
-                {
-                    const auto& m = e["mouse"];
-                    if (!m.is_array() || m.size() != 2)
-                    {
-                        return fail(error, "\"mouse\" must be [dx, dy] in window px");
-                    }
-                    in.mouse_dx = m[0].get<float>(), in.mouse_dy = m[1].get<float>();
-                }
-                in.wheel = e.value("wheel", 0.0f);
-                if (e.contains("right"))
-                {
-                    in.right = e["right"].get<bool>() ? 1 : 0;
-                }
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("pad_left") || e.contains("pad_right"))
-            {
-                const bool left = e.contains("pad_left");
-                const auto& v = e[left ? "pad_left" : "pad_right"];
-                if (!v.is_array() || v.size() != 2)
-                {
-                    return fail(error, "\"pad_left\" / \"pad_right\" take [x, y] (-1..1, +y up)");
-                }
-                in.pad_stick = left ? 0 : 1, in.pad_x = v[0].get<float>(), in.pad_y = v[1].get<float>();
-                in.has_pointer = true; // not an action
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("text") && e["text"].is_string())
-            {
-                in.text = e["text"].get<std::string>();
-                in.has_pointer = true; // not an action
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("key") && e["key"].is_string())
-            {
-                static const char* kKeys[] = {"Backspace", "Delete", "Left", "Right", "Home", "End", "Enter"};
-                const std::string k = e["key"].get<std::string>();
-                for (int i = 0; i < 7; ++i)
-                {
-                    if (k == kKeys[i])
-                    {
-                        in.ui_key = i;
-                    }
-                }
-                if (in.ui_key < 0)
-                {
-                    return fail(error, "\"key\" \"" + k +
-                                           "\": use Backspace, Delete, Left, Right, Home, End or Enter");
-                }
-                in.has_pointer = true; // not an action
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("mic_level"))
-            {
-                in.mic_level = e["mic_level"].get<float>();
-                in.has_pointer = true; // not an action
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("speech"))
-            {
-                const auto& sp = e["speech"];
-                if (sp.is_string())
-                {
-                    in.speech.push_back(sp.get<std::string>());
-                }
-                else if (sp.is_array())
-                {
-                    for (const auto& a : sp)
-                    {
-                        in.speech.push_back(a.get<std::string>());
-                    }
-                }
-                if (in.speech.empty())
-                {
-                    return fail(error, "\"speech\" takes a transcript or a list of them, best first");
-                }
-                in.speech_final = e.value("final", true);
-                in.has_pointer = true; // not an action
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("command"))
-            {
-                in.command = e["command"].get<std::string>();
-                in.has_pointer = true; // not an action
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("pick_file"))
-            {
-                in.pick_file = e["pick_file"].get<std::string>();
-                in.has_pointer = true; // not an action
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("click"))
-            {
-                std::string c = e["click"].get<std::string>();
-                if (c.empty() || c[0] != '#')
-                {
-                    return fail(error, "\"click\" takes an element id like \"#play\" (got \"" + c + "\")");
-                }
-                in.click = c.substr(1);
-                in.has_pointer = true;
-                out.input.push_back(std::move(in));
-                continue;
-            }
-            if (e.contains("pointer"))
-            {
-                const auto& p = e["pointer"];
-                if (!p.is_array() || p.size() != 2)
-                {
-                    return fail(error, "\"pointer\" must be [x, y] in virtual pixels");
-                }
-                in.has_pointer = true;
-                in.pointer_x = p[0].get<float>();
-                in.pointer_y = p[1].get<float>();
-                in.finger = e.value("finger", 0u);
-            }
-            else
-            {
-                in.action = e.at("action").get<std::string>();
-            }
-            in.down = e.value("down", true);
-            out.input.push_back(std::move(in));
-        }
-        for (const auto& e : doc.value("screenshots", nlohmann::json::array()))
-        {
-            ScenarioScreenshot s;
-            s.frame = e.at("frame").get<uint64_t>();
-            s.path = e.at("path").get<std::string>();
-            s.golden = e.value("golden", std::string{});
-            s.max_mean_diff = e.value("max_mean_diff", s.max_mean_diff);
-            s.max_changed_frac = e.value("max_changed_frac", s.max_changed_frac);
-            out.screenshots.push_back(std::move(s));
-        }
-        for (const auto& e : doc.value("expect", nlohmann::json::array()))
-        {
-            ScenarioExpect x;
-            x.path = e.at("path").get<std::string>();
-            x.op = e.value("op", "==");
-            x.value = e.value("value", nlohmann::json());
-            x.frame = e.value("frame", int64_t{-1});
-            if (x.frame > static_cast<int64_t>(out.frames))
-            {
-                return fail(error, "expect on \"" + x.path + "\" at frame " + std::to_string(x.frame) +
-                                       " is beyond scenario length");
-            }
-            static const char* kOps[] = {"==", "!=", "<", "<=", ">", ">=", "exists", "contains", "excludes"};
-            bool known = false;
-            for (const char* op : kOps)
-            {
-                known |= x.op == op;
-            }
-            if (!known)
-            {
-                return fail(error, "unknown expect op \"" + x.op +
-                                       "\" (use == != < <= > >= exists contains excludes)");
-            }
-            if (x.op != "exists" && x.value.is_null() && !e.contains("value"))
-            {
-                return fail(error, "expect on \"" + x.path + "\" is missing \"value\"");
-            }
-            out.expect.push_back(std::move(x));
+            return false;
         }
     }
-    catch (const nlohmann::json::exception& ex)
+    catch (const json::exception& exception)
     {
-        return fail(error, std::string("scenario format error: ") + ex.what());
+        return fail(error, std::string("scenario format error: ") + exception.what());
     }
-    for (const auto& s : out.screenshots)
+    for (const ScenarioScreenshot& shot : out.screenshots)
     {
-        if (s.frame > out.frames)
+        if (shot.frame > out.frames)
         {
-            return fail(error, "screenshot \"" + s.path + "\" at frame " + std::to_string(s.frame) +
+            return fail(error, "screenshot \"" + shot.path + "\" at frame " + std::to_string(shot.frame) +
                                    " is beyond scenario length (" + std::to_string(out.frames) + ")");
         }
     }
@@ -311,12 +443,12 @@ bool parse_scenario(const nlohmann::json& doc, Scenario& out, std::string* error
 
 bool load_scenario(const std::string& path, Scenario& out, std::string* error)
 {
-    std::ifstream in(path);
-    if (!in)
+    std::ifstream file(path);
+    if (!file)
     {
         return fail(error, "cannot open scenario: " + path);
     }
-    nlohmann::json doc = nlohmann::json::parse(in, nullptr, false);
+    json doc = json::parse(file, nullptr, false);
     if (doc.is_discarded())
     {
         return fail(error, "invalid JSON in scenario: " + path);
@@ -324,105 +456,33 @@ bool load_scenario(const std::string& path, Scenario& out, std::string* error)
     return parse_scenario(doc, out, error);
 }
 
-namespace {
-// float32 values round-trip through JSON as doubles (0.8f -> 0.800000011920929), so numeric
-// equality uses a tiny relative tolerance.
-bool num_eq(double a, double b)
-{
-    return std::fabs(a - b) <= 1e-6 * std::max({1.0, std::fabs(a), std::fabs(b)});
-}
-} // namespace
-
-std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>& expects,
-                                               const nlohmann::json& state)
+std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>& expects, const json& state)
 {
     std::vector<std::string> failures;
-    for (const auto& x : expects)
+    for (const ScenarioExpect& expect : expects)
     {
-        nlohmann::json::json_pointer ptr;
+        json::json_pointer pointer;
         try
         {
-            ptr = nlohmann::json::json_pointer(x.path);
+            pointer = json::json_pointer(expect.path);
         }
-        catch (const nlohmann::json::exception&)
+        catch (const json::exception&)
         {
-            failures.push_back(x.path + ": invalid JSON pointer (must start with '/')");
+            failures.push_back(expect.path + ": invalid JSON pointer (must start with '/')");
             continue;
         }
-        if (!state.contains(ptr))
+        if (!state.contains(pointer))
         {
-            failures.push_back(x.path + ": not present in state dump");
+            failures.push_back(expect.path + ": not present in state dump");
             continue;
         }
-        if (x.op == "exists")
+        if (expect.op == "exists")
         {
             continue;
         }
-
-        const nlohmann::json& actual = state.at(ptr);
-        bool ok = false;
-        if (x.op == "==")
+        if (std::optional<std::string> failure = check(expect, state.at(pointer)))
         {
-            ok = (actual.is_number() && x.value.is_number())
-                     ? num_eq(actual.get<double>(), x.value.get<double>())
-                     : actual == x.value;
-        }
-        else if (x.op == "!=")
-        {
-            ok = (actual.is_number() && x.value.is_number())
-                     ? !num_eq(actual.get<double>(), x.value.get<double>())
-                     : actual != x.value;
-        }
-        else if (x.op == "contains" || x.op == "excludes")
-        {
-            // a substring of a string, or an element of an array
-            bool has = false;
-            if (actual.is_string() && x.value.is_string())
-            {
-                has = actual.get<std::string>().find(x.value.get<std::string>()) != std::string::npos;
-            }
-            else if (actual.is_array())
-            {
-                has = std::find(actual.begin(), actual.end(), x.value) != actual.end();
-            }
-            else
-            {
-                failures.push_back(x.path + ": op " + x.op +
-                                   " needs a string or an array, got actual=" + actual.dump());
-                continue;
-            }
-            ok = x.op == "contains" ? has : !has;
-        }
-        else
-        {
-            if (!actual.is_number() || !x.value.is_number())
-            {
-                failures.push_back(x.path + ": op " + x.op + " needs numbers, got actual=" + actual.dump() +
-                                   " expected=" + x.value.dump());
-                continue;
-            }
-            double a = actual.get<double>(), b = x.value.get<double>();
-            if (x.op == "<")
-            {
-                ok = a < b;
-            }
-            else if (x.op == "<=")
-            {
-                ok = a <= b;
-            }
-            else if (x.op == ">")
-            {
-                ok = a > b;
-            }
-            else if (x.op == ">=")
-            {
-                ok = a >= b;
-            }
-        }
-        if (!ok)
-        {
-            failures.push_back(x.path + ": expected " + x.op + " " + x.value.dump() + ", actual " +
-                               actual.dump());
+            failures.push_back(std::move(*failure));
         }
     }
     return failures;
@@ -430,66 +490,72 @@ std::vector<std::string> evaluate_expectations(const std::vector<ScenarioExpect>
 
 ImageDiff compare_images(const std::string& a, const std::string& b, const std::string& diff_path)
 {
-    ImageDiff r;
-    int aw = 0, ah = 0, bw = 0, bh = 0, n = 0;
-    stbi_uc* pa = stbi_load(a.c_str(), &aw, &ah, &n, 4);
-    stbi_uc* pb = stbi_load(b.c_str(), &bw, &bh, &n, 4);
-    if (!pa || !pb)
+    ImageDiff result;
+    int width_a = 0;
+    int height_a = 0;
+    int width_b = 0;
+    int height_b = 0;
+    int channels = 0;
+    stbi_uc* pixels_a = stbi_load(a.c_str(), &width_a, &height_a, &channels, 4);
+    stbi_uc* pixels_b = stbi_load(b.c_str(), &width_b, &height_b, &channels, 4);
+    if (!pixels_a || !pixels_b)
     {
-        r.error = std::string("cannot load ") + (!pa ? a : b);
+        result.error = std::string("cannot load ") + (!pixels_a ? a : b);
     }
-    else if (aw != bw || ah != bh)
+    else if (width_a != width_b || height_a != height_b)
     {
-        r.error = a + " is " + std::to_string(aw) + "x" + std::to_string(ah) + " but " + b + " is " +
-                  std::to_string(bw) + "x" + std::to_string(bh);
+        result.error = a + " is " + std::to_string(width_a) + "x" + std::to_string(height_a) + " but " + b +
+                       " is " + std::to_string(width_b) + "x" + std::to_string(height_b);
     }
     else
     {
-        const size_t pixels = static_cast<size_t>(aw) * static_cast<size_t>(ah);
+        const size_t pixels = static_cast<size_t>(width_a) * static_cast<size_t>(height_a);
         uint64_t sum = 0;
         size_t changed = 0;
-        std::vector<stbi_uc> vis;
+        // the visualization: changed pixels red, the rest dimmed so the differences stand out
+        std::vector<stbi_uc> picture;
         if (!diff_path.empty())
         {
-            vis.assign(pa, pa + pixels * 4);
+            picture.assign(pixels_a, pixels_a + pixels * 4);
         }
         for (size_t i = 0; i < pixels; ++i)
         {
             int worst = 0;
-            for (int c = 0; c < 3; ++c)
+            for (size_t channel = 0; channel < 3; ++channel)
             {
-                int d = std::abs(int(pa[i * 4 + c]) - int(pb[i * 4 + c]));
-                sum += static_cast<uint64_t>(d);
-                worst = std::max(worst, d);
+                const int difference =
+                    std::abs(int(pixels_a[i * 4 + channel]) - int(pixels_b[i * 4 + channel]));
+                sum += static_cast<uint64_t>(difference);
+                worst = std::max(worst, difference);
             }
-            if (worst > 24)
+            const bool pixel_changed = worst > kChangedThreshold;
+            changed += pixel_changed ? 1 : 0;
+            if (picture.empty())
             {
-                ++changed;
-                if (!vis.empty())
-                {
-                    vis[i * 4] = 255, vis[i * 4 + 1] = 0, vis[i * 4 + 2] = 0, vis[i * 4 + 3] = 255;
-                }
+                continue;
             }
-            else if (!vis.empty())
+            for (size_t channel = 0; channel < 3; ++channel)
             {
-                // dim unchanged pixels so differences stand out
-                for (int c = 0; c < 3; ++c)
-                {
-                    vis[i * 4 + c] = static_cast<stbi_uc>(vis[i * 4 + c] / 3);
-                }
+                stbi_uc& value = picture[i * 4 + channel];
+                const stbi_uc red_only = channel == 0 ? 255 : 0;
+                value = pixel_changed ? red_only : static_cast<stbi_uc>(value / 3);
+            }
+            if (pixel_changed)
+            {
+                picture[i * 4 + 3] = 255;
             }
         }
-        r.ok = true;
-        r.mean_diff = static_cast<float>(static_cast<double>(sum) / static_cast<double>(pixels * 3));
-        r.changed_frac = static_cast<float>(static_cast<double>(changed) / static_cast<double>(pixels));
-        if (!vis.empty())
+        result.ok = true;
+        result.mean_diff = static_cast<float>(static_cast<double>(sum) / static_cast<double>(pixels * 3));
+        result.changed_frac = static_cast<float>(static_cast<double>(changed) / static_cast<double>(pixels));
+        if (!picture.empty())
         {
-            stbi_write_png(diff_path.c_str(), aw, ah, 4, vis.data(), aw * 4);
+            stbi_write_png(diff_path.c_str(), width_a, height_a, 4, picture.data(), width_a * 4);
         }
     }
-    stbi_image_free(pa);
-    stbi_image_free(pb);
-    return r;
+    stbi_image_free(pixels_a);
+    stbi_image_free(pixels_b);
+    return result;
 }
 
 } // namespace gamic

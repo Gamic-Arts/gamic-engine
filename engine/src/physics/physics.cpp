@@ -1,3 +1,4 @@
+// The Jolt Physics side of the engine: bodies and characters kept in step with the ECS (see physics.h).
 #include "physics/physics.h"
 
 #include "core/log.h"
@@ -30,29 +31,40 @@
 namespace gamic {
 namespace {
 
-namespace Layers {
+constexpr float kMinSize = 0.01f;            // shapes smaller than this (m) are clamped up to it
+constexpr float kMinCharacterRadius = 0.05f; // m
+constexpr int kOptimizeAfterCreating = 16;   // bodies created in one step before the broad phase is rebuilt
+constexpr float kNearEnough = 1e-5f;         // ECS edits smaller than this are not sent to Jolt
+constexpr size_t kTempAllocatorBytes = 16 * 1024 * 1024;
+constexpr JPH::uint kMaxBodies = 16384;
+constexpr JPH::uint kMaxBodyPairs = 16384;
+constexpr JPH::uint kMaxContactConstraints = 8192;
+
+// Static bodies never collide with each other, so they live in their own layer.
+namespace object_layers {
 constexpr JPH::ObjectLayer kNonMoving = 0;
 constexpr JPH::ObjectLayer kMoving = 1;
-} // namespace Layers
+} // namespace object_layers
 
-namespace BPLayers {
+namespace broad_phase_layers {
 constexpr JPH::BroadPhaseLayer kNonMoving(0);
 constexpr JPH::BroadPhaseLayer kMoving(1);
 constexpr JPH::uint kCount = 2;
-} // namespace BPLayers
+} // namespace broad_phase_layers
 
-class BPLayerInterface final : public JPH::BroadPhaseLayerInterface
+class BroadPhaseLayerMap final : public JPH::BroadPhaseLayerInterface
 {
 public:
-    JPH::uint GetNumBroadPhaseLayers() const override { return BPLayers::kCount; }
+    JPH::uint GetNumBroadPhaseLayers() const override { return broad_phase_layers::kCount; }
     JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer layer) const override
     {
-        return layer == Layers::kNonMoving ? BPLayers::kNonMoving : BPLayers::kMoving;
+        return layer == object_layers::kNonMoving ? broad_phase_layers::kNonMoving
+                                                  : broad_phase_layers::kMoving;
     }
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
     const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer layer) const override
     {
-        return layer == BPLayers::kNonMoving ? "NON_MOVING" : "MOVING";
+        return layer == broad_phase_layers::kNonMoving ? "NON_MOVING" : "MOVING";
     }
 #endif
 };
@@ -60,9 +72,9 @@ public:
 class ObjectVsBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter
 {
 public:
-    bool ShouldCollide(JPH::ObjectLayer layer, JPH::BroadPhaseLayer bp) const override
+    bool ShouldCollide(JPH::ObjectLayer layer, JPH::BroadPhaseLayer broad_phase_layer) const override
     {
-        return layer == Layers::kNonMoving ? bp == BPLayers::kMoving : true;
+        return layer != object_layers::kNonMoving || broad_phase_layer == broad_phase_layers::kMoving;
     }
 };
 
@@ -71,45 +83,49 @@ class ObjectPairFilter final : public JPH::ObjectLayerPairFilter
 public:
     bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override
     {
-        return !(a == Layers::kNonMoving && b == Layers::kNonMoving);
+        return !(a == object_layers::kNonMoving && b == object_layers::kNonMoving);
     }
 };
 
+// Collects the contacts Jolt reports during an update (the game reads them through contacts()).
 class ContactCollector final : public JPH::ContactListener
 {
 public:
     std::vector<GamicContact> pending;
-    void OnContactAdded(const JPH::Body& b1, const JPH::Body& b2, const JPH::ContactManifold& m,
+    void OnContactAdded(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold,
                         JPH::ContactSettings&) override
     {
-        JPH::RVec3 p = m.GetWorldSpaceContactPointOn1(0);
-        GamicContact c{};
-        c.a = b1.GetUserData();
-        c.b = b2.GetUserData();
-        c.point = {static_cast<float>(p.GetX()), static_cast<float>(p.GetY()), static_cast<float>(p.GetZ())};
-        c.normal = {m.mWorldSpaceNormal.GetX(), m.mWorldSpaceNormal.GetY(), m.mWorldSpaceNormal.GetZ()};
-        pending.push_back(c);
+        const JPH::RVec3 point = manifold.GetWorldSpaceContactPointOn1(0);
+        GamicContact contact{};
+        contact.a = first.GetUserData();
+        contact.b = second.GetUserData();
+        contact.point = {static_cast<float>(point.GetX()), static_cast<float>(point.GetY()),
+                         static_cast<float>(point.GetZ())};
+        contact.normal = {manifold.mWorldSpaceNormal.GetX(), manifold.mWorldSpaceNormal.GetY(),
+                          manifold.mWorldSpaceNormal.GetZ()};
+        pending.push_back(contact);
     }
 };
 
-void jolt_trace(const char* fmt, ...)
+void jolt_trace(const char* format, ...)
 {
-    char buf[1024];
+    char message[1024];
     va_list args;
-    va_start(args, fmt);
-    std::vsnprintf(buf, sizeof(buf), fmt, args);
+    va_start(args, format);
+    std::vsnprintf(message, sizeof(message), format, args);
     va_end(args);
-    GAMIC_DEBUG("jolt", "%s", buf);
+    GAMIC_DEBUG("jolt", "%s", message);
 }
 
 #ifdef JPH_ENABLE_ASSERTS
-bool jolt_assert(const char* expr, const char* msg, const char* file, JPH::uint line)
+bool jolt_assert(const char* expression, const char* message, const char* file, JPH::uint line)
 {
-    GAMIC_ERROR("jolt", "assert %s:%u: %s %s", file, line, expr, msg ? msg : "");
+    GAMIC_ERROR("jolt", "assert %s:%u: %s %s", file, line, expression, message ? message : "");
     return false; // don't break into the debugger
 }
 #endif
 
+// Jolt's process-wide setup (allocator, factory, type registry), done once.
 void ensure_jolt_globals()
 {
     static bool done = false;
@@ -125,118 +141,367 @@ void ensure_jolt_globals()
     JPH::RegisterTypes();
 }
 
-JPH::Vec3 jv(Vec3 v)
+JPH::Vec3 to_jolt(Vec3 vector)
 {
-    return {v.x, v.y, v.z};
+    return {vector.x, vector.y, vector.z};
 }
-JPH::Quat jq(Quat q)
+JPH::RVec3 to_jolt_position(Vec3 position)
 {
-    return JPH::Quat(q.x, q.y, q.z, q.w).Normalized();
+    return {position.x, position.y, position.z};
 }
-Vec3 vv(JPH::Vec3 v)
+JPH::Quat to_jolt(Quat rotation)
 {
-    return {v.GetX(), v.GetY(), v.GetZ()};
+    return JPH::Quat(rotation.x, rotation.y, rotation.z, rotation.w).Normalized();
 }
-Quat vq(JPH::Quat q)
+Vec3 from_jolt(JPH::Vec3 vector)
 {
-    return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()};
+    return {vector.GetX(), vector.GetY(), vector.GetZ()};
 }
-
-bool near(Vec3 a, Vec3 b, float eps = 1e-5f)
+Quat from_jolt(JPH::Quat rotation)
 {
-    return std::fabs(a.x - b.x) <= eps && std::fabs(a.y - b.y) <= eps && std::fabs(a.z - b.z) <= eps;
-}
-bool near(Quat a, Quat b, float eps = 1e-5f)
-{
-    float d = std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w);
-    return d >= 1.0f - eps;
+    return {rotation.GetX(), rotation.GetY(), rotation.GetZ(), rotation.GetW()};
 }
 
-uint64_t hash_bytes(const void* p, size_t n, uint64_t h = 1469598103934665603ull)
+bool near(Vec3 a, Vec3 b)
 {
-    auto* b = static_cast<const uint8_t*>(p);
-    for (size_t i = 0; i < n; ++i)
+    return std::fabs(a.x - b.x) <= kNearEnough && std::fabs(a.y - b.y) <= kNearEnough &&
+           std::fabs(a.z - b.z) <= kNearEnough;
+}
+bool near(Quat a, Quat b)
+{
+    // q and -q are the same rotation: compare the absolute dot product
+    const float alignment = std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w);
+    return alignment >= 1.0f - kNearEnough;
+}
+
+// FNV-1a over bytes, continuing from hash.
+uint64_t hash_bytes(const void* data, size_t size, uint64_t hash = 1469598103934665603ull)
+{
+    const auto* bytes = static_cast<const uint8_t*>(data);
+    for (size_t i = 0; i < size; ++i)
     {
-        h = (h ^ b[i]) * 1099511628211ull;
+        hash = (hash ^ bytes[i]) * 1099511628211ull;
     }
-    return h;
+    return hash;
 }
 
-uint64_t body_signature(const GamicRigidBody& rb)
+// A hash of the fields Jolt can't change on a live body: when it changes, the body is created again.
+uint64_t body_signature(const GamicRigidBody& body)
 {
-    uint64_t h = hash_bytes(&rb.motion, sizeof(rb.motion));
-    h = hash_bytes(&rb.shape, sizeof(rb.shape), h);
-    h = hash_bytes(&rb.half_extents, sizeof(rb.half_extents), h);
-    h = hash_bytes(&rb.radius, sizeof(rb.radius), h);
-    h = hash_bytes(&rb.half_height, sizeof(rb.half_height), h);
-    h = hash_bytes(&rb.mass, sizeof(rb.mass), h);
-    h = hash_bytes(&rb.friction, sizeof(rb.friction), h);
-    h = hash_bytes(&rb.restitution, sizeof(rb.restitution), h);
-    return hash_bytes(&rb.is_sensor, sizeof(rb.is_sensor), h);
+    uint64_t hash = hash_bytes(&body.motion, sizeof(body.motion));
+    hash = hash_bytes(&body.shape, sizeof(body.shape), hash);
+    hash = hash_bytes(&body.half_extents, sizeof(body.half_extents), hash);
+    hash = hash_bytes(&body.radius, sizeof(body.radius), hash);
+    hash = hash_bytes(&body.half_height, sizeof(body.half_height), hash);
+    hash = hash_bytes(&body.mass, sizeof(body.mass), hash);
+    hash = hash_bytes(&body.friction, sizeof(body.friction), hash);
+    hash = hash_bytes(&body.restitution, sizeof(body.restitution), hash);
+    return hash_bytes(&body.is_sensor, sizeof(body.is_sensor), hash);
 }
 
-JPH::ShapeRefC make_shape(const GamicRigidBody& rb)
+// The same for a character: its radius, half height and slope limit (three floats in a row).
+uint64_t character_signature(const GamicCharacterController& controller)
 {
-    switch (rb.shape)
+    return hash_bytes(&controller.radius, sizeof(float) * 3);
+}
+
+JPH::ShapeRefC make_shape(const GamicRigidBody& body)
+{
+    switch (body.shape)
     {
     case GAMIC_SHAPE_SPHERE:
-        return new JPH::SphereShape(std::max(rb.radius, 0.01f));
+        return new JPH::SphereShape(std::max(body.radius, kMinSize));
     case GAMIC_SHAPE_CAPSULE:
-        return new JPH::CapsuleShape(std::max(rb.half_height, 0.01f), std::max(rb.radius, 0.01f));
+        return new JPH::CapsuleShape(std::max(body.half_height, kMinSize), std::max(body.radius, kMinSize));
     default:
     {
-        JPH::Vec3 he(std::max(rb.half_extents.x, 0.01f), std::max(rb.half_extents.y, 0.01f),
-                     std::max(rb.half_extents.z, 0.01f));
-        float convex = std::min(0.05f, he.ReduceMin() * 0.5f);
-        return new JPH::BoxShape(he, convex);
+        const JPH::Vec3 half_extents(std::max(body.half_extents.x, kMinSize),
+                                     std::max(body.half_extents.y, kMinSize),
+                                     std::max(body.half_extents.z, kMinSize));
+        const float convex_radius = std::min(0.05f, half_extents.ReduceMin() * 0.5f);
+        return new JPH::BoxShape(half_extents, convex_radius);
     }
     }
+}
+
+JPH::EMotionType motion_type(const GamicRigidBody& body)
+{
+    if (body.motion == GAMIC_MOTION_DYNAMIC)
+    {
+        return JPH::EMotionType::Dynamic;
+    }
+    return body.motion == GAMIC_MOTION_KINEMATIC ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static;
 }
 
 } // namespace
 
 struct PhysicsWorld::Impl
 {
-    JPH::TempAllocatorImpl temp{16 * 1024 * 1024};
+    JPH::TempAllocatorImpl temp{kTempAllocatorBytes};
     JPH::JobSystemSingleThreaded jobs{JPH::cMaxPhysicsJobs};
-    BPLayerInterface bp_layers;
-    ObjectVsBroadPhaseFilter ovb_filter;
-    ObjectPairFilter pair_filter;
+    BroadPhaseLayerMap broad_phase_layers;
+    ObjectVsBroadPhaseFilter object_vs_broad_phase;
+    ObjectPairFilter object_pairs;
     ContactCollector listener;
     JPH::PhysicsSystem system;
     std::vector<GamicContact> contacts;
 
-    struct BodyRec
+    // What the ECS held when it was last synced with Jolt: edits since then are sent to Jolt.
+    struct BodyRecord
     {
         JPH::BodyID id;
         uint64_t signature;
-        Vec3 pos, lin, ang;
+        Vec3 pos;
+        Vec3 linear;
+        Vec3 angular;
         Quat rot;
     };
-    struct CharRec
+    struct CharacterRecord
     {
-        JPH::Ref<JPH::CharacterVirtual> ch;
+        JPH::Ref<JPH::CharacterVirtual> character;
         uint64_t signature;
         Vec3 pos;
     };
-    std::map<GamicEntity, BodyRec> bodies; // ordered => deterministic iteration
-    std::map<GamicEntity, CharRec> chars;
+    std::map<GamicEntity, BodyRecord> bodies; // ordered, so iteration (and the simulation) is deterministic
+    std::map<GamicEntity, CharacterRecord> characters;
+    GamicComponentId transform_id = component_id<GamicTransform>();
+    GamicComponentId body_id = component_id<GamicRigidBody>();
+    GamicComponentId controller_id = component_id<GamicCharacterController>();
 
     Impl()
     {
-        system.Init(16384, 0, 16384, 8192, bp_layers, ovb_filter, pair_filter);
+        system.Init(kMaxBodies, 0, kMaxBodyPairs, kMaxContactConstraints, broad_phase_layers,
+                    object_vs_broad_phase, object_pairs);
         system.SetContactListener(&listener);
         system.SetGravity(JPH::Vec3(0, -9.81f, 0));
     }
 
-    void remove_body(std::map<GamicEntity, BodyRec>::iterator it)
+    void remove_body(std::map<GamicEntity, BodyRecord>::iterator record)
     {
-        JPH::BodyInterface& bi = system.GetBodyInterface();
-        bi.RemoveBody(it->second.id);
-        bi.DestroyBody(it->second.id);
-        bodies.erase(it);
+        JPH::BodyInterface& body_interface = system.GetBodyInterface();
+        body_interface.RemoveBody(record->second.id);
+        body_interface.DestroyBody(record->second.id);
+        bodies.erase(record);
     }
+
+    void remove_stale(World& world);
+    bool create_body(World& world, GamicEntity entity, const GamicTransform& transform,
+                     const GamicRigidBody& body);
+    void sync_body(BodyRecord& record, const GamicTransform& transform, const GamicRigidBody& body, float dt);
+    void sync_bodies(World& world, float dt);
+    CharacterRecord& character_for(GamicEntity entity, const GamicTransform& transform,
+                                   const GamicCharacterController& controller);
+    void move_character(GamicEntity entity, GamicTransform& transform, GamicCharacterController& controller,
+                        float dt);
+    void read_back_bodies(World& world);
 };
+
+// Drops the bodies and characters whose entity lost its components (or was destroyed).
+void PhysicsWorld::Impl::remove_stale(World& world)
+{
+    for (auto it = bodies.begin(); it != bodies.end();)
+    {
+        auto next = std::next(it);
+        if (!world.get(it->first, transform_id) || !world.get(it->first, body_id))
+        {
+            remove_body(it);
+        }
+        it = next;
+    }
+    for (auto it = characters.begin(); it != characters.end();)
+    {
+        if (!world.get(it->first, transform_id) || !world.get(it->first, controller_id))
+        {
+            it = characters.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+bool PhysicsWorld::Impl::create_body(World& world, GamicEntity entity, const GamicTransform& transform,
+                                     const GamicRigidBody& body)
+{
+    const Vec3 pos = transform.position;
+    const Quat rot = normalize(Quat(transform.rotation));
+    const JPH::EMotionType motion = motion_type(body);
+    const bool is_static = motion == JPH::EMotionType::Static;
+    JPH::BodyCreationSettings settings(make_shape(body), to_jolt_position(pos), to_jolt(rot), motion,
+                                       is_static ? object_layers::kNonMoving : object_layers::kMoving);
+    settings.mUserData = entity;
+    settings.mFriction = body.friction;
+    settings.mRestitution = body.restitution;
+    settings.mIsSensor = body.is_sensor;
+    settings.mCollideKinematicVsNonDynamic = body.is_sensor;
+    if (motion == JPH::EMotionType::Dynamic && body.mass > 0)
+    {
+        settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+        settings.mMassPropertiesOverride.mMass = body.mass;
+    }
+    if (!is_static)
+    {
+        settings.mLinearVelocity = to_jolt(Vec3(body.linear_velocity));
+        settings.mAngularVelocity = to_jolt(Vec3(body.angular_velocity));
+    }
+    const JPH::BodyID id = system.GetBodyInterface().CreateAndAddBody(
+        settings, is_static ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
+    if (id.IsInvalid())
+    {
+        GAMIC_ERROR("physics", "body creation failed for entity %s (limit reached?)",
+                    world.name(entity).c_str());
+        return false;
+    }
+    bodies[entity] = {id, body_signature(body), pos, body.linear_velocity, body.angular_velocity, rot};
+    return true;
+}
+
+// Sends edits the game made to a live body (teleports, velocity changes) to Jolt.
+void PhysicsWorld::Impl::sync_body(BodyRecord& record, const GamicTransform& transform,
+                                   const GamicRigidBody& body, float dt)
+{
+    JPH::BodyInterface& body_interface = system.GetBodyInterface();
+    const Vec3 pos = transform.position;
+    const Quat rot = normalize(Quat(transform.rotation));
+    if (!near(pos, record.pos) || !near(rot, record.rot))
+    {
+        if (body.motion == GAMIC_MOTION_KINEMATIC)
+        {
+            body_interface.MoveKinematic(record.id, to_jolt_position(pos), to_jolt(rot), dt);
+        }
+        else
+        {
+            body_interface.SetPositionAndRotation(record.id, to_jolt_position(pos), to_jolt(rot),
+                                                  JPH::EActivation::Activate);
+        }
+    }
+    const Vec3 linear = body.linear_velocity;
+    const Vec3 angular = body.angular_velocity;
+    if (body.motion != GAMIC_MOTION_STATIC &&
+        (!near(linear, record.linear) || !near(angular, record.angular)))
+    {
+        body_interface.SetLinearAndAngularVelocity(record.id, to_jolt(linear), to_jolt(angular));
+    }
+}
+
+void PhysicsWorld::Impl::sync_bodies(World& world, float dt)
+{
+    int created = 0;
+    const GamicComponentId wanted[] = {transform_id, body_id};
+    for (GamicEntity entity : world.query(wanted, 2))
+    {
+        const auto& transform = *static_cast<const GamicTransform*>(world.get(entity, transform_id));
+        const auto& body = *static_cast<const GamicRigidBody*>(world.get(entity, body_id));
+        auto record = bodies.find(entity);
+        if (record != bodies.end() && record->second.signature != body_signature(body))
+        {
+            remove_body(record);
+            record = bodies.end();
+        }
+        if (record == bodies.end())
+        {
+            created += create_body(world, entity, transform, body) ? 1 : 0;
+            continue;
+        }
+        sync_body(record->second, transform, body, dt);
+    }
+    if (created > kOptimizeAfterCreating)
+    {
+        system.OptimizeBroadPhase();
+    }
+}
+
+PhysicsWorld::Impl::CharacterRecord&
+PhysicsWorld::Impl::character_for(GamicEntity entity, const GamicTransform& transform,
+                                  const GamicCharacterController& controller)
+{
+    const uint64_t signature = character_signature(controller);
+    auto record = characters.find(entity);
+    if (record != characters.end() && record->second.signature != signature)
+    {
+        characters.erase(record);
+        record = characters.end();
+    }
+    if (record != characters.end())
+    {
+        return record->second;
+    }
+    const float radius = std::max(controller.radius, kMinCharacterRadius);
+    const float half_height = std::max(controller.half_height, kMinSize);
+    JPH::CharacterVirtualSettings settings;
+    settings.mShape = new JPH::CapsuleShape(half_height, radius);
+    settings.mInnerBodyShape = settings.mShape;
+    settings.mInnerBodyLayer = object_layers::kMoving;
+    settings.mMaxSlopeAngle = deg_to_rad(controller.max_slope_deg);
+    // only contacts on the capsule's lower sphere count as standing on something
+    settings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), half_height);
+    const Vec3 pos = transform.position;
+    JPH::Ref<JPH::CharacterVirtual> character =
+        new JPH::CharacterVirtual(&settings, to_jolt_position(pos), JPH::Quat::sIdentity(), entity, &system);
+    return characters.emplace(entity, CharacterRecord{character, signature, pos}).first->second;
+}
+
+void PhysicsWorld::Impl::move_character(GamicEntity entity, GamicTransform& transform,
+                                        GamicCharacterController& controller, float dt)
+{
+    CharacterRecord& record = character_for(entity, transform, controller);
+    JPH::CharacterVirtual& character = *record.character;
+    const Vec3 pos = transform.position;
+    if (!near(pos, record.pos))
+    {
+        character.SetPosition(to_jolt_position(pos)); // the game teleported it
+    }
+
+    Vec3 velocity = controller.velocity;
+    const JPH::Vec3 gravity = system.GetGravity() * controller.gravity_scale;
+    const bool grounded = character.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
+    if (grounded && velocity.y <= 0.0f)
+    {
+        velocity.y = 0.0f;
+    }
+    else
+    {
+        velocity += from_jolt(gravity) * dt;
+    }
+    character.SetLinearVelocity(to_jolt(velocity));
+
+    JPH::CharacterVirtual::ExtendedUpdateSettings update_settings;
+    character.ExtendedUpdate(dt, gravity, update_settings,
+                             system.GetDefaultBroadPhaseLayerFilter(object_layers::kMoving),
+                             system.GetDefaultLayerFilter(object_layers::kMoving), {}, {}, temp);
+    const Vec3 moved_to = from_jolt(character.GetPosition());
+    transform.position = moved_to;
+    record.pos = moved_to;
+    controller.velocity = from_jolt(character.GetLinearVelocity());
+    controller.on_ground = character.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
+}
+
+// Copies where the simulation moved each body back into its Transform and RigidBody.
+void PhysicsWorld::Impl::read_back_bodies(World& world)
+{
+    JPH::BodyInterface& body_interface = system.GetBodyInterface();
+    for (auto& [entity, record] : bodies)
+    {
+        auto* transform = static_cast<GamicTransform*>(world.get(entity, transform_id));
+        auto* body = static_cast<GamicRigidBody*>(world.get(entity, body_id));
+        if (!transform || !body || body->motion == GAMIC_MOTION_STATIC)
+        {
+            continue;
+        }
+        JPH::RVec3 pos;
+        JPH::Quat rot;
+        body_interface.GetPositionAndRotation(record.id, pos, rot);
+        transform->position = from_jolt(pos);
+        transform->rotation = from_jolt(rot);
+        body->linear_velocity = from_jolt(body_interface.GetLinearVelocity(record.id));
+        body->angular_velocity = from_jolt(body_interface.GetAngularVelocity(record.id));
+        record.pos = transform->position;
+        record.rot = transform->rotation;
+        record.linear = body->linear_velocity;
+        record.angular = body->angular_velocity;
+    }
+}
 
 PhysicsWorld::PhysicsWorld()
 {
@@ -259,228 +524,57 @@ void PhysicsWorld::reset()
     {
         impl_->remove_body(impl_->bodies.begin());
     }
-    impl_->chars.clear();
+    impl_->characters.clear();
     impl_->contacts.clear();
     impl_->listener.pending.clear();
 }
 
 size_t PhysicsWorld::body_count() const
 {
-    return impl_->bodies.size() + impl_->chars.size();
+    return impl_->bodies.size() + impl_->characters.size();
 }
+
 const std::vector<GamicContact>& PhysicsWorld::contacts() const
 {
     return impl_->contacts;
 }
 
-void PhysicsWorld::apply_impulse(GamicEntity e, Vec3 impulse)
+void PhysicsWorld::apply_impulse(GamicEntity entity, Vec3 impulse)
 {
-    auto it = impl_->bodies.find(e);
-    if (it != impl_->bodies.end())
+    auto record = impl_->bodies.find(entity);
+    if (record != impl_->bodies.end())
     {
-        impl_->system.GetBodyInterface().AddImpulse(it->second.id, jv(impulse));
+        impl_->system.GetBodyInterface().AddImpulse(record->second.id, to_jolt(impulse));
     }
 }
 
 void PhysicsWorld::step(World& world, float dt)
 {
-    Impl& I = *impl_;
-    JPH::BodyInterface& bi = I.system.GetBodyInterface();
-    const GamicComponentId kT = component_id<GamicTransform>();
-    const GamicComponentId kRB = component_id<GamicRigidBody>();
-    const GamicComponentId kCC = component_id<GamicCharacterController>();
-
-    // ---- remove stale bodies/characters
-    for (auto it = I.bodies.begin(); it != I.bodies.end();)
+    Impl& physics = *impl_;
+    physics.remove_stale(world);
+    physics.sync_bodies(world, dt);
+    // characters move before the simulation step, against where the bodies are now
+    const GamicComponentId wanted[] = {physics.transform_id, physics.controller_id};
+    for (GamicEntity entity : world.query(wanted, 2))
     {
-        auto next = std::next(it);
-        if (!world.get(it->first, kT) || !world.get(it->first, kRB))
-        {
-            I.remove_body(it);
-        }
-        it = next;
+        auto& transform = *static_cast<GamicTransform*>(world.get(entity, physics.transform_id));
+        auto& controller = *static_cast<GamicCharacterController*>(world.get(entity, physics.controller_id));
+        physics.move_character(entity, transform, controller, dt);
     }
-    for (auto it = I.chars.begin(); it != I.chars.end();)
-    {
-        if (!world.get(it->first, kT) || !world.get(it->first, kCC))
-        {
-            it = I.chars.erase(it);
-        }
-        else
-        {
-            ++it;
-        }
-    }
-
-    // ---- ECS -> Jolt: rigid bodies
-    int created = 0;
-    const GamicComponentId rb_ids[] = {kT, kRB};
-    for (GamicEntity e : world.query(rb_ids, 2))
-    {
-        auto& t = *static_cast<GamicTransform*>(world.get(e, kT));
-        auto& rb = *static_cast<GamicRigidBody*>(world.get(e, kRB));
-        uint64_t sig = body_signature(rb);
-        auto it = I.bodies.find(e);
-        if (it != I.bodies.end() && it->second.signature != sig)
-        {
-            I.remove_body(it);
-            it = I.bodies.end();
-        }
-        Vec3 pos = t.position, lin = rb.linear_velocity, ang = rb.angular_velocity;
-        Quat rot = normalize(Quat(t.rotation));
-        if (it == I.bodies.end())
-        {
-            auto motion = rb.motion == GAMIC_MOTION_DYNAMIC     ? JPH::EMotionType::Dynamic
-                          : rb.motion == GAMIC_MOTION_KINEMATIC ? JPH::EMotionType::Kinematic
-                                                                : JPH::EMotionType::Static;
-            JPH::BodyCreationSettings s(make_shape(rb), JPH::RVec3(pos.x, pos.y, pos.z), jq(rot), motion,
-                                        motion == JPH::EMotionType::Static ? Layers::kNonMoving
-                                                                           : Layers::kMoving);
-            s.mUserData = e;
-            s.mFriction = rb.friction;
-            s.mRestitution = rb.restitution;
-            s.mIsSensor = rb.is_sensor;
-            s.mCollideKinematicVsNonDynamic = rb.is_sensor;
-            if (motion == JPH::EMotionType::Dynamic && rb.mass > 0)
-            {
-                s.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-                s.mMassPropertiesOverride.mMass = rb.mass;
-            }
-            if (motion != JPH::EMotionType::Static)
-            {
-                s.mLinearVelocity = jv(lin);
-                s.mAngularVelocity = jv(ang);
-            }
-            JPH::BodyID id =
-                bi.CreateAndAddBody(s, motion == JPH::EMotionType::Static ? JPH::EActivation::DontActivate
-                                                                          : JPH::EActivation::Activate);
-            if (id.IsInvalid())
-            {
-                GAMIC_ERROR("physics", "body creation failed for entity %s (limit reached?)",
-                            world.name(e).c_str());
-                continue;
-            }
-            I.bodies[e] = {id, sig, pos, lin, ang, rot};
-            ++created;
-            continue;
-        }
-        Impl::BodyRec& rec = it->second;
-        if (!near(pos, rec.pos) || !near(rot, rec.rot))
-        {
-            if (rb.motion == GAMIC_MOTION_KINEMATIC)
-            {
-                bi.MoveKinematic(rec.id, JPH::RVec3(pos.x, pos.y, pos.z), jq(rot), dt);
-            }
-            else
-            {
-                bi.SetPositionAndRotation(rec.id, JPH::RVec3(pos.x, pos.y, pos.z), jq(rot),
-                                          JPH::EActivation::Activate);
-            }
-        }
-        if (rb.motion != GAMIC_MOTION_STATIC && (!near(lin, rec.lin) || !near(ang, rec.ang)))
-        {
-            bi.SetLinearAndAngularVelocity(rec.id, jv(lin), jv(ang));
-        }
-    }
-    if (created > 16)
-    {
-        I.system.OptimizeBroadPhase();
-    }
-
-    // ---- characters
-    const GamicComponentId cc_ids[] = {kT, kCC};
-    const JPH::Vec3 gravity = I.system.GetGravity();
-    for (GamicEntity e : world.query(cc_ids, 2))
-    {
-        auto& t = *static_cast<GamicTransform*>(world.get(e, kT));
-        auto& cc = *static_cast<GamicCharacterController*>(world.get(e, kCC));
-        uint64_t sig = hash_bytes(&cc.radius, sizeof(float) * 3);
-        auto it = I.chars.find(e);
-        if (it != I.chars.end() && it->second.signature != sig)
-        {
-            I.chars.erase(it);
-            it = I.chars.end();
-        }
-        if (it == I.chars.end())
-        {
-            const float r = std::max(cc.radius, 0.05f), hh = std::max(cc.half_height, 0.01f);
-            JPH::CharacterVirtualSettings settings;
-            settings.mShape = new JPH::CapsuleShape(hh, r);
-            settings.mInnerBodyShape = settings.mShape;
-            settings.mInnerBodyLayer = Layers::kMoving;
-            settings.mMaxSlopeAngle = deg_to_rad(cc.max_slope_deg);
-            settings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), hh); // contacts on the lower sphere
-            Vec3 p = t.position;
-            JPH::Ref<JPH::CharacterVirtual> ch = new JPH::CharacterVirtual(
-                &settings, JPH::RVec3(p.x, p.y, p.z), JPH::Quat::sIdentity(), e, &I.system);
-            it = I.chars.emplace(e, Impl::CharRec{ch, sig, p}).first;
-        }
-        Impl::CharRec& rec = it->second;
-        Vec3 p = t.position;
-        if (!near(p, rec.pos))
-        {
-            rec.ch->SetPosition(JPH::RVec3(p.x, p.y, p.z)); // teleport
-        }
-
-        Vec3 v = cc.velocity;
-        const JPH::Vec3 g = gravity * cc.gravity_scale;
-        bool grounded = rec.ch->GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
-        if (grounded && v.y <= 0.0f)
-        {
-            v.y = 0.0f;
-        }
-        else
-        {
-            v += vv(g) * dt;
-        }
-        rec.ch->SetLinearVelocity(jv(v));
-
-        JPH::CharacterVirtual::ExtendedUpdateSettings ups;
-        rec.ch->ExtendedUpdate(dt, g, ups, I.system.GetDefaultBroadPhaseLayerFilter(Layers::kMoving),
-                               I.system.GetDefaultLayerFilter(Layers::kMoving), {}, {}, I.temp);
-        Vec3 np = vv(rec.ch->GetPosition());
-        t.position = np;
-        rec.pos = np;
-        cc.velocity = vv(rec.ch->GetLinearVelocity());
-        cc.on_ground = rec.ch->GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
-    }
-
-    // ---- simulate
-    I.listener.pending.clear();
-    I.system.Update(dt, 1, &I.temp, &I.jobs);
-    I.contacts.swap(I.listener.pending);
-
-    // ---- Jolt -> ECS
-    for (auto& [e, rec] : I.bodies)
-    {
-        auto* t = static_cast<GamicTransform*>(world.get(e, kT));
-        auto* rb = static_cast<GamicRigidBody*>(world.get(e, kRB));
-        if (!t || !rb || rb->motion == GAMIC_MOTION_STATIC)
-        {
-            continue;
-        }
-        JPH::RVec3 p;
-        JPH::Quat q;
-        bi.GetPositionAndRotation(rec.id, p, q);
-        t->position = vv(p);
-        t->rotation = vq(q);
-        rb->linear_velocity = vv(bi.GetLinearVelocity(rec.id));
-        rb->angular_velocity = vv(bi.GetAngularVelocity(rec.id));
-        rec.pos = t->position;
-        rec.rot = t->rotation;
-        rec.lin = rb->linear_velocity;
-        rec.ang = rb->angular_velocity;
-    }
+    physics.listener.pending.clear();
+    physics.system.Update(dt, 1, &physics.temp, &physics.jobs);
+    physics.contacts.swap(physics.listener.pending);
+    physics.read_back_bodies(world);
 }
 
 bool PhysicsWorld::raycast(Vec3 origin, Vec3 direction, float max_distance, GamicRayHit* hit) const
 {
-    Vec3 d = normalize_or_zero(direction);
-    if (dot(d, d) == 0 || max_distance <= 0)
+    const Vec3 unit = normalize_or_zero(direction);
+    if (dot(unit, unit) == 0 || max_distance <= 0)
     {
         return false;
     }
-    JPH::RRayCast ray{JPH::RVec3(origin.x, origin.y, origin.z), jv(d * max_distance)};
+    const JPH::RRayCast ray{to_jolt_position(origin), to_jolt(unit * max_distance)};
     JPH::RayCastResult result;
     if (!impl_->system.GetNarrowPhaseQuery().CastRay(ray, result))
     {
@@ -489,8 +583,8 @@ bool PhysicsWorld::raycast(Vec3 origin, Vec3 direction, float max_distance, Gami
     if (hit)
     {
         JPH::BodyLockRead lock(impl_->system.GetBodyLockInterface(), result.mBodyID);
-        JPH::RVec3 p = ray.GetPointOnRay(result.mFraction);
-        hit->point = vv(p);
+        const JPH::RVec3 point = ray.GetPointOnRay(result.mFraction);
+        hit->point = from_jolt(point);
         hit->distance = result.mFraction * max_distance;
         hit->entity = 0;
         hit->normal = {0, 1, 0};
@@ -498,87 +592,118 @@ bool PhysicsWorld::raycast(Vec3 origin, Vec3 direction, float max_distance, Gami
         {
             const JPH::Body& body = lock.GetBody();
             hit->entity = body.GetUserData();
-            hit->normal = vv(body.GetWorldSpaceSurfaceNormal(result.mSubShapeID2, p));
+            hit->normal = from_jolt(body.GetWorldSpaceSurfaceNormal(result.mSubShapeID2, point));
         }
     }
     return true;
 }
 
+namespace {
+
+void draw_box(const PhysicsWorld::LineFn& line, Vec3 center, Vec3 half, Quat rotation, GamicColor color)
+{
+    Vec3 corners[8];
+    for (int i = 0; i < 8; ++i)
+    {
+        const Vec3 offset{(i & 1) ? half.x : -half.x, (i & 2) ? half.y : -half.y, (i & 4) ? half.z : -half.z};
+        corners[i] = center + rotate(rotation, offset);
+    }
+    const int edges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3},
+                              {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    for (const auto& edge : edges)
+    {
+        line(corners[edge[0]], corners[edge[1]], color);
+    }
+}
+
+// A circle of radius around center in the plane spanned by the unit axes a and b.
+void draw_circle(const PhysicsWorld::LineFn& line, Vec3 center, Vec3 a, Vec3 b, float radius,
+                 GamicColor color)
+{
+    const int segments = 20;
+    for (int i = 0; i < segments; ++i)
+    {
+        const float start = static_cast<float>(i) / segments * 2 * kPi;
+        const float end = static_cast<float>(i + 1) / segments * 2 * kPi;
+        line(center + (a * std::cos(start) + b * std::sin(start)) * radius,
+             center + (a * std::cos(end) + b * std::sin(end)) * radius, color);
+    }
+}
+
+void draw_capsule(const PhysicsWorld::LineFn& line, Vec3 center, Quat rotation, float half_height,
+                  float radius, GamicColor color)
+{
+    const Vec3 up = rotate(rotation, {0, 1, 0});
+    const Vec3 right = rotate(rotation, {1, 0, 0});
+    const Vec3 forward = rotate(rotation, {0, 0, 1});
+    for (float side : {-1.0f, 1.0f})
+    {
+        const Vec3 end = center + up * (half_height * side);
+        draw_circle(line, end, right, forward, radius, color);
+        draw_circle(line, end, right, up, radius, color);
+        draw_circle(line, end, forward, up, radius, color);
+    }
+    for (Vec3 outward : {right, right * -1.0f, forward, forward * -1.0f})
+    {
+        line(center + up * half_height + outward * radius, center - up * half_height + outward * radius,
+             color);
+    }
+}
+
+GamicColor collider_color(const GamicRigidBody& body)
+{
+    if (body.is_sensor)
+    {
+        return rgba(1, 0.9f, 0.2f);
+    }
+    if (body.motion == GAMIC_MOTION_DYNAMIC)
+    {
+        return rgba(0.3f, 1, 0.4f);
+    }
+    return body.motion == GAMIC_MOTION_KINEMATIC ? rgba(0.3f, 0.6f, 1) : rgba(0.6f, 0.6f, 0.6f);
+}
+
+} // namespace
+
 void PhysicsWorld::debug_draw(World& world, const LineFn& line) const
 {
-    auto box = [&](Vec3 c, Vec3 h, Quat r, GamicColor col)
+    const GamicComponentId transform_id = impl_->transform_id;
+    const GamicComponentId body_id = impl_->body_id;
+    const GamicComponentId controller_id = impl_->controller_id;
+    const GamicComponentId with_body[] = {transform_id, body_id};
+    for (GamicEntity entity : world.query(with_body, 2))
     {
-        Vec3 p[8];
-        for (int i = 0; i < 8; ++i)
+        const auto& transform = *static_cast<const GamicTransform*>(world.get(entity, transform_id));
+        const auto& body = *static_cast<const GamicRigidBody*>(world.get(entity, body_id));
+        const GamicColor color = collider_color(body);
+        const Quat rotation = normalize(Quat(transform.rotation));
+        const Vec3 center = transform.position;
+        if (body.shape == GAMIC_SHAPE_SPHERE)
         {
-            p[i] = c + rotate(r, Vec3{(i & 1) ? h.x : -h.x, (i & 2) ? h.y : -h.y, (i & 4) ? h.z : -h.z});
+            const Vec3 x = rotate(rotation, {1, 0, 0});
+            const Vec3 y = rotate(rotation, {0, 1, 0});
+            const Vec3 z = rotate(rotation, {0, 0, 1});
+            draw_circle(line, center, x, y, body.radius, color);
+            draw_circle(line, center, x, z, body.radius, color);
+            draw_circle(line, center, y, z, body.radius, color);
         }
-        const int e[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3},
-                              {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-        for (auto& k : e)
+        else if (body.shape == GAMIC_SHAPE_CAPSULE)
         {
-            line(p[k[0]], p[k[1]], col);
-        }
-    };
-    auto circle = [&](Vec3 c, Vec3 a, Vec3 b, float r, GamicColor col)
-    {
-        const int n = 20;
-        for (int i = 0; i < n; ++i)
-        {
-            float t0 = static_cast<float>(i) / n * 2 * kPi, t1 = static_cast<float>(i + 1) / n * 2 * kPi;
-            line(c + (a * std::cos(t0) + b * std::sin(t0)) * r, c + (a * std::cos(t1) + b * std::sin(t1)) * r,
-                 col);
-        }
-    };
-    auto capsule = [&](Vec3 c, Quat q, float hh, float r, GamicColor col)
-    {
-        Vec3 up = rotate(q, {0, 1, 0}), x = rotate(q, {1, 0, 0}), z = rotate(q, {0, 0, 1});
-        for (float s : {-1.0f, 1.0f})
-        {
-            Vec3 cc = c + up * (hh * s);
-            circle(cc, x, z, r, col);
-            circle(cc, x, up, r, col);
-            circle(cc, z, up, r, col);
-        }
-        for (Vec3 o : {x, x * -1.0f, z, z * -1.0f})
-        {
-            line(c + up * hh + o * r, c - up * hh + o * r, col);
-        }
-    };
-    const GamicComponentId kT = component_id<GamicTransform>(), kRB = component_id<GamicRigidBody>(),
-                           kCC = component_id<GamicCharacterController>();
-    const GamicComponentId rb_ids[] = {kT, kRB};
-    for (GamicEntity e : world.query(rb_ids, 2))
-    {
-        auto& t = *static_cast<GamicTransform*>(world.get(e, kT));
-        auto& rb = *static_cast<GamicRigidBody*>(world.get(e, kRB));
-        GamicColor col = rb.is_sensor                          ? rgba(1, 0.9f, 0.2f)
-                         : rb.motion == GAMIC_MOTION_DYNAMIC   ? rgba(0.3f, 1, 0.4f)
-                         : rb.motion == GAMIC_MOTION_KINEMATIC ? rgba(0.3f, 0.6f, 1)
-                                                               : rgba(0.6f, 0.6f, 0.6f);
-        Quat q = normalize(Quat(t.rotation));
-        if (rb.shape == GAMIC_SHAPE_SPHERE)
-        {
-            circle(t.position, rotate(q, {1, 0, 0}), rotate(q, {0, 1, 0}), rb.radius, col);
-            circle(t.position, rotate(q, {1, 0, 0}), rotate(q, {0, 0, 1}), rb.radius, col);
-            circle(t.position, rotate(q, {0, 1, 0}), rotate(q, {0, 0, 1}), rb.radius, col);
-        }
-        else if (rb.shape == GAMIC_SHAPE_CAPSULE)
-        {
-            capsule(t.position, q, rb.half_height, rb.radius, col);
+            draw_capsule(line, center, rotation, body.half_height, body.radius, color);
         }
         else
         {
-            box(t.position, rb.half_extents, q, col);
+            draw_box(line, center, body.half_extents, rotation, color);
         }
     }
-    const GamicComponentId cc_ids[] = {kT, kCC};
-    for (GamicEntity e : world.query(cc_ids, 2))
+    const GamicComponentId with_controller[] = {transform_id, controller_id};
+    for (GamicEntity entity : world.query(with_controller, 2))
     {
-        auto& t = *static_cast<GamicTransform*>(world.get(e, kT));
-        auto& cc = *static_cast<GamicCharacterController*>(world.get(e, kCC));
-        capsule(t.position, Quat{}, cc.half_height, cc.radius,
-                cc.on_ground ? rgba(0.2f, 1, 1) : rgba(1, 0.4f, 1));
+        const auto& transform = *static_cast<const GamicTransform*>(world.get(entity, transform_id));
+        const auto& controller =
+            *static_cast<const GamicCharacterController*>(world.get(entity, controller_id));
+        draw_capsule(line, transform.position, Quat{}, controller.half_height, controller.radius,
+                     controller.on_ground ? rgba(0.2f, 1, 1) : rgba(1, 0.4f, 1));
     }
 }
 

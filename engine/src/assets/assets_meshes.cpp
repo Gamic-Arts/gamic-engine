@@ -46,7 +46,8 @@ void make_rounded(MeshData& mesh, float radius, float half_height)
         for (int segment = 0; segment <= kSphereSegments; ++segment)
         {
             const float phi = static_cast<float>(segment) / static_cast<float>(kSphereSegments) * 2 * kPi;
-            const Vec3 normal{std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi)};
+            const Vec3 normal{std::sin(theta) * std::cos(phi), std::cos(theta),
+                              std::sin(theta) * std::sin(phi)};
             const Vec3 pos = normal * radius + Vec3{0, offset, 0};
             const float v = 0.5f - pos.y / (2 * (radius + half_height));
             mesh.vertices.push_back({pos.x, pos.y, pos.z, normal.x, normal.y, normal.z,
@@ -146,12 +147,13 @@ MeshVertex read_vertex(const PrimitiveAttributes& attributes, cgltf_size index, 
         Vec3{world.at(0, 0) * normal[0] + world.at(0, 1) * normal[1] + world.at(0, 2) * normal[2],
              world.at(1, 0) * normal[0] + world.at(1, 1) * normal[1] + world.at(1, 2) * normal[2],
              world.at(2, 0) * normal[0] + world.at(2, 1) * normal[1] + world.at(2, 2) * normal[2]});
-    MeshVertex vertex{world_pos.x, world_pos.y, world_pos.z, world_normal.x, world_normal.y, world_normal.z,
-                      uv[0],       uv[1]};
+    MeshVertex vertex{world_pos.x,    world_pos.y,    world_pos.z, world_normal.x,
+                      world_normal.y, world_normal.z, uv[0],       uv[1]};
     if (attributes.color)
     {
         float rgba[4] = {1, 1, 1, 1};
-        cgltf_accessor_read_float(attributes.color, index, rgba, attributes.color->type == cgltf_type_vec3 ? 3 : 4);
+        cgltf_accessor_read_float(attributes.color, index, rgba,
+                                  attributes.color->type == cgltf_type_vec3 ? 3 : 4);
         for (int k = 0; k < 4; ++k)
         {
             vertex.rgba[k] = static_cast<uint8_t>(std::clamp(rgba[k], 0.0f, 1.0f) * 255.0f + 0.5f);
@@ -178,7 +180,8 @@ bool append_primitive(const cgltf_primitive& primitive, const Mat4& world, MeshD
     {
         for (cgltf_size i = 0; i < primitive.indices->count; ++i)
         {
-            out.indices.push_back(base + static_cast<uint32_t>(cgltf_accessor_read_index(primitive.indices, i)));
+            out.indices.push_back(base +
+                                  static_cast<uint32_t>(cgltf_accessor_read_index(primitive.indices, i)));
         }
     }
     else
@@ -208,12 +211,12 @@ bool Assets::builtin_mesh(const std::string& name, MeshData& out)
     if (name == "cube")
     {
         const float half = 0.5f;
-        add_quad(out, {-half, -half, half}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1});    // +Z
-        add_quad(out, {half, -half, -half}, {-1, 0, 0}, {0, 1, 0}, {0, 0, -1});  // -Z
-        add_quad(out, {half, -half, half}, {0, 0, -1}, {0, 1, 0}, {1, 0, 0});    // +X
-        add_quad(out, {-half, -half, -half}, {0, 0, 1}, {0, 1, 0}, {-1, 0, 0});  // -X
-        add_quad(out, {-half, half, half}, {1, 0, 0}, {0, 0, -1}, {0, 1, 0});    // +Y
-        add_quad(out, {-half, -half, -half}, {1, 0, 0}, {0, 0, 1}, {0, -1, 0});  // -Y
+        add_quad(out, {-half, -half, half}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1});   // +Z
+        add_quad(out, {half, -half, -half}, {-1, 0, 0}, {0, 1, 0}, {0, 0, -1}); // -Z
+        add_quad(out, {half, -half, half}, {0, 0, -1}, {0, 1, 0}, {1, 0, 0});   // +X
+        add_quad(out, {-half, -half, -half}, {0, 0, 1}, {0, 1, 0}, {-1, 0, 0}); // -X
+        add_quad(out, {-half, half, half}, {1, 0, 0}, {0, 0, -1}, {0, 1, 0});   // +Y
+        add_quad(out, {-half, -half, -half}, {1, 0, 0}, {0, 0, 1}, {0, -1, 0}); // -Y
         return true;
     }
     if (name == "plane")

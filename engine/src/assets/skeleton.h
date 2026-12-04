@@ -12,11 +12,17 @@ namespace gamic {
 
 constexpr int kMaxJoints = 128;
 
+// The GPU vertex of a skinned mesh: position, normal, uv, up to four joints and their weights, color.
 struct SkinnedVertex
 {
-    float px, py, pz;
-    float nx, ny, nz;
-    float u, v;
+    float px;
+    float py;
+    float pz;
+    float nx;
+    float ny;
+    float nz;
+    float u;
+    float v;
     uint8_t joints[4];
     float weights[4];
     uint8_t color[4]; // glTF COLOR_0 as RGBA8 (white when the mesh has none)
@@ -24,6 +30,7 @@ struct SkinnedVertex
 
 constexpr int kMaxMorphs = 8; // morph target weights per draw (MeshRenderer.morph)
 
+// A skinned mesh's CPU data, as loaded from glTF.
 struct SkinnedMeshData
 {
     std::vector<SkinnedVertex> vertices;
@@ -34,23 +41,27 @@ struct SkinnedMeshData
     uint32_t morph_targets = 0;
 };
 
+// One joint of a skin and its rest pose (local to its parent).
 struct Joint
 {
     std::string name;
     int parent = -1; // index into Skeleton::joints, -1 = root joint
     Mat4 base;       // world transform of non-joint ancestors (roots only; identity otherwise)
     Mat4 inverse_bind;
-    Vec3 t;
-    Quat r;
-    Vec3 s{1, 1, 1};
+    Vec3 translation;
+    Quat rotation;
+    Vec3 scale{1, 1, 1};
     // spring bone (glTF node extras "gamic_spring": {"stiffness", "gravity", "drag"}; VRM 0 springs): after
     // the clip, the joint turns so its tail (its first child, else 7 cm on along its parent's direction) lags
     // behind
     bool spring = false;
-    float stiffness = 1, gravity = 0, drag = 0.4f;
-    int child = -1;
+    float stiffness = 1;
+    float gravity = 0;
+    float drag = 0.4f;
+    int child = -1; // the first child joint (the spring's tail), -1 if none
 };
 
+// The keyframes that animate one joint's translation, rotation or scale.
 struct AnimChannel
 {
     enum Path
@@ -70,6 +81,7 @@ struct AnimChannel
     std::vector<float> values; // 3 (T/S) or 4 (R) floats per key; x3 for cubic (in, value, out)
 };
 
+// A named animation: its channels and length in seconds.
 struct AnimClip
 {
     std::string name;
@@ -77,19 +89,21 @@ struct AnimClip
     std::vector<AnimChannel> channels;
 };
 
+// A skinned mesh's joints and the clips that animate them.
 struct Skeleton
 {
     std::vector<Joint> joints;
     std::vector<int> order; // parents before children
     std::vector<AnimClip> clips;
     bool has_springs = false;
+    // The clip with this name, or null.
     const AnimClip* clip(const std::string& name) const;
-    int joint(const char* name) const; // index by name, -1 if none
+    // The joint index with this name, or -1.
+    int joint(const char* name) const;
+    // The clip names, comma-separated (for logs and error messages).
     std::string clip_names() const;
 };
 
-// Fills `out` with joints.size() skinning matrices (global * inverse_bind) for `clip` at `time`
-// (clip may be null => rest pose). Time is clamped to [0, duration].
 // A crossfade: the clip fading out, its time, and the new clip's weight (1 = only the new clip).
 struct PoseFade
 {
@@ -102,23 +116,28 @@ struct PoseFade
 struct IkChain
 {
     int end = -1;
-    Vec3 target, hint;
+    Vec3 target;
+    Vec3 hint;
     float weight = 0;
 };
+// The IK chains to apply after the clip.
 struct PoseIk
 {
     const IkChain* chains = nullptr;
     int count = 0;
     std::vector<Mat4>* animated = nullptr; // if set: the globals before the IK (what the clip posed)
 };
+// Fills out with joints.size() skinning matrices (global * inverse_bind) for clip at time (clip may be null:
+// the rest pose; time is clamped to [0, duration]), crossfaded and with IK applied. globals (optional)
+// receives each joint's mesh-space pose.
 void evaluate_pose(const Skeleton& skeleton, const AnimClip* clip, float time, std::vector<Mat4>& out,
-                   std::vector<Mat4>* globals = nullptr, const PoseFade& fade = {},
-                   const PoseIk& ik = {}); // globals: each joint's mesh-space pose
+                   std::vector<Mat4>* globals = nullptr, const PoseFade& fade = {}, const PoseIk& ik = {});
 
 // Spring bones carry state between frames (their tails, in world space), per drawn entity.
 struct SpringState
 {
-    std::vector<Vec3> tail, prev;
+    std::vector<Vec3> tail;     // where each spring's tail is now
+    std::vector<Vec3> previous; // and where it was the frame before (its velocity)
     bool ready = false;
 };
 // evaluate_pose plus the skeleton's spring joints, simulated for `dt` seconds in world space (`model` is the

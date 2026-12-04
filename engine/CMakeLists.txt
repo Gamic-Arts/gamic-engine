@@ -16,6 +16,7 @@ add_library(gamic_engine STATIC
     src/assets/assets.cpp
     src/assets/assets_meshes.cpp
     src/assets/skeleton.cpp
+    src/assets/skeleton_gltf.cpp
     src/audio/audio.cpp
     src/audio/decode.cpp
     src/audio/music.cpp

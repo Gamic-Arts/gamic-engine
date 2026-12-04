@@ -65,9 +65,9 @@ const char* I18n::tr(const char* text) const
 }
 
 namespace {
-bool is_digit(char ch)
+bool is_digit(char letter)
 {
-    return ch >= '0' && ch <= '9';
+    return letter >= '0' && letter <= '9';
 }
 
 // Replaces each run of digits with %d and collects the numbers: "MASTERY 3" gives the key "MASTERY %d" and
@@ -77,8 +77,8 @@ std::string number_template(const std::string& text, std::vector<std::string>& n
     std::string key;
     for (size_t i = 0; i < text.size();)
     {
-        const char ch = text[i];
-        if (is_digit(ch))
+        const char letter = text[i];
+        if (is_digit(letter))
         {
             size_t j = i;
             while (j < text.size() && is_digit(text[j]))
@@ -91,7 +91,7 @@ std::string number_template(const std::string& text, std::vector<std::string>& n
         }
         else
         {
-            key += ch == '%' ? "%%" : std::string(1, ch);
+            key += letter == '%' ? "%%" : std::string(1, letter);
             i++;
         }
     }

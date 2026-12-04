@@ -35,8 +35,8 @@ std::string json_escape(const char* text)
     std::string out;
     for (; *text; ++text)
     {
-        const char ch = *text;
-        switch (ch)
+        const char letter = *text;
+        switch (letter)
         {
         case '"':
             out += "\\\"";
@@ -54,15 +54,15 @@ std::string json_escape(const char* text)
             out += "\\t";
             break;
         default:
-            if (static_cast<unsigned char>(ch) < 0x20)
+            if (static_cast<unsigned char>(letter) < 0x20)
             {
                 char escaped[8];
-                std::snprintf(escaped, sizeof(escaped), "\\u%04x", ch);
+                std::snprintf(escaped, sizeof(escaped), "\\u%04x", letter);
                 out += escaped;
             }
             else
             {
-                out += ch;
+                out += letter;
             }
         }
     }

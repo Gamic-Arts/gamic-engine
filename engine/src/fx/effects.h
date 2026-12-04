@@ -7,6 +7,7 @@
 // Particle and trail state lives in the engine (it survives hot reload; reset clears it).
 #pragma once
 
+#include "render/renderer.h"
 #include "world/world.h"
 
 #include <gamic/game_api.h>
@@ -18,30 +19,37 @@
 
 namespace gamic {
 
-class Renderer;
-
 class Effects
 {
 public:
+    // Drops every particle, trail and queued burst (scene reset, load_state).
     void reset()
     {
         pools_.clear();
         trails_.clear();
         pending_.clear();
     }
-    // Queue a burst at `origin` for the emitter entity (applied in the next step, in call order).
+
+    // Queues count particles of color at origin for the emitter entity; they are spawned in the next step,
+    // in call order, using the emitter's speed, size and lifetime.
     void burst(GamicEntity emitter, Vec3 origin, uint32_t count, GamicColor color);
+
+    // Advances every ParticleEmitter and Trail by dt seconds. time: the simulation time in seconds after this
+    // step (trail points are stamped with it).
     void step(World& world, double dt, double time);
-    // Draw at render time; `camera` is the camera transform (for billboards), `time` the frame time.
+
+    // Draws particles as quads facing the camera and trails as ribbons. camera_pos, camera_right, camera_up:
+    // the camera's position and axes in world space; time: the frame's simulation time, for trail fading.
     void render(World& world, Renderer& renderer, Vec3 camera_pos, Vec3 camera_right, Vec3 camera_up,
                 double time) const;
 
 private:
     struct Particle
     {
-        Vec3 pos, vel;
+        Vec3 pos;
+        Vec3 vel;
         GamicColor color;
-        float life;     // 1 -> 0
+        float life;     // 1 when spawned, 0 when gone
         float max_life; // seconds
         float size;
     };
@@ -49,12 +57,12 @@ private:
     {
         std::vector<Particle> particles;
         uint64_t rng = 0;
-        double carry = 0; // fractional particles from `rate`
+        double carry = 0; // the fraction of a particle `rate` has built up
     };
     struct TrailPoint
     {
         Vec3 pos;
-        double t;
+        double time;
     };
     struct Burst
     {
@@ -63,7 +71,16 @@ private:
         uint32_t count;
         GamicColor color;
     };
-    void spawn(Pool& pool, const GamicParticleEmitter& em, Vec3 origin, uint32_t count, GamicColor color);
+
+    void forget_removed(const World& world);
+    void step_emitter(World& world, GamicEntity entity, GamicParticleEmitter& emitter, double dt);
+    void step_trail(World& world, GamicEntity entity, GamicTrail& trail, double time);
+    void spawn(Pool& pool, const GamicParticleEmitter& emitter, Vec3 origin, uint32_t count,
+               GamicColor color);
+    static void build_particle_quads(const Pool& pool, Vec3 camera_right, Vec3 camera_up,
+                                     std::vector<FxVertex>& out);
+    static void build_trail_quads(const std::vector<TrailPoint>& points, const GamicTrail& trail,
+                                  Vec3 camera_pos, double time, std::vector<FxVertex>& out);
 
     std::map<GamicEntity, Pool> pools_;
     std::map<GamicEntity, std::vector<TrailPoint>> trails_;

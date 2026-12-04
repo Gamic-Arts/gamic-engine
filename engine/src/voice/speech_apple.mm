@@ -123,6 +123,75 @@ void begin(Speech* speech, GamicSpeechSession* session)
                      }];
 }
 
+// Once speech recognition is allowed: asks for the microphone (if not answered yet), then begins listening.
+void ask_microphone_then_begin(Speech* speech_pointer, GamicSpeechSession* session)
+{
+    // clang-format off
+#if TARGET_OS_IOS
+    [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
+      if (granted)
+      {
+          begin(speech_pointer, session);
+      }
+      else if (!session.cancelled)
+      {
+          speech_pointer->ended("not-allowed (microphone)", true);
+      }
+    }];
+#else
+    const AVAuthorizationStatus mic = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+    if (mic == AVAuthorizationStatusAuthorized)
+    {
+        begin(speech_pointer, session);
+    }
+    else if (mic == AVAuthorizationStatusNotDetermined)
+    {
+        [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
+          if (granted)
+          {
+              begin(speech_pointer, session);
+          }
+          else if (!session.cancelled)
+          {
+              speech_pointer->ended("not-allowed (microphone)", true);
+          }
+        }];
+    }
+    else
+    {
+        speech_pointer->ended("not-allowed (microphone access is off for this app in Settings > Privacy)", true);
+    }
+#endif
+    // clang-format on
+}
+
+// The recognizer for lang ("" for the device's language), or nil with why set when this app can't use one.
+SFSpeechRecognizer* usable_recognizer(const std::string& lang, std::string& why)
+{
+    NSLocale* locale =
+        lang.empty() ? [NSLocale currentLocale] : [NSLocale localeWithLocaleIdentifier:@(lang.c_str())];
+    SFSpeechRecognizer* recognizer = [[SFSpeechRecognizer alloc] initWithLocale:locale];
+    if (!recognizer)
+    {
+        why = "no speech recogniser for \"" + lang + "\"";
+        return nil;
+    }
+    if (!NSBundle.mainBundle.infoDictionary[@"NSSpeechRecognitionUsageDescription"] ||
+        !NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"])
+    {
+        why = "the app's Info.plist lacks NSSpeechRecognitionUsageDescription / NSMicrophoneUsageDescription";
+        return nil;
+    }
+    const SFSpeechRecognizerAuthorizationStatus status = [SFSpeechRecognizer authorizationStatus];
+    if (status == SFSpeechRecognizerAuthorizationStatusDenied ||
+        status == SFSpeechRecognizerAuthorizationStatusRestricted)
+    {
+        why = "not-allowed (speech recognition is off for this app in Settings > Privacy)";
+        return nil;
+    }
+    return recognizer;
+}
+
 } // namespace
 
 bool speech_backend_start(Speech& speech, const std::string& lang, std::string& why)
@@ -131,73 +200,22 @@ bool speech_backend_start(Speech& speech, const std::string& lang, std::string& 
     {
         speech_backend_stop(speech);
     }
-    NSLocale* locale =
-        lang.empty() ? [NSLocale currentLocale] : [NSLocale localeWithLocaleIdentifier:@(lang.c_str())];
-    SFSpeechRecognizer* rec = [[SFSpeechRecognizer alloc] initWithLocale:locale];
-    if (!rec)
+    SFSpeechRecognizer* recognizer = usable_recognizer(lang, why);
+    if (!recognizer)
     {
-        why = "no speech recogniser for \"" + lang + "\"";
-        return false;
-    }
-    if (!NSBundle.mainBundle.infoDictionary[@"NSSpeechRecognitionUsageDescription"] ||
-        !NSBundle.mainBundle.infoDictionary[@"NSMicrophoneUsageDescription"])
-    {
-        why = "the app's Info.plist lacks NSSpeechRecognitionUsageDescription / NSMicrophoneUsageDescription";
         return false;
     }
     const SFSpeechRecognizerAuthorizationStatus status = [SFSpeechRecognizer authorizationStatus];
-    if (status == SFSpeechRecognizerAuthorizationStatusDenied ||
-        status == SFSpeechRecognizerAuthorizationStatusRestricted)
-    {
-        why = "not-allowed (speech recognition is off for this app in Settings > Privacy)";
-        return false;
-    }
     GamicSpeechSession* session = [[GamicSpeechSession alloc] init];
-    session.recognizer = rec;
+    session.recognizer = recognizer;
     session.queue = [[NSOperationQueue alloc] init];
     session.queue.maxConcurrentOperationCount = 1;
-    rec.queue = session.queue; // results off the main thread: the engine does not run the main dispatch queue
+    recognizer.queue =
+        session.queue; // results off the main thread: the engine does not run the main dispatch queue
     speech.backend = (__bridge_retained void*)session;
     Speech* speech_pointer = &speech;
-    // once speech recognition is allowed: ask for the microphone, then begin
     auto with_mic = ^{
-    // clang-format off
-#if TARGET_OS_IOS
-      [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
-        if (granted)
-        {
-            begin(speech_pointer, session);
-        }
-        else if (!session.cancelled)
-        {
-            speech_pointer->ended("not-allowed (microphone)", true);
-        }
-      }];
-#else
-      const AVAuthorizationStatus mic = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
-      if (mic == AVAuthorizationStatusAuthorized)
-      {
-          begin(speech_pointer, session);
-      }
-      else if (mic == AVAuthorizationStatusNotDetermined)
-      {
-          [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
-            if (granted)
-            {
-                begin(speech_pointer, session);
-            }
-            else if (!session.cancelled)
-            {
-                speech_pointer->ended("not-allowed (microphone)", true);
-            }
-          }];
-      }
-      else
-      {
-          speech_pointer->ended("not-allowed (microphone access is off for this app in Settings > Privacy)", true);
-      }
-#endif
-      // clang-format on
+      ask_microphone_then_begin(speech_pointer, session);
     };
     if (status == SFSpeechRecognizerAuthorizationStatusAuthorized)
     {

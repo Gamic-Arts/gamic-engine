@@ -31,54 +31,54 @@ bool fail(std::string* error, const std::string& message)
 // Options without a value: each sets its flags on Args.
 bool parse_switch(const char* option, Args& out)
 {
-    const auto is = [&](const char* name)
+    const auto matches = [&](const char* name)
     {
         return std::strcmp(option, name) == 0;
     };
-    if (is("--help") || is("-h"))
+    if (matches("--help") || matches("-h"))
     {
         out.help = true;
     }
-    else if (is("--headless"))
+    else if (matches("--headless"))
     {
         out.headless = true;
     }
-    else if (is("--no-gpu"))
+    else if (matches("--no-gpu"))
     {
         out.no_gpu = true;
     }
-    else if (is("--no-hot-reload"))
+    else if (matches("--no-hot-reload"))
     {
         out.hot_reload = false;
     }
-    else if (is("--log-json"))
+    else if (matches("--log-json"))
     {
         out.log_json = true;
     }
-    else if (is("--gpu-debug"))
+    else if (matches("--gpu-debug"))
     {
         out.gpu_debug = true;
     }
-    else if (is("--serve"))
+    else if (matches("--serve"))
     {
         out.serve = true;
         out.headless = true;
     }
-    else if (is("--validate"))
+    else if (matches("--validate"))
     {
         out.validate = true;
         out.headless = true;
         out.no_gpu = true;
     }
-    else if (is("--debug-physics"))
+    else if (matches("--debug-physics"))
     {
         out.physics_debug = true;
     }
-    else if (is("--no-audio"))
+    else if (matches("--no-audio"))
     {
         out.audio = false;
     }
-    else if (is("--update-goldens"))
+    else if (matches("--update-goldens"))
     {
         out.update_goldens = true;
     }
@@ -92,36 +92,36 @@ bool parse_switch(const char* option, Args& out)
 // The string-valued options: the Args field each one sets, or null if option isn't one of them.
 std::string* string_option(const char* option, Args& out)
 {
-    const auto is = [&](const char* name)
+    const auto matches = [&](const char* name)
     {
         return std::strcmp(option, name) == 0;
     };
-    if (is("--game"))
+    if (matches("--game"))
     {
         return &out.game;
     }
-    if (is("--scene"))
+    if (matches("--scene"))
     {
         return &out.scene;
     }
-    if (is("--record"))
+    if (matches("--record"))
     {
         return &out.record;
     }
-    if (is("--scenario"))
+    if (matches("--scenario"))
     {
         out.headless = true;
         return &out.scenario;
     }
-    if (is("--assets"))
+    if (matches("--assets"))
     {
         return &out.assets_dir;
     }
-    if (is("--load-state"))
+    if (matches("--load-state"))
     {
         return &out.load_state;
     }
-    if (is("--dump-state"))
+    if (matches("--dump-state"))
     {
         return &out.dump_state;
     }
@@ -131,12 +131,12 @@ std::string* string_option(const char* option, Args& out)
 // Options that take a value needing more than a copy into a string.
 bool parse_value_option(const char* option, const char* value, Args& out, std::string* error)
 {
-    const auto is = [&](const char* name)
+    const auto matches = [&](const char* name)
     {
         return std::strcmp(option, name) == 0;
     };
     uint64_t number = 0;
-    if (is("--port"))
+    if (matches("--port"))
     {
         if (!parse_u64(value, number) || number > 65535)
         {
@@ -144,15 +144,15 @@ bool parse_value_option(const char* option, const char* value, Args& out, std::s
         }
         out.port = static_cast<int>(number);
     }
-    else if (is("--frames") || is("--seed"))
+    else if (matches("--frames") || matches("--seed"))
     {
         if (!parse_u64(value, number))
         {
             return fail(error, std::string(option) + ": not a non-negative integer: " + value);
         }
-        (is("--frames") ? out.frames : out.seed) = number;
+        (matches("--frames") ? out.frames : out.seed) = number;
     }
-    else if (is("--screenshot"))
+    else if (matches("--screenshot"))
     {
         const char* colon = std::strchr(value, ':');
         if (!colon || !parse_u64(std::string(value, colon).c_str(), number) || !colon[1])
@@ -164,7 +164,7 @@ bool parse_value_option(const char* option, const char* value, Args& out, std::s
         shot.path = colon + 1;
         out.screenshots.push_back(std::move(shot));
     }
-    else if (is("--size"))
+    else if (matches("--size"))
     {
         int width = 0;
         int height = 0;

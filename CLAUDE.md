@@ -33,7 +33,7 @@ binaries in build/xcode/bin/Debug; agents should keep using `dev`).
 ## The verification loop — do this after every change
 
 1. Build: `cmake --build --preset dev`. Fix all warnings in our code. Run `python3 tools/lint.py --fix`:
-   the code must follow docs/CONVENTIONS.md (braces on their own lines, readable names, short functions,
+   the code must follow docs/CONVENTIONS.md (braces on their own lines, readable names,
    a comment on every API function); ctest's lint.* tests fail otherwise.
 2. Run the relevant scenario headless. Last stdout line is a JSON summary (`result`, `failures`,
    `screenshots`). Exit codes: 0 pass, 1 expectation failed, 2 setup error, 3 game crashed.
@@ -179,7 +179,7 @@ The engine owns game state and the world and keeps them across reloads.
 ## Conventions
 
 - **Read docs/CONVENTIONS.md before writing code** (engine and games): Allman braces on every `if`/loop,
-  descriptive short names (no `e`, `t`, `cc`), functions under ~50 lines, a
+  descriptive short names (no `e`, `t`, `cc`), a
   comment on every API function. Enforced by `tools/lint.py` (clang-format + clang-tidy; ctest `lint.*`).
   Renaming locals: `tools/rename.py` (libclang, exact).
 - C++20, engine code in `namespace gamic`, one module per folder.

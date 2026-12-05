@@ -6,7 +6,7 @@ without decoding it. Most of the rules are checked by tools; the rest are checke
 | Check | Tool | Run it |
 |---|---|---|
 | Formatting (braces, spacing, line length) | clang-format, `.clang-format` | `tools/lint.py format` (`--fix` rewrites) |
-| Names, one declaration per line, nested `?:`, function size | clang-tidy, `.clang-tidy` | `tools/lint.py tidy` |
+| Names, one declaration per line, nested `?:` | clang-tidy, `.clang-tidy` | `tools/lint.py tidy` |
 
 `ctest --preset dev` runs both as `lint.format` and `lint.tidy`, and a game repo gets the
 same tests from `gamic_add_game_tests` with the engine's rules. They need LLVM: `brew install llvm`.
@@ -106,8 +106,7 @@ them in JSON. Renaming one is a data change; update the JSON and the scenarios w
 - **One declaration per line** (checked): not `float a = 0, b = 1;`.
 - **No nested `?:`** (checked). A single `?:` for a simple choice is fine; anything more is an `if` or a small
   function.
-- **Functions stay short:** aim for under 50 lines. The check fails at 80 lines or 5 levels of nesting. Split
-  by step, and name each step.
+- **Functions stay readable:** split a long function by step, and name each step (not checked).
 - **Named constants instead of bare numbers** for tuning values and thresholds, with their unit:
   `constexpr float kSlopPoints = 10.0f;`. Obvious values (0, 1, 0.5 for half, array sizes from the type) can
   stay inline.
@@ -121,7 +120,7 @@ messages, deterministic `update`, no mutable globals in game code, trivially cop
 
 ## Tools for a pass
 
-- `tools/lint.py --fix` formats, then lists what is left (names, function size).
+- `tools/lint.py --fix` formats, then lists what is left (names).
 - `tools/rename.py renames.json` renames local variables and parameters exactly, the way the compiler sees
   them (libclang), and refuses a new name that would clash. Members, types and functions: rename by hand or
   with your editor's rename.

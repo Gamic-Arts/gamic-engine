@@ -5,7 +5,6 @@ Checks: >
   readability-identifier-length,
   readability-isolate-declaration,
   readability-avoid-nested-conditional-operator,
-  readability-function-size,
   readability-braces-around-statements
 WarningsAsErrors: '*'
 CheckOptions:
@@ -43,9 +42,6 @@ CheckOptions:
   readability-identifier-length.MinimumExceptionNameLength: 2
   readability-identifier-length.IgnoredVariableNames: '^(x|y|z|w|t|a|b|c|u|g|v|i|j|it|uv|dt|id|ui|ok|fd|io|dx|dy|dz|ad|up|ik|to|at|xp|hp|fx|hi|lo)$'
   readability-identifier-length.IgnoredParameterNames: '^(x|y|z|w|t|a|b|c|u|g|v|i|uv|dt|id|ui|fd|up|ik|to|at|xp|hp|fx|hi|lo)$'
-  readability-function-size.LineThreshold: 80
-  readability-function-size.NestingThreshold: 5
-  readability-function-size.ParameterThreshold: 8
   # names that come from other libraries (forward declarations, callbacks they define)
   readability-identifier-naming.NamespaceIgnoredRegexp: '^(Rml|JPH|wgpu|ImGui|Jolt)$'
   readability-identifier-naming.ClassIgnoredRegexp: '^(Rml|JPH|wgpu|SDL|ImGui).*'

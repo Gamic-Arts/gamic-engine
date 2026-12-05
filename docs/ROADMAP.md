@@ -289,6 +289,76 @@ first pixel-art game on the engine, so it drives the engine's 2D work. Process: 
 7. **Left:** portraits (none exist in the original yet), a hit-flash "fill" tint for screen images
    (a white silhouette texture stands in), a music loop flag, playtest windowed against Phaser, web build.
 
+## Wolfmage port (2D co-op action; web, then Mac)
+
+**Goal:** run Wolfmage (today TypeScript in `../vibe-wolfmage`: a Pixi browser client, an authoritative
+Node server, ~25k lines with tests and art tools) on Gamic in a new game repo `../gamic-wolfmage`, with
+Robin Rogue's battle VFX in place of its own hit feedback. It is a side-scrolling co-op action game at
+640x360: an endless seeded world of biomes, highways, ropes and caves; Dead Cells-style combat authored
+as frame data; Monster Hunter-style crafting, quests, towns and a shared world map. The TypeScript
+version stays the reference until the port reaches parity. Process: docs/PORTING.md.
+
+**Why it fits:** `packages/shared` is already an engine-free sim (no I/O, all randomness through `Rng` /
+`hash2`, fixed 60 Hz ticks, quantised inputs), the same shape as Robin Rogue's `src/sim` and MaidWF's
+sim port. Content is JSON (weapons, moves, monsters, recipes, quests, settlements) and the art is drawn
+by code (`tools/art/draw`), so neither needs a converter.
+
+**Decisions:**
+- **Co-op: a player hosts, through a relay.** The host's game runs the authoritative world in its own
+  process, exactly as Wolfmage's server does today (one step per received input, snapshots, tile
+  edits, the shared fog of war); guests predict their own movement and reconcile against it, as
+  Wolfmage's clients do. Messages go through MaidWF's relay (the Cloudflare Worker room protocol over
+  the engine's WebSockets), so nobody forwards a port and a browser tab can host. No dedicated server
+  and no engine WebSocket server; a direct connection stays possible on a LAN. When the host leaves
+  the session ends (host migration is later); the world save (tile edits + fog) lives with the host.
+- **VFX from Robin Rogue.** Copy its `Fx` model (`gamic-robin-rogue/src/game/fx*.cpp`): trauma shake,
+  punch zoom, hit-stop and slow-mo, flash / dim / vignette, pre-rendered pixel VFX strips with an
+  additive `_light` strip, particle bursts stepping down a hot colour ramp, popups, afterimages and
+  delayed effects, all plain data in state (deterministic, scenario-testable), plus the reduce
+  flashes / shake settings. It replaces `impactmodel.ts`; Wolfmage's flash atlases, rims and impact
+  star stay as inputs. Robin draws its strips at ~3x in a 402-wide view; Wolfmage is 1:1 at 640x360,
+  so strips play at whole-number scales and some are redrawn smaller. Solo, hit-stop is real sim
+  state as in Robin; in co-op it stays a client-side pose freeze, felt on predicted contact.
+- **Copy first, then extract.** Once the VFX work in both games, the general pieces (tracks / tweens,
+  trauma camera, strip player, bursts) can move into the engine as one header; not before, so Robin
+  Rogue isn't destabilised mid-port.
+- **Game-side first:** the tilemap (one mesh per chunk via `g.create_mesh`, materials sampled by world
+  position, edge shading), tile collision (swept AABB, one-way platforms; not Jolt, as in Soulvade), the
+  code-drawn Monster Hunter HUD. Each moves into the engine only if a second game needs it.
+- **Content:** the art tools (Node) move to the game repo and keep writing atlases + manifest; JSON
+  content loads into fixed arrays at init.
+
+**Steps:**
+
+1. **Repo + docs.** `gamic-wolfmage` (`gamic/` submodule, `dev-engine` preset against `../gamic-engine`),
+   assets copied, art tools regenerate the atlases byte for byte.
+2. **Port the sim (game repo).** Worldgen and `tileAt`, collision, movement with ledge grab and
+   climbing, combat (frame data, chains, guard / parry, multi-hit, projectiles, AI, spacing shove),
+   items, crafting, quests, settlements, exploration, as an engine-free C++ library. Golden data from
+   the reference: a TS script dumps tile grids for fixed seeds and chunks, and entity state for
+   input-scripted runs; the C++ sim must match (JS math is double: use `double` where it must match, or
+   compare within a tolerance). Wolfmage's feel tests ("a full jump clears 4 tiles", "monster wind-ups
+   are at least 18 frames") become unit tests or scenarios. *Done when* the dumps match.
+3. **Solo in Gamic.** `display.json` integer fit at 640x360 with `pixel_text`; chunk meshes; sprites from
+   the drawn atlases through `SpriteAnimator` with Wolfmage's move-to-drawing mapping; tell rims,
+   hit-flash atlases and armour overlays; the parallax backdrop; the camera. Scenarios for traversal and
+   a fight.
+4. **VFX (game).** Robin's `Fx` model driven by sim events (contacts, parries, kills, phase changes),
+   tuned to 1:1 pixels; golden screenshots of a hit, a parry and a boss phase.
+5. **UI and audio.** The code-drawn HUD (health gauge with damage trail, item bar, quest tracker, boss
+   bar); pouch / crafting / quests / dialogue as RmlUi documents with gamepad navigation
+   (`g.ui_navigate`); the world map and minimap; the 5x7 bitmap font; the synthesised SFX through
+   `g.play_samples`, as Robin did.
+6. **Co-op.** The host session (Wolfmage's `session.ts`: input buffer, catch-up steps, interest-managed
+   snapshots, tile edits, roster, fog) inside the host's game; guest prediction and reconciliation;
+   MaidWF's relay as transport. Port Wolfmage's netcode test (four clients under 10 ticks of jitter,
+   zero corrections) as a headless test.
+7. **Platforms.** Web build first, then Mac; touch controls (MaidWF's) if it goes mobile.
+
+**Risks:** worldgen matching exactly (terrain is never sent and saves are tile edits, so every client must
+generate identical tiles); the netcode's subtle invariants; feel parity of the combat. Rough size: a bit
+larger than Robin Rogue's sim, lighter rendering.
+
 ## Transform hierarchy
 
 **Today:** `Transform` is always in world space. There is no parent/child relationship, so attached

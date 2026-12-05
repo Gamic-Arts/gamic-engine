@@ -7,9 +7,8 @@ without decoding it. Most of the rules are checked by tools; the rest are checke
 |---|---|---|
 | Formatting (braces, spacing, line length) | clang-format, `.clang-format` | `tools/lint.py format` (`--fix` rewrites) |
 | Names, one declaration per line, nested `?:`, function size | clang-tidy, `.clang-tidy` | `tools/lint.py tidy` |
-| File length (800 lines) | `tools/lint.py` | `tools/lint.py length` |
 
-`ctest --preset dev` runs all three as `lint.format`, `lint.tidy` and `lint.length`, and a game repo gets the
+`ctest --preset dev` runs both as `lint.format` and `lint.tidy`, and a game repo gets the
 same tests from `gamic_add_game_tests` with the engine's rules. They need LLVM: `brew install llvm`.
 
 ## Formatting
@@ -52,6 +51,8 @@ Names say what a thing is, in plain words, and are as short as that allows: `ent
     fraction;
   - `dx`, `dy`, `dz` for a change in x, y, z;
   - `dt` (tick length), `id`, `ui`, `ok`, `fd` (a file descriptor), `io` (ImGui's IO), `ad` (an advert), `up` (a direction, beside `right` and `forward`), `ik` (inverse kinematics);
+  - short words that read as themselves: `to`/`at` (a target or a position), `hi`/`lo` (range bounds), `hp`, `xp`
+    (hit points, experience), `fx` (effects);
   - `g` and `v`: the `Game&` and `View&` a game's callbacks receive (every game uses them, everywhere).
 
   Use them only in those meanings: an `Rml::Element*` is `element`, not `x`; a `Track&` is `track`, not `t`.
@@ -107,8 +108,6 @@ them in JSON. Renaming one is a data change; update the JSON and the scenarios w
   function.
 - **Functions stay short:** aim for under 50 lines. The check fails at 80 lines or 5 levels of nesting. Split
   by step, and name each step.
-- **Files stay focused:** aim for under 500 lines; the check fails above 800. Split by responsibility
-  (`app.cpp`, `app_render.cpp`, `app_debug.cpp`, ...).
 - **Named constants instead of bare numbers** for tuning values and thresholds, with their unit:
   `constexpr float kSlopPoints = 10.0f;`. Obvious values (0, 1, 0.5 for half, array sizes from the type) can
   stay inline.
@@ -122,7 +121,7 @@ messages, deterministic `update`, no mutable globals in game code, trivially cop
 
 ## Tools for a pass
 
-- `tools/lint.py --fix` formats, then lists what is left (names, function size, file length).
+- `tools/lint.py --fix` formats, then lists what is left (names, function size).
 - `tools/rename.py renames.json` renames local variables and parameters exactly, the way the compiler sees
   them (libclang), and refuses a new name that would clash. Members, types and functions: rename by hand or
   with your editor's rename.

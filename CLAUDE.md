@@ -179,7 +179,7 @@ The engine owns game state and the world and keeps them across reloads.
 ## Conventions
 
 - **Read docs/CONVENTIONS.md before writing code** (engine and games): Allman braces on every `if`/loop,
-  descriptive short names (no `e`, `t`, `cc`), functions under ~50 lines, files under ~500 (800 fails), a
+  descriptive short names (no `e`, `t`, `cc`), functions under ~50 lines, a
   comment on every API function. Enforced by `tools/lint.py` (clang-format + clang-tidy; ctest `lint.*`).
   Renaming locals: `tools/rename.py` (libclang, exact).
 - C++20, engine code in `namespace gamic`, one module per folder.

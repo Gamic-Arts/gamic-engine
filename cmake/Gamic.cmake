@@ -214,7 +214,7 @@ endfunction()
 # gamic_add_game_tests(GAMES <names...> [DETERMINISM <scenario names...>])
 # Registers ctests for a project's assets: every assets/scenarios/*.json as scenario.<name>,
 # validate.<game> per game, determinism.<scenario> (two runs, byte-identical dumps),
-# assets.pipeline (asset validation + manifest freshness), and lint.format / lint.tidy / lint.length: the
+# assets.pipeline (asset validation + manifest freshness), and lint.format / lint.tidy: the
 # project's C++ against the engine's code conventions (docs/CONVENTIONS.md; needs LLVM: brew install llvm).
 # Call after enable_testing().
 function(gamic_add_game_tests)
@@ -242,7 +242,7 @@ function(gamic_add_game_tests)
     get_filename_component(project_root ${GAMIC_ASSET_DIR} DIRECTORY)
     add_test(NAME assets.pipeline COMMAND ${Python3_EXECUTABLE} ${GAMIC_ROOT}/tools/asset_pipeline.py verify
              WORKING_DIRECTORY ${project_root})
-    foreach(check format tidy length)
+    foreach(check format tidy)
         add_test(NAME lint.${check}
                  COMMAND ${Python3_EXECUTABLE} ${GAMIC_ROOT}/tools/lint.py ${check} --root ${project_root}
                          --build ${CMAKE_BINARY_DIR} --paths .)

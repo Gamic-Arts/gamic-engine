@@ -137,7 +137,8 @@ void Renderer::run_post(const wgpu::CommandEncoder& encoder)
         wgpu::BindGroup group =
             make_group(bgl_post_, {texture_binding(0, post_pass.source), texture_binding(1, post_pass.second),
                                    sampler_binding(2, sampler_linear_),
-                                   buffer_binding(3, post_uniforms_, sizeof(PostUniforms))});
+                                   buffer_binding(3, post_uniforms_, sizeof(PostUniforms)),
+                                   texture_binding(4, lut_view_)});
         wgpu::RenderPassEncoder pass = begin_color_pass(encoder, post_pass.target, post_pass.clear);
         pass.SetPipeline(*post_pass.pipeline);
         pass.SetBindGroup(0, group, 1, &post_pass.uniform_offset);
@@ -163,7 +164,7 @@ std::vector<Renderer::PostPass> Renderer::post_passes(bool post_material, std::v
                             post_.bloom_strength,
                             std::max(0.25f, post_.bloom_radius),
                             post_.output_srgb ? 1.0f : 0.0f,
-                            0};
+                            snap_ ? 1.0f : 0.0f};
         const auto offset = static_cast<uint32_t>(uniforms.size());
         uniforms.resize(uniforms.size() + kUniformStride, 0);
         std::memcpy(uniforms.data() + offset, &values, sizeof(values));
@@ -247,6 +248,13 @@ bool Renderer::end_frame(const std::string& screenshot_path)
         draw_shadow_pass(encoder);
     }
     draw_scene_pass(encoder, vertices);
+    draw_lit_pass(encoder); // lit 2D quads, lit into the scene
+    update_palette_lut();
+    if (lit_frame_ && light2d_.bloom_strength > 0 && post_.bloom_strength <= 0)
+    {
+        post_.bloom_strength = light2d_.bloom_strength;
+        post_.bloom_threshold = light2d_.bloom_threshold;
+    }
     run_post(encoder); // into the display image
     upload_ui_uniforms();
     draw_screen_pass(encoder, vertices); // screen quads and UI on top

@@ -50,8 +50,25 @@ struct PostUniforms
     float strength;
     float radius;
     float srgb;
-    float pad;
+    float snap; // 1: snap to the palette (lut binding)
 };
+// Lit 2D's light (lit2d.wgsl `Light`).
+struct Lit2DUniforms
+{
+    float sun_toward[4];
+    float sun[4];
+    float sky[4];
+    float ground[4];
+    float haze[4];
+    float params[4];      // x: point lights, y: emissive gain, z, w: G-buffer size
+    float far_ambient[4]; // rgb, a: on
+    float rim[4];         // rgb * intensity, width
+    float shading[4];     // shadow, shadow reach, glow spill, spill radius
+    float dapple[4];      // strength, scale, world origin x, y
+    float misc[4];        // time, debug view, dither
+    float points[32][8];  // position x, y, height, radius; colour rgb * intensity, unused
+};
+constexpr uint32_t kLutSide = 32; // the palette lookup table's steps per channel
 struct PostMaterialUniforms
 {
     float texel[2];

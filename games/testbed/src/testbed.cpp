@@ -136,6 +136,7 @@ struct Testbed
         }
         update_effects_demo(g);
         update_painted_demo(g);
+        update_lit_demo(g);
         if (GamicMouse mouse = g.input.mouse(); mouse.buttons & 2u)
         {
             mouse_x += mouse.delta.x;
@@ -569,6 +570,11 @@ struct Testbed
                     true);
             return;
         }
+        if (v.find("lit_2d_demo"))
+        {
+            draw_lit_demo(v);
+            return;
+        }
         if (v.find("pixel_demo"))
         {
             // scenes/testbed_pixel.json: TrueType at a pixel size (crisp with "pixel_text")
@@ -618,6 +624,84 @@ struct Testbed
             }
             g.update_texture(g.texture("gen:painted_demo"), 0, 0, 8, 8, red);
         }
+    }
+
+    // scenes/testbed_lit_2d.json: a 32 px ball painted flat grey, with a normal map of a sphere and a glow
+    // map with one bright spot, made on the first tick.
+    static void update_lit_demo(Game& g)
+    {
+        if (!g.find("lit_2d_demo") || g.tick != 0)
+        {
+            return;
+        }
+        constexpr int kSide = 32;
+        uint8_t colour[kSide * kSide * 4] = {};
+        uint8_t normal[kSide * kSide * 4] = {};
+        uint8_t glow[kSide * kSide * 4] = {};
+        for (int row = 0; row < kSide; row++)
+        {
+            for (int column = 0; column < kSide; column++)
+            {
+                const float across = (float(column) + 0.5f) / (kSide * 0.5f) - 1.0f;
+                const float down = (float(row) + 0.5f) / (kSide * 0.5f) - 1.0f;
+                const int index = (row * kSide + column) * 4;
+                if (across * across + down * down > 1.0f)
+                {
+                    continue;
+                }
+                colour[index + 0] = 170;
+                colour[index + 1] = 170;
+                colour[index + 2] = 170;
+                colour[index + 3] = 255;
+                normal[index + 0] = uint8_t((across * 0.5f + 0.5f) * 255.0f);
+                normal[index + 1] = uint8_t((down * 0.5f + 0.5f) * 255.0f);
+                normal[index + 2] = 255;
+                normal[index + 3] = 255;
+                const bool spot =
+                    column >= 6 && column < 10 && row >= 20 && row < 24; // a glowing eye, low left
+                glow[index + 0] = spot ? 255 : 0;
+                glow[index + 1] = spot ? 180 : 0;
+                glow[index + 2] = spot ? 60 : 0;
+                glow[index + 3] = 255;
+            }
+        }
+        const GamicTexture ball = g.create_texture("lit_ball", kSide, kSide, colour);
+        const GamicTexture ball_normal = g.create_texture("lit_ball_normal", kSide, kSide, normal);
+        const GamicTexture ball_glow = g.create_texture("lit_ball_glow", kSide, kSide, glow);
+        g.set_texture_maps(ball, ball_normal, ball_glow);
+    }
+
+    // The lit 2D demo: two balls (the right one mirrored: its eye and its light swap with it) on a plain
+    // ground, a sun from the upper left and a red lamp between them, a far ball half in haze, the frame
+    // snapped to a small palette, and an unlit label over it all.
+    static void draw_lit_demo(const View& v)
+    {
+        const GamicTexture ball = v.texture("gen:lit_ball");
+        v.lit_begin();
+        v.lit_layer(0.6f);
+        v.image(ball, {840, 160}, {256, 256}, {0, 0}, {1, 1}, kWhite, false, true);
+        v.lit_layer(0);
+        v.rect({0, 480}, {1280, 240}, {0.3f, 0.32f, 0.3f, 1});
+        v.image(ball, {256, 240}, {256, 256}, {0, 0}, {1, 1}, kWhite, false, true);
+        v.image(ball, {768, 240}, {256, 256}, {1, 0}, {0, 1}, kWhite, false, true);
+        const GamicPointLight2D lamp{{640, 360}, 40, 360, {1.0f, 0.3f, 0.2f, 1.6f}};
+        const uint32_t palette[] = {0x101418, 0x2c3438, 0x4c5458, 0x787c78, 0xa8a8a0, 0xe0dcc8,
+                                    0x5a1c14, 0xa03424, 0xe06a3c, 0xffc070, 0x384a5c, 0x8098a8};
+        GamicLight2D light{};
+        light.sun_toward = {-0.6f, -0.6f, 0.5f};
+        light.sun = {1.0f, 0.95f, 0.85f, 0.7f};
+        light.sky = {0.35f, 0.38f, 0.42f, 1};
+        light.ground = {0.18f, 0.18f, 0.2f, 1};
+        light.haze = {0.55f, 0.65f, 0.75f, 0.8f};
+        light.emissive_gain = 2.0f;
+        light.bloom_strength = 0.8f;
+        light.bloom_threshold = 0.9f;
+        light.points = &lamp;
+        light.point_count = 1;
+        light.palette = palette;
+        light.palette_count = sizeof(palette) / sizeof(palette[0]);
+        v.lit_end(light);
+        v.text({24, 24}, "lit 2D", 3.0f, kWhite);
     }
 
     // scenes/testbed_fx.json: the orb circles (its Trail follows) and sparks burst from it every 10 ticks.

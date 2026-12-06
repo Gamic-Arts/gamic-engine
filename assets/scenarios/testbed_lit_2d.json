@@ -1,0 +1,9 @@
+{
+  "description": "Lit 2D (lit_begin / lit_layer / lit_end, set_texture_maps): normal-mapped balls lit by a sun and a point light, a mirrored ball lit from the same side, haze on a far plane, glow with bloom, the palette snap, and an unlit label over it (golden image).",
+  "game": "testbed",
+  "scene": "scenes/testbed_lit_2d.json",
+  "frames": 3,
+  "screenshots": [
+    { "frame": 2, "path": "out/testbed_lit_2d/lit.png", "golden": "tests/golden/testbed_lit_2d/lit.png" }
+  ]
+}

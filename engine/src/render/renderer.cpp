@@ -219,6 +219,10 @@ void Renderer::begin_frame(const FrameParams& params)
     fx_batches_.clear();
     screen_vertices_.clear();
     screen_batches_.clear();
+    lit_vertices_.clear();
+    lit_batches_.clear();
+    lit_open_ = false;
+    lit_frame_ = false;
     ui_draws_.clear();
     sprite_seq_ = mesh_seq_ = 0;
 }
@@ -313,6 +317,11 @@ void Renderer::draw_fx_quads(const FxVertex* vertices, uint32_t quads, uint32_t 
 
 void Renderer::push_screen_quad(uint32_t texture, BlendMode blend, bool linear, const SpriteVertex corners[4])
 {
+    if (lit_open_)
+    {
+        push_lit_quad(texture, blend, corners); // lit 2D: into the G-buffer (always nearest)
+        return;
+    }
     if (screen_vertices_.size() / 4 >= kMaxQuads)
     {
         if (!warned_limit_)

@@ -103,6 +103,11 @@ public:
     {
         return api_->update_texture(tex, x, y, pixels_wide, pixels_high, rgba);
     }
+    // The normal map and glow map lit 2D draws a texture with ({0}: flat / none); see game_api.h.
+    void set_texture_maps(GamicTexture tex, GamicTexture normal, GamicTexture emissive = {0}) const
+    {
+        api_->set_texture_maps(tex, normal, emissive);
+    }
     // A model (glTF), or "builtin:cube|sphere|plane|capsule".
     GamicMesh mesh(const char* path) const { return api_->load_mesh(path); }
     GamicSound sound(const char* path) const { return api_->load_sound(path); }

@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 33u
+#define GAMIC_ENGINE_API_VERSION 35u
 #define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
 #define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
@@ -198,6 +198,59 @@ extern "C"
     // ---- Engine -> game function table ------------------------------------------------------------
     // Component pointers returned by add/get stay valid until the next add/remove of that component
     // type or entity destruction. Re-fetch after structural changes.
+    // ---- lit 2D (lit_begin / lit_end): screen space, virtual px, +x right, +y down, +z toward the viewer
+    typedef struct GamicPointLight2D
+    {
+        GamicVec2 position;
+        float height;     // above the picture plane, px (low lights graze, high ones fall straight on)
+        float radius;     // px; nothing past it is lit
+        GamicColor color; // rgb times a (intensity)
+    } GamicPointLight2D;
+
+    typedef struct GamicLight2D
+    {
+        GamicVec3 sun_toward; // toward the sun (normalised by the engine)
+        GamicColor sun;       // rgb times a
+        GamicColor sky;       // ambient on surfaces facing up
+        GamicColor ground;    // ambient on surfaces facing down
+        GamicColor haze;      // rgb: the air's colour; a: its share at plane 1
+        float emissive_gain;  // glow maps' brightness (over 1 blooms)
+        float bloom_strength; // 0: the frame's PostProcess bloom stands
+        float bloom_threshold;
+        const GamicPointLight2D* points; // up to 32 are used
+        uint32_t point_count;
+        const uint32_t* palette; // 0xRRGGBB; not null: the lit frame is snapped to these colours after bloom
+        uint32_t palette_count;
+        // Everything below is off at 0.
+        GamicColor far_ambient; // rgb: the ambient's tint at plane 1 (a 0: none)
+        GamicColor rim;         // rgb times a: light on the silhouette edges of a plane that face the sun
+        float rim_width;        // px
+        float shadow;           // 0..1: the share of the sun a nearer surface of the play plane blocks
+        float shadow_reach;     // px a shadow is thrown per unit of depth between caster and receiver
+        float glow_spill;       // how much glow lights what is near it (emitters as lights)
+        float spill_radius;     // px
+        float dapple;           // 0..1: how much the sun is broken into drifting patches (leaves overhead)
+        float dapple_scale;     // px across a patch
+        GamicVec2 world_origin; // the world position of the screen's top-left: the patches stay on the world
+        float time;             // seconds: the patches' drift and the wind (lit_layer sway)
+        float dither;           // ordered dither's amplitude per art pixel, before the palette snap
+        int32_t view;           // GamicLitView: what the frame shows (a debug view is not snapped)
+    } GamicLight2D;
+
+    // What lit 2D shows (GamicLight2D.view): the lit frame, or one input of its light
+    typedef enum GamicLitView
+    {
+        GAMIC_LIT_FINAL = 0,
+        GAMIC_LIT_ALBEDO = 1,    // the colour, unlit
+        GAMIC_LIT_NORMAL = 2,    // the normal's x, y as red, green
+        GAMIC_LIT_LIGHT = 3,     // the light alone, on grey
+        GAMIC_LIT_OCCLUSION = 4, // contact occlusion
+        GAMIC_LIT_SHADOW = 5,    // the sun after shadows and patches
+        GAMIC_LIT_GLOW = 6,      // glow and its spill
+        GAMIC_LIT_DEPTH = 7,     // plane (blue) and depth in the play plane (red)
+        GAMIC_LIT_VIEWS = 8
+    } GamicLitView;
+
     typedef struct GamicEngineAPI
     {
         uint32_t api_version;
@@ -473,6 +526,22 @@ extern "C"
                                        uint32_t height);
         bool (*update_texture)(GamicTexture texture, int32_t x, int32_t y, uint32_t width, uint32_t height,
                                const uint8_t* rgba);
+        // Lit 2D (render only). Screen quads drawn between lit_begin and lit_end are drawn into a G-buffer at
+        // the virtual resolution (one texel per art pixel) and lit together: a sun, a sky/ground ambient and
+        // point lights shade each texel by its normal map, glow maps add light (and bloom), the plane's
+        // haze is laid over, and the whole is snapped to the palette if one is given. Quads drawn after
+        // lit_end (the HUD) and the UI are drawn on top, unlit. lit_layer sets the plane (0 = play plane,
+        // 1 = farthest: its haze share; point lights reach it less) and how lit the next quads are (1 = lit,
+        // 0 = their colour as it is), their depth in the play plane (0 = nearest: a nearer surface throws a
+        // shadow on a farther one, along the sun) and how far, px, their swaying pixels move in the wind.
+        // set_texture_maps attaches a normal map (rg: x, y of the normal, 0.5 = 0, +y down; b: occlusion,
+        // 1 = none; a: bit 7 set = rigid, clear = sways in the wind; bits 0-6 = the px's depth * 126, 127 =
+        // the layer's) and a glow map (rgb) to a texture; {0}: flat / none. A texture drawn mirrored (uv
+        // reversed) has its normals mirrored with it.
+        void (*lit_begin)(void);
+        void (*lit_layer)(float plane, float lit, float depth, float sway);
+        void (*lit_end)(const GamicLight2D* light);
+        void (*set_texture_maps)(GamicTexture texture, GamicTexture normal, GamicTexture emissive);
     } GamicEngineAPI;
 
     // ---- Game -> engine exports -------------------------------------------------------------------

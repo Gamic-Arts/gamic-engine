@@ -7,13 +7,20 @@ struct Post {
     strength: f32,
     radius: f32,
     srgb: f32,
-    pad: f32,
+    snap: f32,  // 1: snap to the palette through lut
 };
 
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var bloom: texture_2d<f32>;
 @group(0) @binding(2) var smp: sampler;
 @group(0) @binding(3) var<uniform> post: Post;
+// the palette's nearest colours: 32 slices of 32 x 32 (red across, green down, blue the slice)
+@group(0) @binding(4) var lut: texture_2d<f32>;
+
+fn snap_to_palette(c: vec3f) -> vec3f {
+    let q = vec3i(round(clamp(c, vec3f(0.0), vec3f(1.0)) * 31.0));
+    return textureLoad(lut, vec2i(q.r + q.b * 32, q.g), 0).rgb;
+}
 
 struct VSOut {
     @builtin(position) pos: vec4f,
@@ -80,6 +87,9 @@ fn fs_composite(i: VSOut) -> @location(0) vec4f {
     }
     if (post.srgb > 0.5) {
         c = to_srgb(c);
+    }
+    if (post.snap > 0.5) {
+        c = snap_to_palette(c);
     }
     return vec4f(c, 1.0);
 }

@@ -268,6 +268,7 @@ void Renderer::create_size_targets()
                                 bloom_width_[i], bloom_height_[i], "bloom mip");
         bloom_view_[i] = bloom_[i].CreateView();
     }
+    create_lit_targets();
 }
 
 void Renderer::set_resolution(int width, int height)
@@ -364,15 +365,16 @@ void Renderer::create_group_layouts()
                            "material");
     bgl_camera_ = layout({uniform_slot(0, Stage::Vertex, sizeof(Mat4), true)}, "camera");
     bgl_texture_ = layout({texture_slot(0, Sample::Float), sampler_slot(1, Filter::Filtering)}, "texture");
-    bgl_post_ = layout({texture_slot(0, Sample::Float), texture_slot(1, Sample::Float),
-                        sampler_slot(2, Filter::Filtering),
-                        uniform_slot(3, Stage::Fragment, sizeof(PostUniforms), true)},
-                       "post");
+    bgl_post_ = layout(
+        {texture_slot(0, Sample::Float), texture_slot(1, Sample::Float), sampler_slot(2, Filter::Filtering),
+         uniform_slot(3, Stage::Fragment, sizeof(PostUniforms), true), texture_slot(4, Sample::Float)},
+        "post");
     bgl_post_mat_ = layout({texture_slot(0, Sample::Float), sampler_slot(1, Filter::Filtering),
                             uniform_slot(2, Stage::Fragment, sizeof(PostMaterialUniforms), false)},
                            "post material");
     bgl_globals_ = layout({uniform_slot(0, Stage::Fragment, sizeof(globals_), false)}, "globals");
     bgl_ui_ = layout({uniform_slot(0, Stage::Vertex, 80, true)}, "ui draw");
+    create_lit_layouts();
 }
 
 // The uniform buffers and the bind groups that hold only them (or the display image).
@@ -403,6 +405,7 @@ void Renderer::create_defaults()
     const uint8_t white[4] = {255, 255, 255, 255};
     textures_.clear();
     create_texture(0, white, 1, 1);
+    create_lit_defaults();
     meshes_.assign(1, GpuMesh{});
     materials_.assign(1, GpuMaterial{});
 
@@ -424,6 +427,7 @@ void Renderer::create_texture(uint32_t id, const uint8_t* pixels, int width, int
         textures_.resize(id + 1);
     }
     GpuTexture& gpu_texture = textures_[id];
+    lit_groups_.clear(); // a lit quad's group may hold this texture as its colour or one of its maps
     wgpu::TextureDescriptor texture_desc;
     texture_desc.size = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
     texture_desc.format = wgpu::TextureFormat::RGBA8Unorm;

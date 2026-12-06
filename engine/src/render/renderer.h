@@ -134,6 +134,45 @@ struct PostSettings
     float params[16] = {};
 };
 
+// A point light for lit 2D (screen space, virtual px).
+struct PointLight2D
+{
+    Vec2 position;
+    float height = 24; // above the picture plane, px: low lights graze, high ones fall straight on
+    float radius = 120;
+    GamicColor color{1, 1, 1, 1}; // rgb times a (intensity)
+};
+
+// The light lit 2D quads are shaded with (end_lit_2d). Directions are in screen space: +x right, +y down,
+// +z out of the screen toward the viewer.
+struct Light2D
+{
+    Vec3 sun_toward{-0.35f, -0.6f, 0.72f};   // toward the sun (normalised by the renderer)
+    GamicColor sun{0.55f, 0.5f, 0.42f, 1};   // rgb times a
+    GamicColor sky{0.6f, 0.62f, 0.62f, 1};   // ambient on surfaces facing up
+    GamicColor ground{0.42f, 0.4f, 0.4f, 1}; // ambient on surfaces facing down
+    GamicColor haze{0, 0, 0, 0};             // rgb: the air's colour; a: its share at plane 1
+    float emissive_gain = 1.5f;              // glow maps' brightness (over 1 blooms)
+    float bloom_strength = 0;                // 0: the frame's PostProcess bloom stands
+    float bloom_threshold = 1;
+    std::vector<PointLight2D> points;   // up to kMaxPointLights2D are used
+    std::vector<uint32_t> palette;      // 0xRRGGBB; not empty: the lit frame is snapped to these colours
+    GamicColor far_ambient{1, 1, 1, 0}; // rgb: the ambient's tint at plane 1 (a 0: none)
+    GamicColor rim{0, 0, 0, 0};         // rgb times a: light on the silhouette edges that face the sun
+    float rim_width = 0;                // px
+    float shadow = 0;       // 0..1: the share of the sun a nearer surface of the play plane blocks
+    float shadow_reach = 0; // px a shadow is thrown per unit of depth between caster and receiver
+    float glow_spill = 0;   // how much glow lights what is near it
+    float spill_radius = 0; // px
+    float dapple = 0;       // 0..1: how much the sun is broken into patches (leaves overhead)
+    float dapple_scale = 0; // px across a patch
+    Vec2 world_origin;      // the world position of the screen's top-left: the patches stay on the world
+    float time = 0;         // seconds: the patches' drift and the wind
+    float dither = 0;       // ordered dither's amplitude per art pixel, before the palette snap
+    int view = 0;           // GamicLitView: 0 = the lit frame; else one input of the light, unsnapped
+};
+constexpr uint32_t kMaxPointLights2D = 32;
+
 // Retained UI vertex (RmlUi layout: position, premultiplied RGBA8, uv).
 struct UiVertex
 {
@@ -251,6 +290,22 @@ public:
                           BlendMode blend, bool linear = true);
     // Queues text in the built-in bitmap font; scale 1 is 8 px per character.
     void draw_text(Vec2 pos, float scale, GamicColor color, const char* text);
+    // ---- lit 2D: screen quads queued between begin_lit_2d and end_lit_2d are drawn into a G-buffer (colour,
+    // normal + occlusion, glow, plane) at the virtual resolution and lit in one pass into the HDR scene, so
+    // bloom and the composite (with the palette snap) see them; screen quads after end_lit_2d and the UI
+    // draw on top, unlit.
+    // Starts the lit section of this frame's screen quads.
+    void begin_lit_2d();
+    // The plane (0 = the play plane, 1 = the farthest; the haze share and how little point lights reach),
+    // how much light the next quads take (1 = lit, 0 = their colour as it is), their depth in the play plane
+    // (0 = nearest; a nearer surface throws a shadow on a farther one) and how far, px, their swaying pixels
+    // move in the wind.
+    void set_lit_layer(float plane, float lit, float depth, float sway);
+    // Ends the lit section and sets the light it is shaded with.
+    void end_lit_2d(const Light2D& light);
+    // The normal map (rg: x, y of the normal, 0.5 = 0, +y down; b: occlusion, 1 = none) and glow map (rgb)
+    // drawn with a texture in lit 2D; 0 = flat and facing the viewer / no glow.
+    void set_texture_maps(uint32_t texture, uint32_t normal, uint32_t emissive);
     // Retained UI geometry (RmlUi): drawn after screen quads, premultiplied alpha, optional
     // transform/scissor.
     // Uploads geometry RmlUi will draw many times; returns its handle.
@@ -310,6 +365,35 @@ private:
         bool linear;
         uint32_t first_quad;
         uint32_t quad_count;
+    };
+    // A lit 2D quad corner: screen position, uv, colour, and its layer (plane, lit, mirrored x, mirrored y)
+    struct LitVertex
+    {
+        float x;
+        float y;
+        float u;
+        float v;
+        uint32_t rgba;
+        float plane;
+        float lit;
+        float flip_x; // -1 when the texture is drawn mirrored: its normals' x turn over
+        float flip_y;
+        float depth; // in the play plane, 0 = nearest
+        float sway;  // px the swaying pixels move
+        float time;  // seconds (the wind), set when the frame is drawn
+        float unused;
+    };
+    struct LitBatch
+    {
+        uint32_t texture;
+        bool additive;
+        uint32_t first_quad;
+        uint32_t quad_count;
+    };
+    struct TextureMaps
+    {
+        uint32_t normal = 0;
+        uint32_t emissive = 0;
     };
     struct SpriteCmd
     {
@@ -381,6 +465,9 @@ private:
         wgpu::RenderPipeline downsample;
         wgpu::RenderPipeline upsample;
         wgpu::RenderPipeline composite;
+        wgpu::RenderPipeline lit_alpha; // lit 2D quads into the G-buffer
+        wgpu::RenderPipeline lit_add;   // additive lit 2D quads: glow only
+        wgpu::RenderPipeline lit_resolve;
     };
     struct UiGeometry
     {
@@ -461,6 +548,7 @@ private:
         wgpu::ShaderModule blit;
         wgpu::ShaderModule post;
         wgpu::ShaderModule ui;
+        wgpu::ShaderModule lit2d;
     };
     bool compile_engine_shaders(EngineShaders& shaders, std::string& message);
     void create_scene_pipelines(const EngineShaders& shaders, Pipelines& pipelines);
@@ -519,6 +607,15 @@ private:
                     uint64_t offset, uint64_t bytes, uint32_t camera_offset,
                     const wgpu::RenderPipeline& alpha, const wgpu::RenderPipeline& additive);
     void draw_ui(const wgpu::RenderPassEncoder& pass);
+    // renderer_lit2d.cpp: lit 2D's targets, layouts, pipelines, passes and the palette's lookup table
+    void create_lit_layouts();
+    void create_lit_targets();
+    void create_lit_defaults();
+    void create_lit_pipelines(const EngineShaders& shaders, Pipelines& pipelines);
+    void push_lit_quad(uint32_t texture, BlendMode blend, const SpriteVertex corners[4]);
+    void draw_lit_pass(const wgpu::CommandEncoder& encoder); // G-buffer, then light into the scene target
+    void update_palette_lut();                               // rebuilds lut_ when the palette changed
+    const wgpu::BindGroup& lit_group(uint32_t texture);
     void run_post(const wgpu::CommandEncoder& encoder);
     std::vector<PostPass> post_passes(bool post_material, std::vector<uint8_t>& uniforms);
     void run_post_material(const wgpu::CommandEncoder& encoder);
@@ -527,6 +624,30 @@ private:
                  uint32_t height);
     bool write_screenshot(const std::string& path);
     bool write_window_capture(const WindowCapture& capture);
+
+    bool lit_open_ = false;  // between begin_lit_2d and end_lit_2d
+    bool lit_frame_ = false; // end_lit_2d was called this frame
+    float lit_plane_ = 0;
+    float lit_amount_ = 1;
+    float lit_depth_ = 0.5f;
+    float lit_sway_ = 0;
+    Light2D light2d_;
+    std::vector<LitVertex> lit_vertices_;
+    std::vector<LitBatch> lit_batches_;
+    std::vector<TextureMaps> texture_maps_;   // by texture id
+    std::vector<wgpu::BindGroup> lit_groups_; // by texture id: colour + its maps (rebuilt when they change)
+    wgpu::Buffer lit_vertex_buffer_;
+    uint64_t lit_vertex_capacity_ = 0;
+    wgpu::Buffer lit_uniforms_;
+    wgpu::BindGroupLayout bgl_lit_tex_, bgl_lit_resolve_;
+    wgpu::Texture g_albedo_, g_normal_, g_emissive_, g_params_;
+    wgpu::TextureView g_albedo_view_, g_normal_view_, g_emissive_view_, g_params_view_;
+    wgpu::Texture flat_normal_, no_glow_; // what a texture without maps is drawn with
+    wgpu::TextureView flat_normal_view_, no_glow_view_;
+    wgpu::Texture lut_; // the palette's nearest colours: 32 x 32 x 32 laid out as 1024 x 32
+    wgpu::TextureView lut_view_;
+    std::vector<uint32_t> lut_palette_; // the palette lut_ was built from
+    bool snap_ = false;                 // this frame's composite snaps to the palette
 
     int width_ = 1280;
     int height_ = 720;

@@ -46,6 +46,7 @@ add_library(gamic_engine STATIC
     src/render/renderer.cpp
     src/render/renderer_device.cpp
     src/render/renderer_resources.cpp
+    src/render/renderer_lit2d.cpp
     src/render/renderer_pipelines.cpp
     src/render/renderer_submit.cpp
     src/render/third_party_impl.cpp

@@ -1,0 +1,8 @@
+{
+  "game": "testbed",
+  "description": "Lit 2D: balls with a sphere normal map and a glow map, lit by a sun, a sky/ground ambient and a red point light; the right ball is drawn mirrored; a far one is hazed; the frame is snapped to a palette; an unlit label is drawn on top.",
+  "entities": [
+    { "name": "camera", "components": { "Transform": { "position": [0, 5, 12], "rotation": { "euler": [-18, 0, 0] } }, "Camera": {} } },
+    { "name": "lit_2d_demo", "components": { "Transform": {} } }
+  ]
+}

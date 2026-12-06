@@ -447,6 +447,66 @@ void api_draw_quad(const GamicVec2* corners, const GamicVec2* uvs, GamicColor co
                                        (flags & GAMIC_QUAD_ADDITIVE) ? BlendMode::Additive : BlendMode::Alpha,
                                        (flags & GAMIC_QUAD_NEAREST) == 0);
 }
+void api_lit_begin()
+{
+    if (g_app->in_render())
+    {
+        g_app->renderer().begin_lit_2d();
+    }
+}
+void api_lit_layer(float plane, float lit, float depth, float sway)
+{
+    if (g_app->in_render())
+    {
+        g_app->renderer().set_lit_layer(plane, lit, depth, sway);
+    }
+}
+void api_lit_end(const GamicLight2D* light)
+{
+    if (!g_app->in_render())
+    {
+        return;
+    }
+    Light2D out;
+    if (light)
+    {
+        out.sun_toward = light->sun_toward;
+        out.sun = light->sun;
+        out.sky = light->sky;
+        out.ground = light->ground;
+        out.haze = light->haze;
+        out.emissive_gain = light->emissive_gain;
+        out.bloom_strength = light->bloom_strength;
+        out.bloom_threshold = light->bloom_threshold;
+        for (uint32_t index = 0; light->points && index < light->point_count; index++)
+        {
+            const GamicPointLight2D& point = light->points[index];
+            out.points.push_back({point.position, point.height, point.radius, point.color});
+        }
+        if (light->palette)
+        {
+            out.palette.assign(light->palette, light->palette + light->palette_count);
+        }
+        out.far_ambient = light->far_ambient;
+        out.rim = light->rim;
+        out.rim_width = light->rim_width;
+        out.shadow = light->shadow;
+        out.shadow_reach = light->shadow_reach;
+        out.glow_spill = light->glow_spill;
+        out.spill_radius = light->spill_radius;
+        out.dapple = light->dapple;
+        out.dapple_scale = light->dapple_scale;
+        out.world_origin = Vec2(light->world_origin);
+        out.time = light->time;
+        out.dither = light->dither;
+        out.view = std::clamp(light->view, 0, GAMIC_LIT_VIEWS - 1);
+    }
+    g_app->renderer().end_lit_2d(out);
+}
+void api_set_texture_maps(GamicTexture texture, GamicTexture normal, GamicTexture emissive)
+{
+    g_app->renderer().set_texture_maps(texture.id, normal.id, emissive.id);
+}
 void api_particle_burst(GamicEntity emitter, GamicVec3 origin, uint32_t count, GamicColor color)
 {
     if (g_app->in_render())
@@ -592,6 +652,10 @@ void fill_world_api(GamicEngineAPI& api)
     api.texture_size = api_texture_size;
     api.create_texture = api_create_texture;
     api.update_texture = api_update_texture;
+    api.lit_begin = api_lit_begin;
+    api.lit_layer = api_lit_layer;
+    api.lit_end = api_lit_end;
+    api.set_texture_maps = api_set_texture_maps;
     api.local_time = api_local_time;
     api.language = api_language;
     api.set_language = api_set_language;

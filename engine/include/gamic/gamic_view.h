@@ -95,6 +95,17 @@ public:
         const GamicVec2 points[4] = {corners[0], corners[1], corners[2], corners[3]};
         api_->draw_quad(points, nullptr, color, tex, quad_flags(additive, nearest));
     }
+    // Lit 2D (game_api.h lit_begin): quads drawn between lit_begin and lit_end are lit together; the HUD
+    // goes after lit_end.
+    void lit_begin() const { api_->lit_begin(); }
+    // The layer of the next lit quads: plane (0 = play plane, 1 = farthest), how lit (1 = lit, 0 = as is),
+    // depth in the play plane (0 = nearest; nearer surfaces shadow farther ones) and wind sway, px.
+    void lit_layer(float plane, float lit = 1, float depth = 0.5f, float sway = 0) const
+    {
+        api_->lit_layer(plane, lit, depth, sway);
+    }
+    // Ends the lit quads and lights them with `light`.
+    void lit_end(const GamicLight2D& light) const { api_->lit_end(&light); }
     // Text with the built-in debug font; pos: top-left in virtual px.
     void text(Vec2 pos, const char* str, float scale = 1.5f, GamicColor color = kWhite) const
     {

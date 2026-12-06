@@ -14,9 +14,9 @@ namespace gamic {
 namespace {
 
 const char* const kEngineShaders[] = {
-    "common.wgsl", "mesh.wgsl", "shadow.wgsl",   "sprite.wgsl",        "line.wgsl", "fx.wgsl",
-    "blit.wgsl",   "post.wgsl", "material.wgsl", "post_material.wgsl", "ui.wgsl",   "material_skinned.wgsl",
-    "shadows.wgsl"};
+    "common.wgsl",  "mesh.wgsl", "shadow.wgsl",   "sprite.wgsl",        "line.wgsl", "fx.wgsl",
+    "blit.wgsl",    "post.wgsl", "material.wgsl", "post_material.wgsl", "ui.wgsl",   "material_skinned.wgsl",
+    "shadows.wgsl", "lit2d.wgsl"};
 
 int count_lines(const std::string& text)
 {
@@ -358,7 +358,8 @@ bool Renderer::compile_engine_shaders(EngineShaders& shaders, std::string& messa
         {"mesh.wgsl", &EngineShaders::mesh},     {"shadow.wgsl", &EngineShaders::shadow},
         {"sprite.wgsl", &EngineShaders::sprite}, {"line.wgsl", &EngineShaders::line},
         {"fx.wgsl", &EngineShaders::fx},         {"blit.wgsl", &EngineShaders::blit},
-        {"post.wgsl", &EngineShaders::post},     {"ui.wgsl", &EngineShaders::ui}};
+        {"post.wgsl", &EngineShaders::post},     {"ui.wgsl", &EngineShaders::ui},
+        {"lit2d.wgsl", &EngineShaders::lit2d}};
     for (const auto& [name, module] : files)
     {
         const std::string source = load_shader_source(name, &message);
@@ -390,6 +391,7 @@ bool Renderer::build_pipelines(std::string* error)
     Pipelines pipelines;
     create_scene_pipelines(shaders, pipelines);
     create_screen_pipelines(shaders, pipelines);
+    create_lit_pipelines(shaders, pipelines);
     if (!pop_errors(message))
     {
         if (error)

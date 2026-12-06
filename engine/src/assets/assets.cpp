@@ -305,6 +305,81 @@ uint32_t Assets::reserve_texture(const std::string& name)
     return textures_.add(name);
 }
 
+uint32_t Assets::create_texture(const std::string& name, const uint8_t* rgba, int width, int height,
+                                std::string* error)
+{
+    const std::string path = "gen:" + name;
+    if (name.empty() || width <= 0 || height <= 0 || width > 8192 || height > 8192)
+    {
+        const std::string problem = "create_texture \"" + name +
+                                    "\": need a name and a size of 1..8192 px (got " + std::to_string(width) +
+                                    "x" + std::to_string(height) + ")";
+        GAMIC_ERROR("assets", "%s", problem.c_str());
+        if (error)
+        {
+            *error = problem;
+        }
+        return 0;
+    }
+    uint32_t id = 0;
+    if (auto it = textures_.ids.find(path); it != textures_.ids.end())
+    {
+        id = it->second;
+    }
+    else
+    {
+        textures_.failures.erase(path);
+        id = textures_.add(path);
+    }
+    std::vector<uint8_t> blank;
+    if (!rgba)
+    {
+        blank.assign(size_t(width) * size_t(height) * 4, 0);
+        rgba = blank.data();
+    }
+    renderer_.set_texture(id, rgba, width, height);
+    if (texture_sizes_.size() <= id)
+    {
+        texture_sizes_.resize(id + 1, Vec2{0, 0});
+    }
+    texture_sizes_[id] = Vec2{static_cast<float>(width), static_cast<float>(height)};
+    if (created_textures_.size() <= id)
+    {
+        created_textures_.resize(id + 1, false);
+    }
+    created_textures_[id] = true;
+    return id;
+}
+
+bool Assets::update_texture(uint32_t id, int x, int y, int width, int height, const uint8_t* rgba,
+                            std::string* error)
+{
+    std::string problem;
+    if (id >= created_textures_.size() || !created_textures_[id])
+    {
+        problem = "update_texture: texture " + std::to_string(id) + " was not made by create_texture";
+    }
+    else if (!rgba || width <= 0 || height <= 0 || x < 0 || y < 0 ||
+             float(x + width) > texture_sizes_[id].x || float(y + height) > texture_sizes_[id].y)
+    {
+        problem = "update_texture \"" + textures_.paths[id] + "\": rectangle " + std::to_string(x) + "," +
+                  std::to_string(y) + " " + std::to_string(width) + "x" + std::to_string(height) +
+                  " is empty or outside the texture (" + std::to_string(int(texture_sizes_[id].x)) + "x" +
+                  std::to_string(int(texture_sizes_[id].y)) + ")";
+    }
+    if (!problem.empty())
+    {
+        GAMIC_ERROR("assets", "%s", problem.c_str());
+        if (error)
+        {
+            *error = problem;
+        }
+        return false;
+    }
+    renderer_.update_texture(id, x, y, width, height, rgba, uint32_t(width) * 4);
+    return true;
+}
+
 uint32_t Assets::create_mesh(const std::string& name, const MeshData& data, std::string* error)
 {
     const std::string path = "gen:" + name;

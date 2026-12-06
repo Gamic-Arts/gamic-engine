@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 32u
+#define GAMIC_ENGINE_API_VERSION 33u
 #define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
 #define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
@@ -464,6 +464,15 @@ extern "C"
         // files): copies up to cap bytes, returns the size (0 = none). Save import; scenarios:
         // services.app_files.
         uint32_t (*read_app_file)(const char* name, void* out, uint32_t cap);
+        // Textures painted at runtime (maps, minimaps, generated art): create_texture registers (or replaces)
+        // "gen:<name>" from width x height RGBA8 pixels (null: transparent) and returns it ({0} on bad
+        // arguments, logged); load_texture("gen:<name>") finds it again. update_texture re-uploads a
+        // rectangle of it (rgba: width x height pixels, tightly packed); false if the texture was not created
+        // this way or the rectangle is outside it. Created textures survive hot reload and reset.
+        GamicTexture (*create_texture)(const char* name, const uint8_t* rgba, uint32_t width,
+                                       uint32_t height);
+        bool (*update_texture)(GamicTexture texture, int32_t x, int32_t y, uint32_t width, uint32_t height,
+                               const uint8_t* rgba);
     } GamicEngineAPI;
 
     // ---- Game -> engine exports -------------------------------------------------------------------

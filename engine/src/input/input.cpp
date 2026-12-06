@@ -8,6 +8,7 @@
 #include <SDL3/SDL_keyboard.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <fstream>
 
 namespace gamic {
@@ -129,6 +130,18 @@ bool ActionMap::load_file(const std::string& path, std::string* error)
         return false;
     }
     return load_json(doc, error);
+}
+
+bool ActionMap::binds_code(int code) const
+{
+    for (const std::vector<int>& codes : scancodes_)
+    {
+        if (std::find(codes.begin(), codes.end(), code) != codes.end())
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 int ActionMap::index_of(GamicActionId id) const

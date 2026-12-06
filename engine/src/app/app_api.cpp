@@ -42,6 +42,15 @@ GamicVec2 api_texture_size(GamicTexture t)
 {
     return g_app->assets().texture_size(t.id);
 }
+GamicTexture api_create_texture(const char* name, const uint8_t* rgba, uint32_t width, uint32_t height)
+{
+    return {g_app->assets().create_texture(name ? name : "", rgba, int(width), int(height))};
+}
+bool api_update_texture(GamicTexture texture, int32_t x, int32_t y, uint32_t width, uint32_t height,
+                        const uint8_t* rgba)
+{
+    return g_app->assets().update_texture(texture.id, x, y, int(width), int(height), rgba);
+}
 void api_local_time(GamicLocalTime* out)
 {
     if (out)
@@ -581,6 +590,8 @@ void fill_world_api(GamicEngineAPI& api)
     api.load_texture = api_load_texture;
     api.load_mesh = api_load_mesh;
     api.texture_size = api_texture_size;
+    api.create_texture = api_create_texture;
+    api.update_texture = api_update_texture;
     api.local_time = api_local_time;
     api.language = api_language;
     api.set_language = api_set_language;

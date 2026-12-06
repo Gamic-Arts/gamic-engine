@@ -236,7 +236,8 @@ General:
 Exit codes: 0 ok, 1 scenario expectation failed, 2 setup/usage error, 3 game crashed.
 
 Window hotkeys: F1 inspector, F2 fly camera (RMB look, WASD/QE move), F3 physics debug,
-                F5 reload game, F6 reset state, F12 screenshot, P pause, . step one tick, Esc quit.
+                F5 reload game, F6 reset state, F12 screenshot, P pause, . step one tick,
+                Esc quit (when the game binds no action to Escape).
 )";
 }
 

@@ -1,0 +1,8 @@
+{
+  "game": "testbed",
+  "description": "A texture painted from code: create_texture makes a 16x16 grey checker, update_texture turns its top-left quarter red.",
+  "entities": [
+    { "name": "camera", "components": { "Transform": { "position": [0, 5, 12], "rotation": { "euler": [-18, 0, 0] } }, "Camera": {} } },
+    { "name": "painted_texture_demo", "components": { "Transform": {} } }
+  ]
+}

@@ -10,6 +10,7 @@
 
 #include <gamic/game.h>
 
+#include <SDL3/SDL_scancode.h>
 #include <nlohmann/json.hpp>
 
 #include <cstring>
@@ -44,6 +45,9 @@ TEST_CASE("action map loads and rejects bad configs")
     CHECK(map.index_of(gamic::action_id("jump")) >= 0);
     CHECK(map.index_of_name("left") >= 0);
     CHECK(map.index_of_name("nope") == -1);
+    CHECK(map.binds_code(SDL_SCANCODE_SPACE));
+    CHECK(map.binds_code(SDL_SCANCODE_LEFT));
+    CHECK_FALSE(map.binds_code(SDL_SCANCODE_ESCAPE)); // the dev hotkey quits only when no action has Escape
 
     CHECK_FALSE(map.load_json(json::parse(R"({"actions":{"jump":["NotAKey"]}})"), &err));
     CHECK(err.find("NotAKey") != std::string::npos);

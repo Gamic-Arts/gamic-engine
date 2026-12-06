@@ -38,6 +38,9 @@ public:
     // Whether some action binds "Gesture:Back".
     bool uses_back_gesture() const { return uses_back_; }
 
+    // Whether some action binds this code (an SDL scancode, pad code or gesture code).
+    bool binds_code(int code) const;
+
 private:
     bool parse_binding(const std::string& action, const std::string& key, std::vector<int>& codes,
                        std::string* error);

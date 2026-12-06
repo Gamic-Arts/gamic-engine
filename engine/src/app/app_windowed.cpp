@@ -405,7 +405,8 @@ void App::handle_mouse_state(const SDL_Event& event)
     }
 }
 
-// Escape quits, P pauses, . steps one tick, F1 inspector, F2 fly camera, F3 physics shapes, F5 reload the
+// Escape quits (unless the game binds Escape to an action: then it is the game's, and closing the window
+// quits), P pauses, . steps one tick, F1 inspector, F2 fly camera, F3 physics shapes, F5 reload the
 // game, F6 reset its state, F12 screenshot. Not in shipping builds.
 void App::handle_dev_hotkey([[maybe_unused]] int scancode)
 {
@@ -413,7 +414,10 @@ void App::handle_dev_hotkey([[maybe_unused]] int scancode)
     switch (scancode)
     {
     case SDL_SCANCODE_ESCAPE:
-        quit_ = true;
+        if (!action_map_.binds_code(SDL_SCANCODE_ESCAPE))
+        {
+            quit_ = true;
+        }
         break;
     case SDL_SCANCODE_P:
         paused_ = !paused_;

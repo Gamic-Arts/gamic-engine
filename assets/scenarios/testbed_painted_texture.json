@@ -1,0 +1,9 @@
+{
+  "description": "Textures painted at runtime (create_texture, then update_texture on part of it): a 16x16 checker drawn at 16x, its top-left quarter repainted red on tick 2 (golden image).",
+  "game": "testbed",
+  "scene": "scenes/testbed_painted_texture.json",
+  "frames": 5,
+  "screenshots": [
+    { "frame": 4, "path": "out/testbed_painted_texture/painted.png", "golden": "tests/golden/testbed_painted_texture/painted.png" }
+  ]
+}

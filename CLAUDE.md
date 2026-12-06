@@ -135,7 +135,7 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   when the exact moment matters (judging, swipes); `pressed`/`down` otherwise.
 - **Look**: materials (game WGSL + JSON render state), `MeshRenderer.order/params`, `PostProcess` (bloom,
   sRGB, post shader), `ParticleEmitter`, `Trail`, meshes from code (`gamic/meshes.h` + `g.create_mesh`),
-  screen quads and TrueType text in render (`v.image(..., nearest = true)` / `GAMIC_QUAD_NEAREST`: pixel art scaled up stays
+  textures painted from code (`g.create_texture(name, w, h, rgba)`, `g.update_texture` a rectangle: maps, minimaps; `testbed_painted_texture`), screen quads and TrueType text in render (`v.image(..., nearest = true)` / `GAMIC_QUAD_NEAREST`: pixel art scaled up stays
   hard-edged; the default is linear, for glows). Read docs/MATERIALS.md before writing shaders.
 - **Platform**: `g.open_file_dialog("Audio", "mp3;wav;flac")` + `g.take_picked_file()` (also files dropped
   on the window; scenarios: `{"frame": N, "pick_file": "path"}`), `g.save/load(name, pod)` (headless:

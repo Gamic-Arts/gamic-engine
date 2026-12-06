@@ -135,6 +135,7 @@ struct Testbed
             rewards++;
         }
         update_effects_demo(g);
+        update_painted_demo(g);
         if (GamicMouse mouse = g.input.mouse(); mouse.buttons & 2u)
         {
             mouse_x += mouse.delta.x;
@@ -561,6 +562,13 @@ struct Testbed
             v.image(player, {938, 200}, {192, 192}, {0, 0}, {1, 1}, kWhite, false, true);
             return;
         }
+        if (v.find("painted_texture_demo"))
+        {
+            // scenes/testbed_painted_texture.json: the texture painted in update, at 16x, hard-edged
+            v.image(v.texture("gen:painted_demo"), {512, 232}, {256, 256}, {0, 0}, {1, 1}, kWhite, false,
+                    true);
+            return;
+        }
         if (v.find("pixel_demo"))
         {
             // scenes/testbed_pixel.json: TrueType at a pixel size (crisp with "pixel_text")
@@ -574,6 +582,42 @@ struct Testbed
             return;
         }
         hud(v.ui(style));
+    }
+
+    // scenes/testbed_painted_texture.json: a texture made from code (a 16x16 checker on the first tick), then
+    // repainted in part (its top-left quarter turns red on tick 2).
+    static void update_painted_demo(Game& g)
+    {
+        if (!g.find("painted_texture_demo"))
+        {
+            return;
+        }
+        if (g.tick == 0)
+        {
+            uint8_t pixels[16 * 16 * 4];
+            for (int index = 0; index < 16 * 16; index++)
+            {
+                const bool light = ((index % 16) / 4 + (index / 16) / 4) % 2 == 0;
+                const uint8_t shade = light ? 230 : 40;
+                pixels[index * 4 + 0] = shade;
+                pixels[index * 4 + 1] = shade;
+                pixels[index * 4 + 2] = shade;
+                pixels[index * 4 + 3] = 255;
+            }
+            g.create_texture("painted_demo", 16, 16, pixels);
+        }
+        if (g.tick == 2)
+        {
+            uint8_t red[8 * 8 * 4];
+            for (int index = 0; index < 8 * 8; index++)
+            {
+                red[index * 4 + 0] = 220;
+                red[index * 4 + 1] = 40;
+                red[index * 4 + 2] = 40;
+                red[index * 4 + 3] = 255;
+            }
+            g.update_texture(g.texture("gen:painted_demo"), 0, 0, 8, 8, red);
+        }
     }
 
     // scenes/testbed_fx.json: the orb circles (its Trail follows) and sparks burst from it every 10 ticks.

@@ -90,6 +90,19 @@ public:
     GamicTexture texture(const char* path) const { return api_->load_texture(path); }
     // A texture's size in pixels; {0, 0} if unknown.
     Vec2 texture_size(GamicTexture tex) const { return api_->texture_size(tex); }
+    // A texture painted at runtime ("gen:<name>", pixels_wide x pixels_high RGBA8; null: transparent); see
+    // game_api.h.
+    GamicTexture create_texture(const char* name, uint32_t pixels_wide, uint32_t pixels_high,
+                                const uint8_t* rgba = nullptr) const
+    {
+        return api_->create_texture(name, rgba, pixels_wide, pixels_high);
+    }
+    // Re-uploads a rectangle of a created texture (rgba: pixels_wide x pixels_high pixels, tightly packed).
+    bool update_texture(GamicTexture tex, int32_t x, int32_t y, uint32_t pixels_wide, uint32_t pixels_high,
+                        const uint8_t* rgba) const
+    {
+        return api_->update_texture(tex, x, y, pixels_wide, pixels_high, rgba);
+    }
     // A model (glTF), or "builtin:cube|sphere|plane|capsule".
     GamicMesh mesh(const char* path) const { return api_->load_mesh(path); }
     GamicSound sound(const char* path) const { return api_->load_sound(path); }

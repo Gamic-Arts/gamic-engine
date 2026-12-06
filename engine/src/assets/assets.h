@@ -42,6 +42,14 @@ public:
     }
     // --validate loads scenes without running the game, so "gen:" meshes are accepted as placeholders.
     void set_placeholder_generated_meshes(bool enabled) { placeholder_gen_ = enabled; }
+    // Registers (or replaces) "gen:<name>" as a texture of width x height RGBA8 pixels (null: transparent);
+    // returns its id, or 0 with an error.
+    uint32_t create_texture(const std::string& name, const uint8_t* rgba, int width, int height,
+                            std::string* error = nullptr);
+    // Re-uploads a rectangle of a created texture (rgba: width x height pixels, tightly packed). False, with
+    // an error, when the id is not a created texture or the rectangle is outside it.
+    bool update_texture(uint32_t id, int x, int y, int width, int height, const uint8_t* rgba,
+                        std::string* error = nullptr);
     // Registers (or replaces) "gen:<name>" with runtime geometry; returns its id or 0 with an error.
     uint32_t create_mesh(const std::string& name, const MeshData& data, std::string* error = nullptr);
 
@@ -92,6 +100,7 @@ private:
     Table sounds_;
     Table materials_;
     std::vector<Vec2> texture_sizes_{Vec2{0, 0}};
+    std::vector<bool> created_textures_{false}; // index = texture id: made by create_texture
     bool placeholder_gen_ = false;
     std::vector<std::string> sound_full_paths_{""};
     std::map<uint32_t, std::unique_ptr<Skeleton>> skeletons_;

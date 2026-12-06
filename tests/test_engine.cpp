@@ -52,6 +52,16 @@ TEST_CASE("action map loads and rejects bad configs")
     CHECK_FALSE(map.load_json(json::parse(R"({"actions":{"jump":["NotAKey"]}})"), &err));
     CHECK(err.find("NotAKey") != std::string::npos);
     CHECK_FALSE(map.load_json(json::parse(R"({"nope":{}})"), &err));
+
+    // mouse buttons bind like keys
+    REQUIRE(map.load_json(json::parse(R"({"actions":{"attack":["J","Mouse:Left"],"heavy":["Mouse:Right"]}})"),
+                          &err));
+    CHECK(map.binds_code(gamic::kMouseCodeBase));
+    CHECK(map.binds_code(gamic::kMouseCodeBase + 1));
+    CHECK_FALSE(map.binds_code(gamic::kMouseCodeBase + 2));
+    CHECK(gamic::is_mouse_code(map.scancodes(map.index_of_name("attack")).back()));
+    CHECK_FALSE(map.load_json(json::parse(R"({"actions":{"attack":["Mouse:Fourth"]}})"), &err));
+    CHECK(err.find("Mouse:Left") != std::string::npos);
 }
 
 TEST_CASE("action state edge detection")

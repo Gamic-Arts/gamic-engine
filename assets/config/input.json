@@ -9,6 +9,8 @@
     "jump":       ["Space", "Pad:A"],
     "music":      ["M"],
     "music_seek": ["N"],
-    "back":       ["Backspace", "Gesture:Back"]
+    "back":       ["Backspace", "Gesture:Back"],
+    "fire":       ["Mouse:Left"],
+    "alt_fire":   ["Mouse:Right", "Mouse:Middle"]
   }
 }

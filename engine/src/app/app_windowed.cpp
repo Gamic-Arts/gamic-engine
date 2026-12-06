@@ -35,19 +35,19 @@ bool on_lifecycle_event(void* flag, SDL_Event* event)
     return true;
 }
 
-// GamicMouse.buttons bit for an SDL mouse button (0 for the others).
-uint32_t mouse_button_bit(uint8_t button)
+// GamicMouse.buttons bit index of an SDL mouse button (-1 for the others).
+int mouse_button_index(uint8_t button)
 {
     switch (button)
     {
     case SDL_BUTTON_LEFT:
-        return 1u;
+        return 0;
     case SDL_BUTTON_RIGHT:
-        return 2u;
+        return 1;
     case SDL_BUTTON_MIDDLE:
-        return 4u;
+        return 2;
     default:
-        return 0u;
+        return -1;
     }
 }
 
@@ -226,7 +226,7 @@ void App::handle_event(const SDL_Event& event)
     handle_pointer_event(event, time);
     handle_key_event(event, time);
     handle_gamepad_event(event, time);
-    handle_mouse_state(event);
+    handle_mouse_state(event, time);
 }
 
 // Typing into a focused UI text field.
@@ -373,8 +373,9 @@ void App::handle_gamepad_event(const SDL_Event& event, double time)
     }
 }
 
-// The raw mouse for the game (motion, wheel, buttons) and the fly camera's look.
-void App::handle_mouse_state(const SDL_Event& event)
+// The raw mouse for the game (motion, wheel, buttons, and the actions bound to them) and the fly camera's
+// look.
+void App::handle_mouse_state(const SDL_Event& event, double time)
 {
     if (event.type == SDL_EVENT_MOUSE_MOTION && !fly_cam_ && event.motion.which != kTouchMouse)
     {
@@ -388,14 +389,13 @@ void App::handle_mouse_state(const SDL_Event& event)
     if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
         event.button.which != kTouchMouse)
     {
-        const uint32_t bit = mouse_button_bit(event.button.button);
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !inspector_.wants_mouse())
+        const int button = mouse_button_index(event.button.button);
+        const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        const bool held = button >= 0 && (mouse_acc_.buttons & (1u << button)) != 0;
+        // a press the inspector takes is not the game's; a release only of a button the game saw go down
+        if (button >= 0 && ((down && !inspector_.wants_mouse()) || (!down && held)))
         {
-            mouse_acc_.buttons |= bit;
-        }
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            mouse_acc_.buttons &= ~bit;
+            mouse_button(button, down, time);
         }
     }
     if (event.type == SDL_EVENT_MOUSE_MOTION && fly_cam_ && (event.motion.state & SDL_BUTTON_RMASK))

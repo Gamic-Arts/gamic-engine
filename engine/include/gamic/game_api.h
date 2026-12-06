@@ -97,7 +97,9 @@ extern "C"
     } GamicPointer;
 
     // The mouse beyond the pointer: movement this tick (window px, even at the screen edge), wheel steps
-    // this tick (+ = away from the user), and held buttons (bit 0 left, 1 right, 2 middle). For camera
+    // this tick (+ = away from the user), and held buttons (bit 0 left, 1 right, 2 middle; a click that went
+    // down and up since the last tick counts as held for this one). Buttons also press actions bound to
+    // "Mouse:Left" / "Mouse:Right" / "Mouse:Middle" in input.json. For camera
     // orbit/zoom: right-drag, wheel. Scenarios: {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}.
     typedef struct GamicMouse
     {

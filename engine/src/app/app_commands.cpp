@@ -418,6 +418,7 @@ struct DebugCommands
             {
                 app.push_pointer_event(app.pointer_raw_ ? GAMIC_POINTER_DOWN : GAMIC_POINTER_UP, 0,
                                        app.pointer_pos_, now);
+                app.mouse_button(0, app.pointer_raw_, now); // the pointer's button is the left one
             }
         }
         else if (app.pointer_raw_)

@@ -148,6 +148,10 @@ bool parse_mouse(const json& entry, ScenarioInput& input, std::string* error)
     {
         input.right = entry["right"].get<bool>() ? 1 : 0;
     }
+    if (entry.contains("middle"))
+    {
+        input.middle = entry["middle"].get<bool>() ? 1 : 0;
+    }
     return true;
 }
 
@@ -210,7 +214,8 @@ bool parse_special_input(const json& entry, ScenarioInput& input, bool& handled,
 {
     handled = true;
     input.has_pointer = true;
-    if (entry.contains("mouse") || entry.contains("wheel") || entry.contains("right"))
+    if (entry.contains("mouse") || entry.contains("wheel") || entry.contains("right") ||
+        entry.contains("middle"))
     {
         return parse_mouse(entry, input, error);
     }

@@ -40,6 +40,20 @@ bool ActionMap::parse_binding(const std::string& action, const std::string& key,
         return fail(error,
                     "action \"" + action + "\": unknown gesture \"" + key + "\" (valid: Gesture:Back)");
     }
+    if (key.rfind("Mouse:", 0) == 0)
+    {
+        constexpr const char* kButtons[kMouseButtonCount] = {"Mouse:Left", "Mouse:Right", "Mouse:Middle"};
+        for (int button = 0; button < kMouseButtonCount; ++button)
+        {
+            if (key == kButtons[button])
+            {
+                codes.push_back(kMouseCodeBase + button);
+                return true;
+            }
+        }
+        return fail(error, "action \"" + action + "\": unknown mouse button \"" + key +
+                               "\" (valid: Mouse:Left, Mouse:Right, Mouse:Middle)");
+    }
     if (key.rfind("Pad:", 0) == 0)
     {
         const int code = pad_code(key);
@@ -56,7 +70,7 @@ bool ActionMap::parse_binding(const std::string& action, const std::string& key,
     {
         return fail(error, "action \"" + action + "\": unknown key name \"" + key +
                                "\" (use SDL scancode names, e.g. \"A\", \"Left\", \"Space\", or Pad:A, "
-                               "Pad:LeftStickUp..., or Gesture:Back)");
+                               "Pad:LeftStickUp..., Mouse:Left, Mouse:Right, Mouse:Middle, or Gesture:Back)");
     }
     codes.push_back(static_cast<int>(scancode));
     return true;

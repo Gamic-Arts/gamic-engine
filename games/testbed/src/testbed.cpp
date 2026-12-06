@@ -79,6 +79,8 @@ struct Testbed
     int shadows = -1;
     int plays = 0;             // "Play" clicks in the RmlUi menu (scenes/testbed_menu.json)
     int backs = 0;             // the "back" action (Escape, Gesture:Back: the edge swipe)
+    int fires = 0;             // "fire" presses (Mouse:Left), testbed_mouse_actions
+    int alt_fires = 0;         // "alt_fire" presses (Mouse:Right, Mouse:Middle)
     int rewards = 0;           // rewarded ads watched ("services" scenario)
     char cloud_value[16] = {}; // read back from the cloud store / an earlier version's file
     char legacy[32] = {};
@@ -130,6 +132,8 @@ struct Testbed
         {
             backs++;
         }
+        fires += g.input.pressed("fire") ? 1 : 0;
+        alt_fires += g.input.pressed("alt_fire") ? 1 : 0;
         if (g.ad_take_result(Game::Ad::Rewarded) == Game::AdResult::Rewarded)
         {
             rewards++;
@@ -788,8 +792,8 @@ struct Testbed
 };
 GAMIC_STATE(Testbed, clicks, jumps, sensor_hits, probe_distance, decoded_frames, music_time, beats, beat_tick,
             last_beat, popup, swipes, swipe_time, swipe_tick, jump_time, drag_start, drag_time, heard,
-            heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, backs,
-            rewards, cloud_value, legacy, volume, play_ticks, menu, typed, mouse_x, wheel, date, clock_hm,
-            day_number, weekday, device_lang, hello)
+            heard_alt, interim, listening, loudness, beeps, labels, tip_y, msaa, shadows, plays, backs, fires,
+            alt_fires, rewards, cloud_value, legacy, volume, play_ticks, menu, typed, mouse_x, wheel, date,
+            clock_hm, day_number, weekday, device_lang, hello)
 
 GAMIC_GAME(Testbed, "testbed", Walker, Counter, WsProbe)

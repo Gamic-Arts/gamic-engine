@@ -1,0 +1,103 @@
+{
+ "description": "Mouse buttons as action bindings (input.json \"Mouse:Left\" / \"Mouse:Right\" / \"Mouse:Middle\"): a mouse pointer press is the left button and presses testbed's fire once however long it is held; a click that goes down and up between two ticks still counts; a touch (finger 1) is not the mouse; the right and middle buttons press alt_fire.",
+ "game": "testbed",
+ "frames": 30,
+ "input": [
+  {
+   "frame": 2,
+   "pointer": [
+    100,
+    100
+   ],
+   "down": true
+  },
+  {
+   "frame": 6,
+   "pointer": [
+    100,
+    100
+   ],
+   "down": false
+  },
+  {
+   "frame": 8,
+   "pointer": [
+    120,
+    100
+   ],
+   "down": true
+  },
+  {
+   "frame": 8,
+   "pointer": [
+    120,
+    100
+   ],
+   "down": false
+  },
+  {
+   "frame": 10,
+   "pointer": [
+    140,
+    100
+   ],
+   "down": true,
+   "finger": 1
+  },
+  {
+   "frame": 11,
+   "pointer": [
+    140,
+    100
+   ],
+   "down": false,
+   "finger": 1
+  },
+  {
+   "frame": 14,
+   "right": true
+  },
+  {
+   "frame": 18,
+   "right": false
+  },
+  {
+   "frame": 20,
+   "middle": true
+  },
+  {
+   "frame": 21,
+   "middle": false
+  }
+ ],
+ "expect": [
+  {
+   "path": "/state/fires",
+   "op": "==",
+   "value": 1,
+   "frame": 5
+  },
+  {
+   "path": "/state/fires",
+   "op": "==",
+   "value": 2,
+   "frame": 9
+  },
+  {
+   "path": "/state/fires",
+   "op": "==",
+   "value": 2
+  },
+  {
+   "path": "/state/alt_fires",
+   "op": "==",
+   "value": 1,
+   "frame": 19
+  },
+  {
+   "path": "/state/alt_fires",
+   "op": "==",
+   "value": 2
+  }
+ ]
+}

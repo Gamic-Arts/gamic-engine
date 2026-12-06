@@ -36,12 +36,14 @@ struct ScenarioInput
     int pad_stick = -1; // {"frame": N, "pad_left": [x, y]} (0) / "pad_right" (1): a stick held from N
     float pad_x = 0;
     float pad_y = 0;
-    // {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}: mouse motion, wheel and right button
+    // {"frame": N, "mouse": [dx, dy], "wheel": w, "right": true}: mouse motion, wheel, right and middle
+    // buttons (the left button is the mouse pointer's: {"pointer": [x, y], "down": true})
     bool has_mouse = false;
     float mouse_dx = 0;
     float mouse_dy = 0;
     float wheel = 0;
-    int right = -1; // -1 unchanged, 0 released, 1 held
+    int right = -1;  // -1 unchanged, 0 released, 1 held
+    int middle = -1; // the same, "middle": true
     float pointer_x = 0;
     float pointer_y = 0;
     uint32_t finger = 0; // pointer events: 0 = mouse, N > 0 = touch finger N (multi-touch)

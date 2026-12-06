@@ -115,6 +115,7 @@ struct ScenarioRun
         float mouse_dy = 0;
         float wheel = 0;
         int right = -1;
+        int middle = -1;
         std::vector<std::string> speech; // heard (a speech result)
         bool speech_final = true;
         float mic_level = -1;
@@ -187,6 +188,7 @@ struct ScenarioRun
                 event.mouse_dy = input.mouse_dy;
                 event.wheel = input.wheel;
                 event.right = input.right;
+                event.middle = input.middle;
                 event.speech = input.speech;
                 event.speech_final = input.speech_final;
                 event.mic_level = input.mic_level;
@@ -359,7 +361,11 @@ struct ScenarioRun
             mouse.wheel += event.wheel;
             if (event.right >= 0)
             {
-                mouse.buttons = event.right ? (mouse.buttons | 2u) : (mouse.buttons & ~2u);
+                app.mouse_button(1, event.right != 0, event.time, event.frame);
+            }
+            if (event.middle >= 0)
+            {
+                app.mouse_button(2, event.middle != 0, event.time, event.frame);
             }
         }
         else if (!event.command.empty())
@@ -415,6 +421,7 @@ struct ScenarioRun
         app.pointer_raw_ = true;
         app.pointer_latched_ = true;
         app.push_pointer_event(GAMIC_POINTER_DOWN, 0, point, event.time, event.frame);
+        app.mouse_button(0, true, event.time, event.frame);
         Event release;
         release.frame = event.frame + 1;
         release.pos = point;
@@ -447,6 +454,10 @@ struct ScenarioRun
             }
             app.push_pointer_event(event.down ? GAMIC_POINTER_DOWN : GAMIC_POINTER_UP, event.finger,
                                    event.pos, event.time, event.frame);
+            if (event.finger == 0) // the mouse pointer's button is the left one
+            {
+                app.mouse_button(0, event.down, event.time, event.frame);
+            }
         }
     }
 

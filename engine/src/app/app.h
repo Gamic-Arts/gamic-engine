@@ -174,6 +174,9 @@ private:
     void push_pointer_event(uint32_t kind, uint32_t id, Vec2 pos, double time,
                             uint64_t deliver = InputEventQueue::kByTime);
     void push_action_event(int action, bool down, double time, uint64_t deliver = InputEventQueue::kByTime);
+    // A mouse button (0 left, 1 right, 2 middle) went down or up: held in the mouse state, latched so a click
+    // between ticks still presses its "Mouse:" actions, and their timestamped action events.
+    void mouse_button(int button, bool down, double time, uint64_t deliver = InputEventQueue::kByTime);
 
     // ---- app_animation.cpp
     void update_animators(float dt);
@@ -192,7 +195,7 @@ private:
     void handle_pointer_event(const SDL_Event& event, double time);
     void handle_key_event(const SDL_Event& event, double time);
     void handle_gamepad_event(const SDL_Event& event, double time);
-    void handle_mouse_state(const SDL_Event& event);
+    void handle_mouse_state(const SDL_Event& event, double time);
     void handle_dev_hotkey(int scancode);
     void poll_hot_reload();
     bool hold_frame(); // in the background or under an ad: true while the game waits this frame
@@ -352,11 +355,12 @@ private:
     bool pointer_latched_ = false;
     bool pointer_down_ = false;
     bool pointer_prev_ = false;
-    GamicMouse mouse_acc_{};   // mouse motion/wheel accumulated since the last tick
-    GamicMouse mouse_tick_{};  // and this tick's
-    BackSwipe back_swipe_;     // "Gesture:Back" (input/back_swipe.h)
-    bool back_fire_ = false;   // a swipe completed: its actions are pressed next tick
-    bool text_active_ = false; // a UI text field has focus: SDL text input on, keyboard actions off
+    GamicMouse mouse_acc_{};     // mouse motion/wheel accumulated since the last tick
+    GamicMouse mouse_tick_{};    // and this tick's
+    uint32_t mouse_latched_ = 0; // buttons pressed since the last tick (a click between ticks still counts)
+    BackSwipe back_swipe_;       // "Gesture:Back" (input/back_swipe.h)
+    bool back_fire_ = false;     // a swipe completed: its actions are pressed next tick
+    bool text_active_ = false;   // a UI text field has focus: SDL text input on, keyboard actions off
 
     // ---- the windowed loop
     double loop_last_ = 0;

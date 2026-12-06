@@ -87,6 +87,26 @@ void App::push_action_event(int action, bool down, double time, uint64_t deliver
     input_events_.push(event, deliver);
 }
 
+void App::mouse_button(int button, bool down, double time, uint64_t deliver)
+{
+    const uint32_t bit = 1u << button;
+    mouse_acc_.buttons = down ? (mouse_acc_.buttons | bit) : (mouse_acc_.buttons & ~bit);
+    if (down)
+    {
+        mouse_latched_ |= bit;
+    }
+    for (int action = 0; action < action_map_.count(); ++action)
+    {
+        for (int code : action_map_.scancodes(action))
+        {
+            if (code == kMouseCodeBase + button)
+            {
+                push_action_event(action, down, time, deliver);
+            }
+        }
+    }
+}
+
 GamicPointer App::api_pointer() const
 {
     return {pointer_pos_, pointer_down_, pointer_down_ && !pointer_prev_, !pointer_down_ && pointer_prev_};
@@ -322,11 +342,12 @@ void App::after_reload()
 bool App::tick()
 {
     snapshot_transforms();
+    mouse_tick_ = mouse_acc_;
+    mouse_tick_.buttons |= mouse_latched_; // a click between ticks is held for this one (like the pointer)
+    mouse_acc_.delta = {0, 0};             // buttons stay as held
+    mouse_acc_.wheel = 0;
     step_actions();
     sample_pointer();
-    mouse_tick_ = mouse_acc_;
-    mouse_acc_.delta = {0, 0}; // buttons stay as held
-    mouse_acc_.wheel = 0;
     game_cmds_.swap(game_cmds_pending_);
     game_cmds_pending_.clear();
     const double time = static_cast<double>(tick_) * timestep_.step;
@@ -355,10 +376,13 @@ bool App::tick()
     return true;
 }
 
-// This tick's actions from the raw ones; a back swipe that completed last tick presses its actions now.
+// This tick's actions from the raw ones; mouse buttons held (or clicked since the last tick) press their
+// "Mouse:" actions, and a back swipe that completed last tick presses its actions now.
 void App::step_actions()
 {
-    if (!back_fire_)
+    const uint32_t mouse_buttons = fly_cam_ ? 0u : mouse_tick_.buttons;
+    mouse_latched_ = 0;
+    if (!back_fire_ && mouse_buttons == 0)
     {
         actions_.step(raw_actions_);
         return;
@@ -368,7 +392,9 @@ void App::step_actions()
     {
         for (int code : action_map_.scancodes(action))
         {
-            if (code == kGestureBack)
+            const bool mouse_held =
+                is_mouse_code(code) && (mouse_buttons & (1u << (code - kMouseCodeBase))) != 0;
+            if ((back_fire_ && code == kGestureBack) || mouse_held)
             {
                 raw[action] = 1;
             }

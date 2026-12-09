@@ -448,6 +448,11 @@ InspectorContext App::inspector_context()
     context.stats = std::to_string(stats.meshes) + " meshes, " + std::to_string(stats.sprites) +
                     " sprites, " + std::to_string(stats.draw_calls) + " draws, " +
                     std::to_string(physics_->body_count()) + " bodies";
+    context.command = [this](const std::string& text)
+    {
+        queue_game_command(text);
+    };
+    context.commands_file = assets_dir_ + "/debug_commands.json";
     context.reset = [this]
     {
         init_game(seed_);

@@ -1,5 +1,6 @@
 // Dear ImGui inspector (windowed mode, F1). Lists entities, edits any reflected component or the
-// game state in place, and exposes pause/step/reset/reload. Drawn on the swapchain after the game
+// game state in place, exposes pause/step/reset/reload, and sends game commands: typed, or from the buttons a
+// game lists in its assets (debug_commands.json). Drawn on the swapchain after the game
 // image is blitted, so it never appears in screenshots.
 #pragma once
 
@@ -9,6 +10,8 @@
 
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <webgpu/webgpu_cpp.h>
 
@@ -32,6 +35,11 @@ struct InspectorContext
     std::string stats;
     std::function<void()> reset;
     std::function<void()> reload;
+    // Queues a game command, as the debug server's "game" does (the game reads g.commands() next tick)
+    std::function<void(const std::string&)> command;
+    // The game's list of command buttons: {"groups": [{"name": "...", "buttons": [{"label": "...",
+    // "command": "..."}]}]}. A button's command may hold several, separated by ";". No file: no buttons.
+    std::string commands_file;
 };
 
 class Inspector
@@ -69,12 +77,26 @@ private:
     void build_controls(InspectorContext& context);
     void build_entity_list(InspectorContext& context);
     void build_selected(InspectorContext& context);
+    // The command line and the game's buttons
+    void build_commands(InspectorContext& context);
+    // Reads the game's button list (again when asked: the file can be edited while the game runs)
+    void load_commands(const std::string& path);
+
+    struct CommandGroup
+    {
+        std::string name;
+        std::vector<std::pair<std::string, std::string>> buttons; // label, command
+    };
 
     bool ready_ = false;
     bool visible_ = false;
     bool frame_built_ = false;
     GamicEntity selected_ = 0;
     char filter_[64] = {};
+    char command_[256] = {};
+    std::string last_command_;
+    std::vector<CommandGroup> command_groups_;
+    std::string commands_loaded_from_;
 };
 
 } // namespace gamic

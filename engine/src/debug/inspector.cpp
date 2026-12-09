@@ -8,6 +8,9 @@
 #include <SDL3/SDL.h>
 
 #include <cstring>
+#include <fstream>
+
+#include <nlohmann/json.hpp>
 
 namespace gamic {
 
@@ -168,6 +171,7 @@ void Inspector::build(InspectorContext& context)
     ImGui::SetNextWindowSize(ImVec2(380, 600), ImGuiCond_FirstUseEver);
     ImGui::Begin("Inspector (F1)");
     build_controls(context);
+    build_commands(context);
     if (context.state_type && context.state &&
         ImGui::CollapsingHeader("Game state", ImGuiTreeNodeFlags_DefaultOpen))
     {
@@ -211,6 +215,112 @@ void Inspector::build_controls(InspectorContext& context)
         context.reload();
     }
     ImGui::Checkbox("Physics debug (F3)", context.physics_debug);
+}
+
+void Inspector::load_commands(const std::string& path)
+{
+    command_groups_.clear();
+    commands_loaded_from_ = path;
+    std::ifstream file(path);
+    if (!file)
+    {
+        return;
+    }
+    const nlohmann::json list = nlohmann::json::parse(file, nullptr, false);
+    if (list.is_discarded() || !list.contains("groups"))
+    {
+        return;
+    }
+    for (const nlohmann::json& group : list["groups"])
+    {
+        CommandGroup out;
+        out.name = group.value("name", "");
+        for (const nlohmann::json& button : group.value("buttons", nlohmann::json::array()))
+        {
+            out.buttons.emplace_back(button.value("label", ""), button.value("command", ""));
+        }
+        command_groups_.push_back(std::move(out));
+    }
+}
+
+void Inspector::build_commands(InspectorContext& context)
+{
+    if (!context.command || !ImGui::CollapsingHeader("Game commands", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        return;
+    }
+    if (commands_loaded_from_ != context.commands_file)
+    {
+        load_commands(context.commands_file);
+    }
+    // several commands in one line, separated by ";", go out in order
+    auto send = [&](const std::string& line)
+    {
+        size_t from = 0;
+        while (from <= line.size())
+        {
+            size_t to = line.find(';', from);
+            to = to == std::string::npos ? line.size() : to;
+            const size_t first = line.find_first_not_of(' ', from);
+            if (first != std::string::npos && first < to)
+            {
+                const size_t last = line.find_last_not_of(' ', to - 1);
+                context.command(line.substr(first, last - first + 1));
+            }
+            from = to + 1;
+        }
+        last_command_ = line;
+    };
+    ImGui::SetNextItemWidth(-90);
+    const bool entered = ImGui::InputTextWithHint("##command", "a command (try: help)", command_,
+                                                  sizeof(command_), ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine();
+    if ((ImGui::Button("Send") || entered) && command_[0])
+    {
+        send(command_);
+        command_[0] = 0;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("List"))
+    {
+        load_commands(context.commands_file); // read the button list again
+    }
+    if (!last_command_.empty())
+    {
+        ImGui::TextDisabled("sent: %s", last_command_.c_str());
+    }
+    const float right = ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x;
+    for (size_t group_index = 0; group_index < command_groups_.size(); group_index++)
+    {
+        const CommandGroup& group = command_groups_[group_index];
+        ImGui::SeparatorText(group.name.c_str());
+        ImGui::PushID(static_cast<int>(group_index));
+        for (size_t index = 0; index < group.buttons.size(); index++)
+        {
+            ImGui::PushID(static_cast<int>(index));
+            if (ImGui::Button(group.buttons[index].first.c_str()))
+            {
+                send(group.buttons[index].second);
+            }
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("%s", group.buttons[index].second.c_str());
+            }
+            ImGui::PopID();
+            // keep the row going while the next button fits
+            if (index + 1 < group.buttons.size())
+            {
+                const float next = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x +
+                                   ImGui::CalcTextSize(group.buttons[index + 1].first.c_str()).x +
+                                   ImGui::GetStyle().FramePadding.x * 2;
+                if (next < right)
+                {
+                    ImGui::SameLine();
+                }
+            }
+        }
+        ImGui::PopID();
+    }
 }
 
 void Inspector::build_entity_list(InspectorContext& context)

@@ -88,7 +88,7 @@ Renderer::Rect Renderer::display_rect(uint32_t window_width, uint32_t window_hei
     const auto window_h = static_cast<float>(window_height);
     float scale =
         std::min(window_w / static_cast<float>(output_width_), window_h / static_cast<float>(output_height_));
-    if (pixel_perfect_ && scale >= 1)
+    if (pixel_perfect_ && !pixel_fill_ && scale >= 1)
     {
         scale = std::floor(scale);
     }

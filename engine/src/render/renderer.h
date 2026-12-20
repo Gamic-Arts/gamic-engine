@@ -228,6 +228,9 @@ public:
     // Pixel art ("fit": "integer"): the display image is shown at the largest whole-number zoom that fits
     // the window, nearest-filtered (a window smaller than the image falls back to a fractional fit).
     void set_pixel_perfect(bool enabled) { pixel_perfect_ = enabled; }
+    // Pixel art that fills the window ("fit": "pixel_fill"): the zoom may be a fraction, still
+    // nearest-filtered
+    void set_pixel_fill(bool enabled) { pixel_fill_ = enabled; }
     // UI documents sample their images nearest (pixel-art icons stay hard-edged when scaled; display.json
     // "pixel_ui").
     void set_ui_nearest(bool enabled) { ui_nearest_ = enabled; }
@@ -702,6 +705,7 @@ private:
     wgpu::BindGroup output_blit_group_;
     wgpu::BindGroup output_blit_nearest_group_;
     bool pixel_perfect_ = false;
+    bool pixel_fill_ = false;
     bool ui_nearest_ = false;
     wgpu::Buffer quad_index_buffer_;
     wgpu::Buffer frame_uniforms_;

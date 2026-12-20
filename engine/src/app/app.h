@@ -290,9 +290,12 @@ private:
     {
         Letterbox,
         ShortSide,
-        Integer
+        Integer,
+        PixelFill
     };
     Fit fit_ = Fit::Letterbox;
+    int base_width_ = 0,
+        base_height_ = 0; // the configured virtual resolution (Fit::PixelFill grows the width)
     bool pixel_text_ = false;
     bool pixel_ui_ = false;
     std::vector<std::string> fallback_fonts_; // fonts for glyphs the text's own font lacks (CJK)

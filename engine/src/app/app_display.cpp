@@ -42,7 +42,10 @@ namespace fs = std::filesystem;
 //   "fit": "letterbox" (default: fixed virtual resolution, scaled to fit), "short_side" (the virtual
 //     resolution follows the window's aspect; its short side stays at min(width, height), so a 16:9 window
 //     is still 1280x720 and a portrait phone gets 720 x ~1560) or "integer" (pixel art: rendered at exactly
-//     the virtual resolution and shown at the largest whole-number zoom, nearest-filtered, letterboxed);
+//     the virtual resolution and shown at the largest whole-number zoom, nearest-filtered, letterboxed) or
+//     "pixel_fill" (pixel art that fills the screen: the virtual height stays, the width grows with a wider
+//     window, never below the resolution's, and the image is zoomed nearest to the window's height, a whole
+//     number of times where it fits exactly, else a fraction, so some pixels are one screen pixel wider);
 //   "resolution": [w, h] the virtual resolution (default 1280x720; --size and scenarios override it);
 //   "pixel_text": true  TrueType text is rasterized with hard edges (pixel fonts stay crisp);
 //   "pixel_ui": true    UI documents sample their images nearest, so scaled pixel-art icons stay hard-edged;
@@ -79,6 +82,8 @@ bool App::load_display_config(std::string* error)
         }
     }
     short_side_ = std::min(args_.width, args_.height);
+    base_width_ = args_.width;
+    base_height_ = args_.height;
     return true;
 }
 
@@ -111,9 +116,14 @@ bool App::apply_display_config(const nlohmann::json& config, const std::string& 
     {
         fit_ = Fit::Integer;
     }
+    else if (fit == "pixel_fill")
+    {
+        fit_ = Fit::PixelFill;
+    }
     else
     {
-        return fail("\"fit\" must be \"letterbox\", \"short_side\" or \"integer\", got \"" + fit + "\"");
+        return fail("\"fit\" must be \"letterbox\", \"short_side\", \"integer\" or \"pixel_fill\", got \"" +
+                    fit + "\"");
     }
     if (config.contains("resolution"))
     {
@@ -174,7 +184,20 @@ void App::fit_to_window()
                        renderer_.height(), pixel_width, pixel_height);
         }
     }
-    if (fit_ == Fit::Integer)
+    if (fit_ == Fit::PixelFill)
+    {
+        // the height stays; a window wider than the resolution's aspect widens the view
+        const double aspect = static_cast<double>(pixel_width) / pixel_height;
+        const int width = std::max(base_width_, static_cast<int>(std::lround(base_height_ * aspect)));
+        if (width != renderer_.width() || base_height_ != renderer_.height())
+        {
+            renderer_.set_resolution(width, base_height_);
+            ui_.resize(renderer_.width(), renderer_.height());
+            GAMIC_INFO("render", "virtual resolution %dx%d (window %dx%d px)", renderer_.width(),
+                       renderer_.height(), pixel_width, pixel_height);
+        }
+    }
+    if (fit_ == Fit::Integer || fit_ == Fit::PixelFill)
     {
         update_safe_area(); // render scale stays 1: the zoom happens in present
         return;

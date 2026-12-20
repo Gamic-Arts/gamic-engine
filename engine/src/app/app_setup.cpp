@@ -154,7 +154,7 @@ bool App::create_window(std::string* error)
 #endif
     int width = args_.width;
     int height = args_.height;
-    if (fit_ == Fit::Integer)
+    if (fit_ == Fit::Integer || fit_ == Fit::PixelFill)
     {
         // pixel art: open at the largest whole-number zoom that fits ~80% of the display
         if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
@@ -223,7 +223,8 @@ void App::init_subsystems()
     ui_.set_fallback_fonts(fallback_fonts_);
     ui_.set_i18n(&i18n_);
     renderer_.set_ui_nearest(pixel_ui_);
-    renderer_.set_pixel_perfect(fit_ == Fit::Integer);
+    renderer_.set_pixel_perfect(fit_ == Fit::Integer || fit_ == Fit::PixelFill);
+    renderer_.set_pixel_fill(fit_ == Fit::PixelFill);
     if (std::string ui_error;
         !ui_.init(&renderer_, assets_.get(), renderer_.width(), renderer_.height(), assets_dir_, &ui_error))
     {

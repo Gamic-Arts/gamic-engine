@@ -361,6 +361,14 @@ void UiSystem::show(uint32_t document, bool visible)
         transitions_.show_document(element, visible,
                                    impl_->system.time); // (with its enter / leave transition)
     }
+    // A hidden document keeps no focus: a text field left focused would go on taking every key as typing
+    // (text_focused), so the game's actions would never see the keyboard again
+    auto* context = static_cast<Rml::Context*>(context_);
+    Rml::Element* focus = context ? context->GetFocusElement() : nullptr;
+    if (!visible && element && focus && focus != element && focus->GetOwnerDocument() == element)
+    {
+        focus->Blur();
+    }
 }
 
 void UiSystem::clear()

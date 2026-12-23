@@ -9,6 +9,8 @@ Two layers:
 
 ## Documents
 
+On by default; `set(GAMIC_WITH_RMLUI OFF)` before `add_subdirectory(gamic)` builds a game without them.
+
 ```html
 <!-- assets/ui/menu.rml -->
 <rml>

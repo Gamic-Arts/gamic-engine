@@ -1,10 +1,11 @@
 // Microphone loudness: the shared part, the browser backend (getUserMedia + AnalyserNode, peak amplitude
-// read each tick) and the fallback without a microphone. Apple: mic_apple.mm.
+// read each tick) and the fallback without a microphone (also builds without GAMIC_WITH_VOICE). Apple:
+// mic_apple.mm.
 #include "voice/mic.h"
 
 #include "core/log.h"
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) && GAMIC_WITH_VOICE
 #include <emscripten.h>
 #endif
 
@@ -17,6 +18,16 @@ MicMeter::~MicMeter()
 
 bool MicMeter::open()
 {
+#if !GAMIC_WITH_VOICE
+    if (!reported_)
+    {
+        GAMIC_ERROR("mic",
+                    "mic_open: this build has no voice input; add set(GAMIC_WITH_VOICE ON) to the game's "
+                    "CMakeLists.txt before add_subdirectory(gamic)");
+    }
+    reported_ = true;
+    return false;
+#else
     if (open_)
     {
         return true;
@@ -36,6 +47,7 @@ bool MicMeter::open()
         GAMIC_WARN("mic", "no microphone to open");
     }
     return open_;
+#endif
 }
 
 void MicMeter::close()
@@ -60,7 +72,7 @@ void MicMeter::poll()
     }
 }
 
-#if defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__) && GAMIC_WITH_VOICE
 
 // clang-format off
 EM_JS(int, gamic_js_mic_open, (), {
@@ -122,7 +134,7 @@ void mic_backend_poll(MicMeter& meter)
     }
 }
 
-#elif !defined(__APPLE__)
+#elif !defined(__APPLE__) || !GAMIC_WITH_VOICE
 
 bool mic_backend_open(MicMeter&)
 {

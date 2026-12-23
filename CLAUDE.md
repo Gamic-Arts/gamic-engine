@@ -136,6 +136,9 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   sRGB, post shader), `ParticleEmitter`, `Trail`, meshes from code (`gamic/meshes.h` + `g.create_mesh`),
   textures painted from code (`g.create_texture(name, w, h, rgba)`, `g.update_texture` a rectangle: maps, minimaps; `testbed_painted_texture`), screen quads and TrueType text in render (`v.image(..., nearest = true)` / `GAMIC_QUAD_NEAREST`: pixel art scaled up stays
   hard-edged; the default is linear, for glows). Read docs/MATERIALS.md before writing shaders.
+- **Optional parts** (README "Optional parts"): voice (`GAMIC_WITH_VOICE`) and platform services (`GAMIC_WITH_SERVICES`) are off
+  in game repos until the game sets them ON before `add_subdirectory(gamic)`; UI documents (`GAMIC_WITH_RMLUI`) are on. This repo has all on.
+  Changed one of those modules? Also build it off: `cmake --preset dev -B build/off -DGAMIC_WITH_VOICE=OFF -DGAMIC_WITH_SERVICES=OFF -DGAMIC_WITH_RMLUI=OFF && cmake --build build/off`.
 - **Platform**: `g.open_file_dialog("Audio", "mp3;wav;flac")` + `g.take_picked_file()` (also files dropped
   on the window; scenarios: `{"frame": N, "pick_file": "path"}`), `g.save/load(name, pod)` (headless:
   in-memory, starts empty), `g.haptic(...)`, `g.language()` / `g.set_language(lang)` / `g.tr(text)` (string tables in `assets/i18n/<lang>.json`, English text ->

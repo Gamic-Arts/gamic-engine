@@ -67,6 +67,20 @@ GAMIC_GAME(MyGame, "mygame")
 Run tools from the game repo root (`gamic/tools/gamicctl.py`, `gamic/tools/asset_pipeline.py`);
 they treat the current directory as the project. The `arena` repo is the reference example.
 
+## Optional parts
+
+A game picks which parts of the engine it builds with, one line each before `add_subdirectory(gamic)`
+(for example `set(GAMIC_WITH_VOICE ON)`):
+
+| Setting | Default | What it covers |
+|---|---|---|
+| `GAMIC_WITH_VOICE` | off | speech recognition and microphone loudness (`speech_*`, `mic_*`). On, iOS and macOS apps link the Speech framework and carry the microphone and speech permission texts |
+| `GAMIC_WITH_SERVICES` | off | ads, Game Center, iCloud, reminders and `read_app_file`. Needed by `GAMIC_ADMOB_SDK_DIR`, `GAMIC_IOS_GAME_CENTER` and `GAMIC_IOS_ICLOUD_KV` |
+| `GAMIC_WITH_RMLUI` | on | screens and menus from `assets/ui` (docs/UI.md). Off, `gamic/ui.h` still works; the back swipe loses its drawn indicator |
+
+Calling into a part that is off fails and logs which setting to turn on, in scenarios too. This repo's own
+build has everything on, for the tests.
+
 ## Shipping builds
 
 `GAMIC_SHIPPING=ON` turns each `gamic_add_game` into a standalone app: the game is linked into the

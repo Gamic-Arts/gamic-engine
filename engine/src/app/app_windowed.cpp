@@ -16,8 +16,8 @@ namespace {
 // SDL_TOUCH_MOUSEID without its C-style cast: mouse events synthesized from touches (we use the finger
 // events).
 constexpr SDL_MouseID kTouchMouse = static_cast<SDL_MouseID>(-1);
-constexpr double kToastSeconds = 2.0;
-constexpr float kFlyLookSpeed = 0.004f; // radians per mouse px
+[[maybe_unused]] constexpr double kToastSeconds = 2.0; // (dev hotkeys only)
+constexpr float kFlyLookSpeed = 0.004f;                // radians per mouse px
 
 // Mobile: iOS/Android forbid GPU work in the background (iOS loses the device). The flag is set from an
 // event watch, i.e. as soon as the OS announces it, not when the event is next polled.

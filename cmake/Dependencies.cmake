@@ -160,22 +160,24 @@ CPMAddPackage(
 target_compile_options(freetype PRIVATE -w)
 
 # RmlUi: HTML/CSS-like documents for screens and menus (assets/ui/*.rml + *.rcss), rendered through
-# the engine's renderer. Uses our FreeType target (it only needs a Freetype::Freetype target to exist).
-add_library(Freetype::Freetype ALIAS freetype)
-CPMAddPackage(
-    NAME RmlUi
-    URL https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz
-    OPTIONS
-        "BUILD_SHARED_LIBS OFF"
-        "RMLUI_SAMPLES OFF"
-        "BUILD_TESTING OFF"
-        "RMLUI_FONT_ENGINE freetype"
-        "RMLUI_LUA_BINDINGS OFF"
-        "RMLUI_SVG_PLUGIN OFF"
-        "RMLUI_LOTTIE_PLUGIN OFF"
-        "RMLUI_WARNINGS_AS_ERRORS OFF"
-        "RMLUI_INSTALL_LICENSES_AND_BUILD_INFO OFF"
-)
+# the engine's renderer (GAMIC_WITH_RMLUI). Uses our FreeType target (it only needs a Freetype::Freetype target to exist).
+if(GAMIC_WITH_RMLUI)
+    add_library(Freetype::Freetype ALIAS freetype)
+    CPMAddPackage(
+        NAME RmlUi
+        URL https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz
+        OPTIONS
+            "BUILD_SHARED_LIBS OFF"
+            "RMLUI_SAMPLES OFF"
+            "BUILD_TESTING OFF"
+            "RMLUI_FONT_ENGINE freetype"
+            "RMLUI_LUA_BINDINGS OFF"
+            "RMLUI_SVG_PLUGIN OFF"
+            "RMLUI_LOTTIE_PLUGIN OFF"
+            "RMLUI_WARNINGS_AS_ERRORS OFF"
+            "RMLUI_INSTALL_LICENSES_AND_BUILD_INFO OFF"
+    )
+endif()
 
 # Dear ImGui (inspector, dev builds only) with the SDL3 platform + WebGPU renderer backends.
 if(NOT GAMIC_SHIPPING)

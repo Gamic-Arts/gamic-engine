@@ -24,6 +24,16 @@ else()
 endif()
 option(GAMIC_BUILD_TESTS "Build the engine's own unit + scenario tests" ${_gamic_tests_default})
 option(GAMIC_SANITIZE "Build with AddressSanitizer + UBSan" OFF)
+# Optional parts. A game turns one on or off with a line before add_subdirectory(gamic), e.g.
+# set(GAMIC_WITH_VOICE ON). Calls into a part that is off fail with an error naming the setting. This repo's own
+# build has them all, for the tests.
+option(GAMIC_WITH_VOICE "Speech recognition and microphone loudness (speech_*, mic_*); iOS apps then carry the permission texts" ${GAMIC_TOP_LEVEL})
+option(GAMIC_WITH_SERVICES "Platform services: ads, Game Center, iCloud, reminders, an earlier version's files" ${GAMIC_TOP_LEVEL})
+option(GAMIC_WITH_RMLUI "RmlUi documents: screens and menus from assets/ui (ui_load, ui_show, ui_actions)" ON)
+if(GAMIC_ADMOB_SDK_DIR AND NOT GAMIC_WITH_SERVICES)
+    message(FATAL_ERROR "gamic: GAMIC_ADMOB_SDK_DIR needs the platform services: set(GAMIC_WITH_SERVICES ON) before "
+                        "add_subdirectory(gamic)")
+endif()
 # The project using the engine owns the assets and picks the game `gamic` runs with no --game.
 set(GAMIC_ASSET_DIR "${CMAKE_SOURCE_DIR}/assets" CACHE PATH "Project assets directory")
 set(GAMIC_DEFAULT_GAME "testbed" CACHE STRING "Game run when --game is not given")

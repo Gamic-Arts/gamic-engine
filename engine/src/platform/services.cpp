@@ -2,6 +2,8 @@
 // simulated in headless runs and forwarded to the platform's backend otherwise.
 #include "platform/services.h"
 
+#include "core/log.h"
+
 #include <nlohmann/json.hpp>
 
 #include <cstring>
@@ -19,6 +21,7 @@ uint32_t copy_out(const std::string& value, void* out, uint32_t capacity)
     }
     return static_cast<uint32_t>(value.size());
 }
+constexpr bool kBuiltIn = GAMIC_WITH_SERVICES;
 } // namespace
 
 Services::Services() = default;
@@ -29,11 +32,33 @@ void Services::init(bool headless, const ServicesSim& sim)
     headless_ = headless;
     sim_ = sim;
     cloud_ = sim.cloud;
+    if constexpr (!kBuiltIn)
+    {
+        ads_state_ = AdsState::Unavailable;
+        gs_state_ = GsState::Unavailable;
+        notify_ = NotifyPermission::Unavailable;
+    }
     if (!headless_)
     {
         backend_ = make_services_backend();
         backend_->start(*this);
     }
+}
+
+bool Services::missing(const char* call)
+{
+    if constexpr (kBuiltIn)
+    {
+        return false;
+    }
+    if (reported_.insert(call).second)
+    {
+        GAMIC_ERROR("services",
+                    "%s: this build has no platform services; add set(GAMIC_WITH_SERVICES ON) to the game's "
+                    "CMakeLists.txt before add_subdirectory(gamic)",
+                    call);
+    }
+    return true;
 }
 
 void Services::tick()
@@ -72,7 +97,7 @@ void Services::tick()
 // ---- ads ----------------------------------------------------------------------------------------
 void Services::ads_start()
 {
-    if (ads_state_ != AdsState::Idle)
+    if (missing("ads_start") || ads_state_ != AdsState::Idle)
     {
         return;
     }
@@ -174,7 +199,7 @@ AdResult Services::ad_take_result(uint32_t kind)
 // ---- game services ---------------------------------------------------------------------------------
 void Services::gs_sign_in()
 {
-    if (gs_state_ == GsState::SignedIn || gs_state_ == GsState::SigningIn ||
+    if (missing("gs_sign_in") || gs_state_ == GsState::SignedIn || gs_state_ == GsState::SigningIn ||
         gs_state_ == GsState::Unavailable)
     {
         return;
@@ -239,7 +264,7 @@ void Services::gs_show(const std::string& board, uint32_t scope)
 // ---- cloud -----------------------------------------------------------------------------------------
 bool Services::cloud_set(const std::string& key, const void* data, uint32_t bytes)
 {
-    if (key.empty())
+    if (missing("cloud_set") || key.empty())
     {
         return false;
     }
@@ -254,6 +279,10 @@ bool Services::cloud_set(const std::string& key, const void* data, uint32_t byte
 
 uint32_t Services::cloud_get(const std::string& key, void* out, uint32_t capacity)
 {
+    if (missing("cloud_get"))
+    {
+        return 0;
+    }
     std::string value;
     if (headless_)
     {
@@ -274,8 +303,8 @@ uint32_t Services::cloud_get(const std::string& key, void* out, uint32_t capacit
 // ---- notifications ---------------------------------------------------------------------------------
 void Services::notify_request()
 {
-    if (notify_ == NotifyPermission::Granted || notify_ == NotifyPermission::Asking ||
-        notify_ == NotifyPermission::Unavailable)
+    if (missing("notify_request") || notify_ == NotifyPermission::Granted ||
+        notify_ == NotifyPermission::Asking || notify_ == NotifyPermission::Unavailable)
     {
         return;
     }
@@ -318,7 +347,7 @@ void Services::notify_cancel(const std::string& prefix)
 
 uint32_t Services::read_app_file(const std::string& name, void* out, uint32_t capacity)
 {
-    if (name.empty() || name.find("..") != std::string::npos)
+    if (missing("read_app_file") || name.empty() || name.find("..") != std::string::npos)
     {
         return 0;
     }

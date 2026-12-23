@@ -51,12 +51,6 @@ add_library(gamic_engine STATIC
     src/scenario/scenario.cpp
     src/voice/mic.cpp
     src/voice/speech.cpp
-    src/ui/ui_model.cpp
-    src/ui/ui_system.cpp
-    src/ui/ui_bridges.cpp
-    src/ui/ui_inspect.cpp
-    src/ui/ui_scroll.cpp
-    src/ui/ui_transitions.cpp
     src/world/serialize.cpp
     src/world/serialize_fields.cpp
     src/world/types.cpp
@@ -64,7 +58,7 @@ add_library(gamic_engine STATIC
 )
 target_include_directories(gamic_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(gamic_engine PUBLIC
-    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio SDL3::SDL3-static dawn::webgpu_dawn freetype RmlUi::RmlUi)
+    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio SDL3::SDL3-static dawn::webgpu_dawn freetype)
 target_compile_definitions(gamic_engine PRIVATE
     GAMIC_DEFAULT_ASSET_DIR="${GAMIC_ASSET_DIR}"
     GAMIC_DEFAULT_GAME="${GAMIC_DEFAULT_GAME}"
@@ -77,6 +71,17 @@ else()
     target_sources(gamic_engine PRIVATE src/debug/inspector.cpp)
     target_link_libraries(gamic_engine PUBLIC gamic_imgui)
 endif()
+# Optional parts (GAMIC_WITH_*, see the top CMakeLists.txt). The definitions pick what the code reports as missing.
+target_compile_definitions(gamic_engine PRIVATE
+    GAMIC_WITH_VOICE=$<BOOL:${GAMIC_WITH_VOICE}>
+    GAMIC_WITH_SERVICES=$<BOOL:${GAMIC_WITH_SERVICES}>)
+if(GAMIC_WITH_RMLUI)
+    target_sources(gamic_engine PRIVATE src/ui/ui_model.cpp src/ui/ui_system.cpp src/ui/ui_bridges.cpp
+                   src/ui/ui_inspect.cpp src/ui/ui_scroll.cpp src/ui/ui_transitions.cpp)
+    target_link_libraries(gamic_engine PUBLIC RmlUi::RmlUi)
+else()
+    target_sources(gamic_engine PRIVATE src/ui/ui_none.cpp)
+endif()
 # Third-party implementation units: don't hold them to our warning flags.
 set_source_files_properties(src/render/third_party_impl.cpp src/audio/miniaudio_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 if(APPLE)
@@ -85,9 +90,11 @@ if(APPLE)
     target_sources(gamic_engine PRIVATE src/net/websocket_apple.mm)
     set_source_files_properties(src/net/websocket_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
     # Speech: SFSpeechRecognizer fed by AVAudioEngine (Objective-C++, ARC).
-    target_sources(gamic_engine PRIVATE src/voice/speech_apple.mm src/voice/mic_apple.mm)
-    set_source_files_properties(src/voice/speech_apple.mm src/voice/mic_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
-    target_link_libraries(gamic_engine PUBLIC "-framework Speech" "-framework AVFoundation")
+    if(GAMIC_WITH_VOICE)
+        target_sources(gamic_engine PRIVATE src/voice/speech_apple.mm src/voice/mic_apple.mm)
+        set_source_files_properties(src/voice/speech_apple.mm src/voice/mic_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+        target_link_libraries(gamic_engine PUBLIC "-framework Speech" "-framework AVFoundation")
+    endif()
 endif()
 if(EMSCRIPTEN)
     target_link_options(gamic_engine PUBLIC "-lwebsocket.js")   # the browser's WebSocket (emscripten/websocket.h)
@@ -104,8 +111,9 @@ else()
 endif()
 # Platform services (platform/services.h): GameKit, iCloud key-value, UserNotifications on iOS; AdMob when the
 # game supplies Google's SDK (GAMIC_ADMOB_SDK_DIR: a folder holding GoogleMobileAds.xcframework and
-# UserMessagingPlatform.xcframework); JNI into GamicActivity on Android; nothing elsewhere.
-if(IOS)
+# UserMessagingPlatform.xcframework); JNI into GamicActivity on Android; nothing elsewhere,
+# or without GAMIC_WITH_SERVICES.
+if(IOS AND GAMIC_WITH_SERVICES)
     target_sources(gamic_engine PRIVATE src/platform/services_apple.mm)
     set_source_files_properties(src/platform/services_apple.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
     target_link_libraries(gamic_engine PUBLIC "-framework GameKit" "-framework UserNotifications" "-framework AppTrackingTransparency")
@@ -116,7 +124,7 @@ if(IOS)
         target_link_libraries(gamic_engine PUBLIC "${GAMIC_ADMOB_SDK_DIR}/GoogleMobileAds.xcframework" "${GAMIC_ADMOB_SDK_DIR}/UserMessagingPlatform.xcframework"
                               "-framework JavaScriptCore")   # (the SDK's measurement code; not auto-linked)
     endif()
-elseif(ANDROID)
+elseif(ANDROID AND GAMIC_WITH_SERVICES)
     target_sources(gamic_engine PRIVATE src/platform/services_android.cpp)
 else()
     target_sources(gamic_engine PRIVATE src/platform/services_none.cpp)

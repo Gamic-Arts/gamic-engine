@@ -6,8 +6,10 @@
 //
 // Backends: services_apple.mm (iOS: GameKit, NSUbiquitousKeyValueStore, UserNotifications; ads in
 // services_admob.mm when the game supplies the SDK, GAMIC_ADMOB_SDK_DIR), services_android.cpp (JNI into
-// GamicActivity), services_none.cpp (desktop, web). Headless runs never touch a backend: they simulate every
-// service deterministically (scenario "services", see docs/SCENARIOS.md) and dumps show what the game did.
+// GamicActivity), services_none.cpp (desktop, web, and
+// builds without GAMIC_WITH_SERVICES, where every service is unavailable, headless too). Headless runs never
+// touch a backend: they simulate every service deterministically (scenario "services", see docs/SCENARIOS.md)
+// and dumps show what the game did.
 #pragma once
 
 #include <nlohmann/json_fwd.hpp>
@@ -220,6 +222,11 @@ private:
         std::string unit;
         int ticks = 0; // headless: ticks until the load / the show finishes
     };
+    // Whether this build was made without the services (GAMIC_WITH_SERVICES off): then logs, once per call,
+    // how to turn them on.
+    bool missing(const char* call);
+
+    std::set<std::string> reported_; // the calls missing() has logged
     bool headless_ = true;
     ServicesSim sim_;
     std::unique_ptr<ServicesBackend> backend_;

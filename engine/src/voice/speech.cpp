@@ -1,10 +1,11 @@
 // Speech sessions: the shared bookkeeping, the browser backend (Emscripten: SpeechRecognition through a JS
-// queue drained every tick) and the fallback for platforms without a recogniser. Apple: speech_apple.mm.
+// queue drained every tick) and the fallback for platforms without a recogniser and builds without
+// GAMIC_WITH_VOICE. Apple: speech_apple.mm.
 #include "voice/speech.h"
 
 #include "core/log.h"
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) && GAMIC_WITH_VOICE
 #include <emscripten.h>
 #include <nlohmann/json.hpp>
 #endif
@@ -30,8 +31,18 @@ std::string Speech::reason() const
     return reason_;
 }
 
-bool Speech::start(const std::string& lang)
+bool Speech::start([[maybe_unused]] const std::string& lang)
 {
+#if !GAMIC_WITH_VOICE
+    if (state() != SpeechState::Unavailable) // (a game may try again every tick)
+    {
+        GAMIC_ERROR("speech",
+                    "speech_start: this build has no voice input; add set(GAMIC_WITH_VOICE ON) to the "
+                    "game's CMakeLists.txt before add_subdirectory(gamic)");
+    }
+    ended("not in this build (GAMIC_WITH_VOICE)", true);
+    return false;
+#else
     if (state() == SpeechState::Listening)
     {
         stop();
@@ -59,6 +70,7 @@ bool Speech::start(const std::string& lang)
     }
     GAMIC_INFO("speech", "listening (%s)", lang.empty() ? "system language" : lang.c_str());
     return true;
+#endif
 }
 
 void Speech::stop()
@@ -83,9 +95,13 @@ void Speech::push(SpeechResult result)
     inbox_.push_back(std::move(result));
 }
 
-void Speech::inject(SpeechResult result)
+void Speech::inject([[maybe_unused]] SpeechResult result)
 {
+#if GAMIC_WITH_VOICE
     push(std::move(result));
+#else
+    GAMIC_ERROR("speech", "speech result ignored: this build has no voice input (GAMIC_WITH_VOICE is off)");
+#endif
 }
 
 void Speech::ended(const std::string& why, bool unavailable)
@@ -149,7 +165,7 @@ void Speech::begin_tick(double now)
     }
 }
 
-#if defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__) && GAMIC_WITH_VOICE
 // ---- the browser's SpeechRecognition (Chrome, Edge, Safari): continuous = false ends the utterance itself
 
 // clang-format off
@@ -239,8 +255,8 @@ void speech_backend_poll(Speech& speech)
     }
 }
 
-#elif !defined(__APPLE__)
-// ---- no recogniser on this platform
+#elif !defined(__APPLE__) || !GAMIC_WITH_VOICE
+// ---- no recogniser on this platform, or a build without voice (start() never gets here then)
 
 bool speech_backend_start(Speech&, const std::string&, std::string& why)
 {

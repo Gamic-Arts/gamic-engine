@@ -46,6 +46,7 @@ public:
 private:
     bool simulated_ = false;
     bool open_ = false;
+    [[maybe_unused]] bool reported_ = false; // a build without voice: said so once
     std::atomic<float> level_{0};
 };
 

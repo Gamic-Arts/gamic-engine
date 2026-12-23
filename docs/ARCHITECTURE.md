@@ -181,6 +181,13 @@ and the platform services (ads via AdMob, Game Center, iCloud key-value store, l
 `_none` fallbacks; headless runs simulate the services from the scenario. `net/` (WebSockets: Apple and
 browser backends) and `voice/` (speech recognition, mic level) follow the same pattern.
 
+Optional parts (README "Optional parts") are CMake options, because the API table refers to every function
+and so the linker can't drop a feature by itself: `GAMIC_WITH_VOICE` and `GAMIC_WITH_SERVICES` leave out the
+platform backends and report the calls as missing (`voice/*.cpp`, `platform/services.cpp`),
+`GAMIC_WITH_RMLUI` swaps `ui/` for `ui/ui_none.cpp`, and shipping builds swap the inspector for
+`debug/inspector_none.cpp`. A new method of `UiSystem` or `Inspector` needs its counterpart there. Shipped
+apps are linked with dead-code stripping; on Android `cmake/android/exports.map` lists what stays exported.
+
 ## Hot reload
 
 1. `GameModule::poll_reload` checks the dylib mtime every 200 ms and waits until it's 300 ms old.

@@ -115,6 +115,14 @@ function(gamic_add_shipping_app name)
     endif()
     # Platform services: Info.plist keys and entitlements
     set(GAMIC_PLIST_EXTRA "")
+    if(IOS AND NOT GAMIC_WITH_SERVICES AND (GAMIC_IOS_GAME_CENTER OR GAMIC_IOS_ICLOUD_KV OR GAMIC_ADMOB_APP_ID_IOS))
+        message(FATAL_ERROR "gamic: GAMIC_IOS_GAME_CENTER, GAMIC_IOS_ICLOUD_KV and GAMIC_ADMOB_APP_ID_IOS need the platform "
+                            "services: set(GAMIC_WITH_SERVICES ON) before add_subdirectory(gamic)")
+    endif()
+    if(GAMIC_WITH_VOICE)   # (an app that asks for no permission must not carry its text)
+        string(APPEND GAMIC_PLIST_EXTRA "    <key>NSMicrophoneUsageDescription</key><string>${GAMIC_APP_NAME} listens when you speak to it (voice input).</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>${GAMIC_APP_NAME} turns what you say into text for voice input.</string>\n")
+    endif()
     set(_entitlements "")
     if(IOS AND GAMIC_ADMOB_APP_ID_IOS)
         if(NOT GAMIC_IOS_TRACKING_TEXT)

@@ -470,7 +470,7 @@ struct DebugCommands
         return {{"ok", true}, {"generation", app.game_.generation()}};
     }
 
-    static json inspector(App& app, const CommandRequest& request)
+    static json inspector(App& app, [[maybe_unused]] const CommandRequest& request)
     {
         if (!app.window_)
         {

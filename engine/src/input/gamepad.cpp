@@ -57,12 +57,41 @@ GamicVec2 stick(float x, float y)
     return {x * scale, -y * scale};
 }
 
+// Whether a pad's face buttons arrive swapped (A with B, X with Y). GameSir's pads are labelled like an Xbox
+// pad but introduce themselves to a phone as a Switch Pro Controller, and SDL places a Switch pad's buttons
+// by Nintendo's labels: the bottom button, marked A, then reads as the right one.
+bool faces_swapped(SDL_Gamepad* pad)
+{
+    const char* name = SDL_GetGamepadName(pad);
+    return name && SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO &&
+           SDL_strncasecmp(name, "GameSir", 7) == 0;
+}
+
+// The face button on the other side of the swap; any other button is itself.
+int swapped_face(int button)
+{
+    switch (button)
+    {
+    case SDL_GAMEPAD_BUTTON_SOUTH:
+        return SDL_GAMEPAD_BUTTON_EAST;
+    case SDL_GAMEPAD_BUTTON_EAST:
+        return SDL_GAMEPAD_BUTTON_SOUTH;
+    case SDL_GAMEPAD_BUTTON_WEST:
+        return SDL_GAMEPAD_BUTTON_NORTH;
+    case SDL_GAMEPAD_BUTTON_NORTH:
+        return SDL_GAMEPAD_BUTTON_WEST;
+    default:
+        return button;
+    }
+}
+
 // Whether a control is held on this pad.
-bool held(SDL_Gamepad* pad, const Control& control)
+bool held(SDL_Gamepad* pad, bool swapped, const Control& control)
 {
     if (control.button >= 0)
     {
-        return SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(control.button));
+        const int button = swapped ? swapped_face(control.button) : control.button;
+        return SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(button));
     }
     const float value = axis(pad, control.axis);
     return control.sign == 0 ? value > kPressPoint : value * static_cast<float>(control.sign) > kPressPoint;
@@ -99,9 +128,9 @@ std::string pad_names()
 
 Gamepads::~Gamepads()
 {
-    for (void* pad : pads_)
+    for (const Pad& pad : pads_)
     {
-        SDL_CloseGamepad(static_cast<SDL_Gamepad*>(pad));
+        SDL_CloseGamepad(static_cast<SDL_Gamepad*>(pad.handle));
     }
 }
 
@@ -109,8 +138,13 @@ void Gamepads::added(uint32_t id)
 {
     if (SDL_Gamepad* pad = SDL_OpenGamepad(id))
     {
-        pads_.push_back(pad);
-        GAMIC_INFO("input", "gamepad connected: %s", SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "?");
+        const bool swapped = faces_swapped(pad);
+        pads_.push_back({pad, swapped});
+        const char* name = SDL_GetGamepadName(pad);
+        const char* type = SDL_GetGamepadStringForType(SDL_GetGamepadType(pad));
+        GAMIC_INFO("input", "gamepad connected: %s (type %s, %04x:%04x%s)", name ? name : "?",
+                   type ? type : "?", SDL_GetGamepadVendor(pad), SDL_GetGamepadProduct(pad),
+                   swapped ? ", face buttons unswapped" : "");
     }
 }
 
@@ -118,9 +152,9 @@ void Gamepads::removed(uint32_t id)
 {
     for (auto it = pads_.begin(); it != pads_.end(); ++it)
     {
-        if (SDL_GetGamepadID(static_cast<SDL_Gamepad*>(*it)) == id)
+        if (SDL_GetGamepadID(static_cast<SDL_Gamepad*>(it->handle)) == id)
         {
-            SDL_CloseGamepad(static_cast<SDL_Gamepad*>(*it));
+            SDL_CloseGamepad(static_cast<SDL_Gamepad*>(it->handle));
             pads_.erase(it);
             GAMIC_INFO("input", "gamepad disconnected");
             return;
@@ -135,9 +169,9 @@ bool Gamepads::down(int code) const
     {
         return false;
     }
-    for (void* pad : pads_)
+    for (const Pad& pad : pads_)
     {
-        if (held(static_cast<SDL_Gamepad*>(pad), kControls[index]))
+        if (held(static_cast<SDL_Gamepad*>(pad.handle), pad.swapped_faces, kControls[index]))
         {
             return true;
         }
@@ -145,11 +179,19 @@ bool Gamepads::down(int code) const
     return false;
 }
 
-int Gamepads::code_of_button(int sdl_button) const
+int Gamepads::code_of_button(uint32_t id, int sdl_button) const
 {
+    int button = sdl_button;
+    for (const Pad& pad : pads_)
+    {
+        if (pad.swapped_faces && SDL_GetGamepadID(static_cast<SDL_Gamepad*>(pad.handle)) == id)
+        {
+            button = swapped_face(sdl_button);
+        }
+    }
     for (int i = 0; i < kControlCount; ++i)
     {
-        if (kControls[i].button == sdl_button)
+        if (kControls[i].button == button)
         {
             return kPadCodeBase + i;
         }
@@ -163,9 +205,9 @@ GamicGamepad Gamepads::state() const
     result.left = simulated_left_;
     result.right = simulated_right_;
     result.connected = !pads_.empty();
-    for (void* handle : pads_)
+    for (const Pad& entry : pads_)
     {
-        auto* pad = static_cast<SDL_Gamepad*>(handle);
+        auto* pad = static_cast<SDL_Gamepad*>(entry.handle);
         const GamicVec2 left = stick(axis(pad, SDL_GAMEPAD_AXIS_LEFTX), axis(pad, SDL_GAMEPAD_AXIS_LEFTY));
         const GamicVec2 right = stick(axis(pad, SDL_GAMEPAD_AXIS_RIGHTX), axis(pad, SDL_GAMEPAD_AXIS_RIGHTY));
         const float left_trigger = std::max(0.0f, axis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
@@ -174,6 +216,7 @@ GamicGamepad Gamepads::state() const
                             right_trigger > 0;
         if (in_use)
         {
+            last_used_ = true;
             result.left = left;
             result.right = right;
             result.left_trigger = left_trigger;
@@ -181,6 +224,7 @@ GamicGamepad Gamepads::state() const
             break;
         }
     }
+    result.last_used = last_used_ && result.connected;
     return result;
 }
 

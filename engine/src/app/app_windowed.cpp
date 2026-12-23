@@ -292,6 +292,7 @@ void App::handle_pointer_event(const SDL_Event& event, double time)
     {
         pointer_raw_ = true;
         pointer_latched_ = true;
+        gamepads_.set_last_used(false);
     }
     if (kind == GAMIC_POINTER_UP)
     {
@@ -308,6 +309,10 @@ void App::handle_key_event(const SDL_Event& event, double time)
     }
     const int scancode = static_cast<int>(event.key.scancode);
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
+    if (down && !event.key.repeat)
+    {
+        gamepads_.set_last_used(false);
+    }
     // typing in a text field: the keys are not game actions
     if (!event.key.repeat && !fly_cam_ && !inspector_.wants_keyboard() && !text_active_)
     {
@@ -355,7 +360,11 @@ void App::handle_gamepad_event(const SDL_Event& event, double time)
     }
     // like keys: timestamped, and a tap between ticks still counts
     const bool down = event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
-    const int button = gamepads_.code_of_button(event.gbutton.button);
+    if (down)
+    {
+        gamepads_.set_last_used(true);
+    }
+    const int button = gamepads_.code_of_button(event.gbutton.which, event.gbutton.button);
     for (int action = 0; action < action_map_.count() && button >= 0; ++action)
     {
         for (int code : action_map_.scancodes(action))
@@ -391,6 +400,10 @@ void App::handle_mouse_state(const SDL_Event& event, double time)
     {
         const int button = mouse_button_index(event.button.button);
         const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        if (down)
+        {
+            gamepads_.set_last_used(false);
+        }
         const bool held = button >= 0 && (mouse_acc_.buttons & (1u << button)) != 0;
         // a press the inspector takes is not the game's; a release only of a button the game saw go down
         if (button >= 0 && ((down && !inspector_.wants_mouse()) || (!down && held)))

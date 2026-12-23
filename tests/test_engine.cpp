@@ -264,7 +264,7 @@ TEST_CASE("gamepad: an SDL virtual gamepad drives Pad: bindings and the sticks")
     CHECK(state.left.x > 0.8f);
     CHECK(state.left.y > 0.2f); // +y up
     CHECK(state.right_trigger > 0.9f);
-    CHECK(pads.code_of_button(SDL_GAMEPAD_BUTTON_SOUTH) == gamic::pad_code("Pad:A"));
+    CHECK(pads.code_of_button(id, SDL_GAMEPAD_BUTTON_SOUTH) == gamic::pad_code("Pad:A"));
     SDL_DetachVirtualJoystick(id);
     SDL_PumpEvents();
     while (SDL_PollEvent(&event))
@@ -276,6 +276,61 @@ TEST_CASE("gamepad: an SDL virtual gamepad drives Pad: bindings and the sticks")
     }
     CHECK(pads.count() == 0);
     SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+}
+
+// A pad that calls itself a Switch Pro Controller, opened under a name; the bottom button of an Xbox-labelled
+// one reaches SDL as the right button.
+static void check_switch_pad(const char* name, bool swapped)
+{
+    REQUIRE(SDL_Init(SDL_INIT_GAMEPAD));
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.vendor_id = 0x057e;
+    desc.product_id = 0x2009;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    desc.name = name;
+    const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    REQUIRE(id != 0);
+    gamic::Gamepads pads;
+    pads.added(id);
+    REQUIRE(pads.count() == 1);
+    SDL_Joystick* joystick = SDL_GetJoystickFromID(id);
+    REQUIRE(joystick != nullptr);
+    struct Face
+    {
+        SDL_GamepadButton sent;
+        const char* plain;
+        const char* unswapped;
+    };
+    const Face faces[] = {{SDL_GAMEPAD_BUTTON_EAST, "Pad:B", "Pad:A"},
+                          {SDL_GAMEPAD_BUTTON_SOUTH, "Pad:A", "Pad:B"},
+                          {SDL_GAMEPAD_BUTTON_NORTH, "Pad:Y", "Pad:X"},
+                          {SDL_GAMEPAD_BUTTON_WEST, "Pad:X", "Pad:Y"},
+                          {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, "Pad:RB", "Pad:RB"}};
+    for (const Face& face : faces)
+    {
+        const int code = gamic::pad_code(swapped ? face.unswapped : face.plain);
+        const int other = gamic::pad_code(swapped ? face.plain : face.unswapped);
+        SDL_SetJoystickVirtualButton(joystick, face.sent, true);
+        SDL_UpdateJoysticks();
+        CHECK(pads.down(code));
+        CHECK(pads.down(other) == (code == other));
+        CHECK(pads.code_of_button(id, face.sent) == code);
+        SDL_SetJoystickVirtualButton(joystick, face.sent, false);
+        SDL_UpdateJoysticks();
+    }
+    pads.removed(id);
+    SDL_DetachVirtualJoystick(id);
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+}
+
+TEST_CASE(
+    "gamepad: a GameSir pad posing as a Switch pad has its face buttons put back; a real one is left alone")
+{
+    check_switch_pad("GameSir-X5 Lite_S", true);
+    check_switch_pad("Pro Controller", false);
 }
 
 TEST_CASE("char fields dump as valid UTF-8 (a cut-off sequence dropped, bad bytes replaced)")

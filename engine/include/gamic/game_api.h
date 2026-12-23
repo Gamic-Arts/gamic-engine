@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 35u
+#define GAMIC_ENGINE_API_VERSION 36u
 #define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
 #define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
@@ -36,7 +36,8 @@ extern "C"
     // ---- Gamepad ------------------------------------------------------------------------------------
     // The analog part of a gamepad (buttons and stick directions bind to actions in input.json as "Pad:A",
     // "Pad:LeftStickUp"...): sticks with a dead zone, +y up, and triggers 0..1. connected: any pad is plugged
-    // in.
+    // in. last_used: the latest press came from a pad (a button, a stick or trigger pushed), not a key, the
+    // mouse or a touch: show the pad's prompts.
     typedef struct GamicGamepad
     {
         bool connected;
@@ -44,6 +45,7 @@ extern "C"
         GamicVec2 right;
         float left_trigger;
         float right_trigger;
+        bool last_used;
     } GamicGamepad;
 
     // ---- Graphics quality ---------------------------------------------------------------------------

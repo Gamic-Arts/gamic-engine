@@ -419,7 +419,7 @@ void App::handle_mouse_state(const SDL_Event& event, double time)
 }
 
 // Escape quits (unless the game binds Escape to an action: then it is the game's, and closing the window
-// quits), P pauses, . steps one tick, F1 inspector, F2 fly camera, F3 physics shapes, F5 reload the
+// quits), P pauses, . steps one tick, F1 inspector, F2 fly camera, F5 reload the
 // game, F6 reset its state, F12 screenshot. Not in shipping builds.
 void App::handle_dev_hotkey([[maybe_unused]] int scancode)
 {
@@ -450,9 +450,6 @@ void App::handle_dev_hotkey([[maybe_unused]] int scancode)
             fly_yaw_ = std::atan2(-forward.x, -forward.z);
             fly_pitch_ = std::asin(clampf(forward.y, -1, 1));
         }
-        break;
-    case SDL_SCANCODE_F3:
-        physics_debug_ = !physics_debug_;
         break;
     case SDL_SCANCODE_F5:
         if (std::string error; !reload_game(&error))

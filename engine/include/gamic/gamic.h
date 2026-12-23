@@ -154,49 +154,6 @@ public:
         return now;
     }
 
-    // ---- physics
-    // The first body hit along a ray (direction need not be normalized), or nullopt.
-    std::optional<GamicRayHit> raycast(Vec3 origin, Vec3 direction, float max_distance) const
-    {
-        GamicRayHit hit{};
-        if (api_->raycast(origin, direction, max_distance, &hit))
-        {
-            return hit;
-        }
-        return std::nullopt;
-    }
-    // Contacts that began during the previous tick.
-    std::vector<GamicContact> contacts() const
-    {
-        std::vector<GamicContact> out(64);
-        uint32_t count = api_->contacts(out.data(), static_cast<uint32_t>(out.size()));
-        if (count > out.size())
-        {
-            out.resize(count);
-            count = api_->contacts(out.data(), count);
-        }
-        out.resize(count);
-        return out;
-    }
-    // Entities that started touching this one during the previous tick.
-    std::vector<Entity> touching(Entity entity) const
-    {
-        std::vector<Entity> out;
-        for (const GamicContact& contact : contacts())
-        {
-            if (contact.a == entity)
-            {
-                out.emplace_back(contact.b);
-            }
-            else if (contact.b == entity)
-            {
-                out.emplace_back(contact.a);
-            }
-        }
-        return out;
-    }
-    // Pushes a dynamic body (kg·m/s).
-    void apply_impulse(Entity entity, Vec3 impulse) const { api_->apply_impulse(entity, impulse); }
     // Emits particles from `origin` with `emitter`'s ParticleEmitter settings (color may be HDR).
     void particle_burst(Entity emitter, Vec3 origin, uint32_t count, GamicColor color) const
     {

@@ -392,24 +392,6 @@ GAMIC_REFLECT_EX(GamicDirectionalLight, "DirectionalLight",
                  GAMIC_F(GamicDirectionalLight, intensity), GAMIC_F(GamicDirectionalLight, ambient),
                  GAMIC_F(GamicDirectionalLight, shadow_extent))
 
-GAMIC_REFLECT_EX(GamicRigidBody, "RigidBody",
-                 (GamicRigidBody{
-                     0, 0, {0.5f, 0.5f, 0.5f}, 0.5f, 0.5f, 0.0f, 0.5f, 0.0f, {0, 0, 0}, {0, 0, 0}, false}),
-                 GAMIC_F_ENUM(GamicRigidBody, motion, "static|dynamic|kinematic"),
-                 GAMIC_F_ENUM(GamicRigidBody, shape, "box|sphere|capsule"),
-                 GAMIC_F(GamicRigidBody, half_extents), GAMIC_F(GamicRigidBody, radius),
-                 GAMIC_F(GamicRigidBody, half_height), GAMIC_F(GamicRigidBody, mass),
-                 GAMIC_F(GamicRigidBody, friction), GAMIC_F(GamicRigidBody, restitution),
-                 GAMIC_F(GamicRigidBody, linear_velocity), GAMIC_F(GamicRigidBody, angular_velocity),
-                 GAMIC_F(GamicRigidBody, is_sensor))
-
-GAMIC_REFLECT_EX(GamicCharacterController, "CharacterController",
-                 (GamicCharacterController{0.4f, 0.5f, 50.0f, 1.0f, {0, 0, 0}, false}),
-                 GAMIC_F(GamicCharacterController, radius), GAMIC_F(GamicCharacterController, half_height),
-                 GAMIC_F(GamicCharacterController, max_slope_deg),
-                 GAMIC_F(GamicCharacterController, gravity_scale),
-                 GAMIC_F(GamicCharacterController, velocity), GAMIC_F(GamicCharacterController, on_ground))
-
 GAMIC_REFLECT_EX(GamicAttachment, "Attachment", (GamicAttachment{0, "", {0, 0, 0}, {0, 0, 0, 1}}),
                  GAMIC_F_ENTITY(GamicAttachment, target), GAMIC_F(GamicAttachment, joint),
                  GAMIC_F(GamicAttachment, offset), GAMIC_F(GamicAttachment, rotation))
@@ -434,8 +416,6 @@ using ParticleEmitter = GamicParticleEmitter;
 using Trail = GamicTrail;
 using Camera = GamicCamera;
 using DirectionalLight = GamicDirectionalLight;
-using RigidBody = GamicRigidBody;
-using CharacterController = GamicCharacterController;
 using Animator = GamicAnimator;
 using Attachment = GamicAttachment;
 using LimbIK = GamicLimbIK;

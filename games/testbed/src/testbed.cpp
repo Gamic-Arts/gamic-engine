@@ -1,5 +1,5 @@
 // "testbed" — minimal 3D game that exercises engine features for the engine's own tests:
-// rigid bodies, a character controller, sensor contacts, raycasts, skinned animation, the UI layer
+// a walking character (game code), skinned animation, particles, the UI layer,
 // sound, blobs and the music clock. Not a real game; see the arena repo for one. Scene:
 // assets/scenes/testbed.json.
 #include <gamic/gamic.h>
@@ -10,20 +10,28 @@
 
 using namespace gamic;
 
-// Walks a CharacterController with the "move" actions and jumps on "jump".
+constexpr float kGravity = 9.81f;
+constexpr float kFloorY = 0; // the testbed's floor is flat
+
+// Walks with the "move" actions and jumps on "jump". The engine has no physics: a game moves its characters.
 struct Walker
 {
     float move_speed = 4.0f;
     float jump_speed = 7.0f;
+    float foot_offset = 0.9f; // from the entity's position down to its feet
+    Vec3 velocity;
+    bool on_ground = false;
 };
-GAMIC_COMPONENT(Walker, move_speed, jump_speed)
+GAMIC_COMPONENT(Walker, move_speed, jump_speed, foot_offset, velocity, on_ground)
 
-// Put on a sensor RigidBody: counts how often a walker enters it.
+// A pad on the floor: counts how often a walker steps onto it.
 struct Counter
 {
+    Vec2 half_size = {0.75f, 0.75f}; // along x and z
     int hits = 0;
+    bool occupied = false;
 };
-GAMIC_COMPONENT(Counter, hits)
+GAMIC_COMPONENT(Counter, half_size, hits, occupied)
 
 // WebSocket probe (scenes/testbed_ws.json): connects to `url`, sends "ping <n>" once open, counts the
 // messages that come back (the ws test runs an echo server: tools/ws_echo_server.py).
@@ -42,8 +50,8 @@ struct Testbed
 {
     int clicks = 0; // presses of the UI button
     int jumps = 0;
-    int sensor_hits = 0;          // walker entered any Counter sensor
-    float probe_distance = -1.0f; // distance from the walker's feet to the ground (-1 = nothing below)
+    int sensor_hits = 0;          // a walker stepped onto any Counter pad
+    float probe_distance = -1.0f; // distance from the walker's feet to the floor (-1 = no walker)
     int decoded_frames = 0;       // sample frames decode_audio found in sounds/jump.wav
     float music_time =
         0;              // song position this tick ("music" plays the click track, "music_seek" jumps to 4 s)
@@ -431,41 +439,52 @@ struct Testbed
         }
     }
 
-    // Walkers move with the stick or the move actions, jump, count sensor touches, and probe the ground.
+    // Walkers move with the stick or the move actions, fall, land and jump.
     void update_walkers(Game& g)
     {
-        g.each<Walker, CharacterController, Transform>(
-            [&](Entity walker, Walker& tuning, CharacterController& controller, Transform& transform)
+        const GamicGamepad pad = g.input.gamepad(); // the analog stick, else the move actions (keys, d-pad)
+        const Vec2 stick{pad.left.x, pad.left.y};
+        const Vec2 move = stick.x != 0 || stick.y != 0 ? stick : g.input.axis("move");
+        g.each<Walker, Transform>([&](Entity, Walker& walker, Transform& transform)
         {
-            const GamicGamepad pad =
-                g.input.gamepad(); // the analog stick, else the move actions (keys, d-pad)
-            const Vec2 stick{pad.left.x, pad.left.y};
-            const Vec2 move =
-                (stick.x != 0 || stick.y != 0 ? stick : g.input.axis("move")) * tuning.move_speed;
-            controller.velocity.x = move.x;
-            controller.velocity.z = -move.y; // "up" walks forward, which is -Z
-
-            if (g.input.pressed("jump") && controller.on_ground)
+            walker.velocity.x = move.x * walker.move_speed;
+            walker.velocity.z = -move.y * walker.move_speed; // "up" walks forward, which is -Z
+            walker.velocity.y -= kGravity * g.dt;
+            if (g.input.pressed("jump") && walker.on_ground)
             {
-                controller.velocity.y = tuning.jump_speed;
+                walker.velocity.y = walker.jump_speed;
                 jumps++;
                 g.play_sound("sounds/jump.wav", 0.6f);
             }
 
-            for (Entity other : g.touching(walker))
+            Vec3 position = Vec3(transform.position) + walker.velocity * g.dt;
+            const float standing_y = kFloorY + walker.foot_offset;
+            walker.on_ground = position.y <= standing_y;
+            if (walker.on_ground)
             {
-                if (auto* counter = g.get<Counter>(other))
-                {
-                    counter->hits++;
-                    sensor_hits++;
-                }
+                position.y = standing_y;
+                walker.velocity.y = 0;
             }
+            transform.position = position;
+            probe_distance = position.y - standing_y;
+            step_on_pads(g, position, walker.on_ground);
+        });
+    }
 
-            // Cast from just below the capsule so the ray doesn't hit the walker itself.
-            const Vec3 feet =
-                Vec3(transform.position) - Vec3{0, controller.half_height + controller.radius + 0.05f, 0};
-            auto ground = g.raycast(feet, {0, -1, 0}, 50.0f);
-            probe_distance = ground ? ground->distance : -1.0f;
+    // Counts a walker standing on a Counter pad it wasn't on during the last tick.
+    void step_on_pads(Game& g, Vec3 feet, bool on_ground)
+    {
+        g.each<Counter, Transform>([&](Entity, Counter& counter, Transform& pad)
+        {
+            const Vec3 offset = feet - Vec3(pad.position);
+            const bool occupied = on_ground && std::abs(offset.x) <= counter.half_size.x &&
+                                  std::abs(offset.z) <= counter.half_size.y;
+            if (occupied && !counter.occupied)
+            {
+                counter.hits++;
+                sensor_hits++;
+            }
+            counter.occupied = occupied;
         });
     }
 

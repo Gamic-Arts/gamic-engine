@@ -5,7 +5,7 @@ target_compile_definitions(gamic_tests PRIVATE GAMIC_TEST_ASSETS="${PROJECT_SOUR
 add_test(NAME unit COMMAND gamic_tests)
 
 # Scenarios, validation, determinism and asset checks for the sample games in this repo.
-gamic_add_game_tests(GAMES orbs testbed DETERMINISM orbs_smoke testbed_physics testbed_character testbed_music testbed_fx testbed_menu)
+gamic_add_game_tests(GAMES orbs testbed DETERMINISM orbs_smoke testbed_character testbed_music testbed_fx testbed_menu)
 
 # The WebSocket client against a local echo server (tools/ws_scenario.py starts it, then runs the scenario).
 find_package(Python3 COMPONENTS Interpreter REQUIRED)

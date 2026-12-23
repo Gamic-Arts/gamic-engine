@@ -1,4 +1,4 @@
-// The engine's top level. Owns window, renderer, assets, ECS world, physics, audio, input, the
+// The engine's top level. Owns window, renderer, assets, ECS world, audio, input, the
 // game module + its state, the debug server and the inspector. Runs one of:
 //   windowed (interactive, hot reload) | headless scenario | serve (remote-controlled) | validate
 //
@@ -32,7 +32,6 @@
 #include "input/input.h"
 #include "input/input_events.h"
 #include "net/websocket.h"
-#include "physics/physics.h"
 #include "platform/platform.h"
 #include "platform/services.h"
 #include "render/fonts.h"
@@ -89,7 +88,6 @@ public:
     Serializer& serializer() { return *serializer_; }
     Assets& assets() { return *assets_; }
     Renderer& renderer() { return renderer_; }
-    PhysicsWorld& physics() { return *physics_; }
     Audio& audio() { return audio_; }
     Music& music() { return music_; }
     Effects& effects() { return effects_; }
@@ -310,7 +308,6 @@ private:
     std::unique_ptr<Assets> assets_;
     World world_;
     std::unique_ptr<Serializer> serializer_;
-    std::unique_ptr<PhysicsWorld> physics_;
     Audio audio_;
     Music music_;
     Effects effects_;
@@ -373,7 +370,6 @@ private:
     bool paused_ = false;
     bool step_once_ = false;
     bool quit_ = false;
-    bool physics_debug_ = false;
     std::string toast_;
     double toast_until_ = 0;
     float fps_ = 0;

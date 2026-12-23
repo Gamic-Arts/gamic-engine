@@ -1,6 +1,6 @@
 # Gamic Engine — LLM-friendly C++ game engine
 
-C++20 engine (SDL3 platform layer, WebGPU via Dawn with WGSL shaders, Jolt Physics, miniaudio, Dear ImGui) with
+C++20 engine (SDL3 platform layer, WebGPU via Dawn with WGSL shaders, miniaudio, Dear ImGui) with
 hot-reloadable game dylibs, a reflected ECS, JSON scenes, skeletal animation, an in-game UI layer,
 and agent tooling (headless scenarios, debug server, MCP bridge, asset pipeline).
 Games live in their own repos and include this one as a git submodule (`gamic/`; see README
@@ -69,7 +69,6 @@ engine/src/app/        main loop + modes (app.cpp), API table (app_api), render 
 engine/src/world/      ECS (world), reflection + migration (types), JSON (serialize)
 engine/src/render/     WebGPU (Dawn) renderer: shadow pass, meshes, sprites, lines, UI text, screenshots
 engine/src/assets/     path <-> handle registry, builtin meshes, glTF (cgltf), skinning + clips (skeleton)
-engine/src/physics/    Jolt bodies + CharacterVirtual synced with ECS components
 engine/src/audio/      miniaudio playback (disabled headless)
 engine/src/debug/      TCP debug server, ImGui inspector
 engine/src/ui/         RmlUi documents (render/system bridges, data model, actions)
@@ -97,9 +96,9 @@ struct MyGame {
     int score = 0;                                   // state: plain fields
     void init(Game& g) { g.load_start_scene("scenes/mygame.json"); }      // optional
     void update(Game& g) {                                                // required
-        g.each<Walker, CharacterController>([&](Entity, Walker& w, CharacterController& cc) {
-            Vec2 move = g.input.axis("move") * w.move_speed;  // move_left/right/down/up actions
-            cc.velocity.x = move.x;
+        g.each<Walker, Transform>([&](Entity, Walker& walker, Transform& transform) {
+            Vec2 move = g.input.axis("move") * walker.move_speed;  // move_left/right/down/up actions
+            transform.position.x += move.x * g.dt;
             if (g.input.pressed("jump")) g.play_sound("sounds/jump.wav");
         });
     }
@@ -115,15 +114,15 @@ GAMIC_GAME(MyGame, "mygame", Walker)                 // name for --game, then th
   Vec2/Vec3/Quat, GamicColor, GamicMesh/GamicTexture/GamicSound, `Entity`, `Rng`, char[N], fixed arrays.
   Enum fields: use `GAMIC_REFLECT(T, GAMIC_F(T, a), GAMIC_F_ENUM(T, mode, "a|b|c"))` instead.
 - `Game` (init/update/on_reload): `tick`, `dt`, `input`, `get/has/add/remove/create/destroy/find/spawn`,
-  `each<Ts...>`, `touching(e)`, `contacts()`, `raycast()` (optional hit), `play_sound(path)`,
+  `each<Ts...>`, `play_sound(path)`,
   `texture/mesh/sound(path)`, `read_text(path)` (asset data files), `seed()`, `ui()`, `log(fmt, ...)`. `View` (render): read-only `get/each`,
   `clear`, `text`, `rect`, `line`, `ui()`. Raw C API: `g.api()`; lower-level helpers live in `game.h`.
   Component pointers are invalidated by add/remove of that type or destroy — re-fetch after.
 - Built-ins the engine simulates/renders: Transform, MeshRenderer, Sprite, Camera, DirectionalLight,
-  RigidBody (Jolt), CharacterController (Jolt CharacterVirtual), Animator (skinned glTF clips, `fade` crossfades on clip change, `library` = clips from another glTF on the same rig; spring
+  Animator (skinned glTF clips, `fade` crossfades on clip change, `library` = clips from another glTF on the same rig; spring
   joints, morph targets via MeshRenderer.morph), Attachment (a mesh on another entity's joint), LimbIK (two-bone IK: a hand/foot to a target; `g.joint_position(e, joint)` = the animated pose),
-  PostProcess, ParticleEmitter, Trail. Edit Transform/velocity to
-  teleport/push.
+  PostProcess, ParticleEmitter, Trail. No physics: games move things and test collisions
+  themselves (testbed's `update_walkers`).
 - Variable-size data (song samples, beat grids, generated levels) goes in **blobs**: engine-owned named
   arrays (`g.blob_alloc<T>(name, n)`, `g.blob<T>(name)`) that survive hot reload and are cleared on reset.
   `g.decode_audio(path, blob)` decodes WAV/MP3/FLAC into one.

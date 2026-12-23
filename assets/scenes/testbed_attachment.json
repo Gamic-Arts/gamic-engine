@@ -48,13 +48,6 @@
         "MeshRenderer": {
           "mesh": "builtin:cube",
           "color": "#5b7a55"
-        },
-        "RigidBody": {
-          "half_extents": [
-            10,
-            0.5,
-            10
-          ]
         }
       }
     },

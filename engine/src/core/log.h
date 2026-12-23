@@ -23,7 +23,7 @@ void log_set_min_level(LogLevel level);
 // The simulation tick stamped on every following line (the app sets it each tick).
 void log_set_tick(uint64_t tick);
 
-// Logs a printf-style message under a category ("render", "physics", ...). Prefer the GAMIC_INFO etc. macros.
+// Logs a printf-style message under a category ("render", "scene", ...). Prefer the GAMIC_INFO etc. macros.
 #if defined(__clang__) || defined(__GNUC__)
 __attribute__((format(printf, 3, 4)))
 #endif

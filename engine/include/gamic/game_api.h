@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAMIC_ENGINE_API_VERSION 36u
+#define GAMIC_ENGINE_API_VERSION 37u
 #define GAMIC_QUAD_ADDITIVE 1u // draw_quad flags
 #define GAMIC_QUAD_NEAREST 2u
 #define GAMIC_GAME_ENTRY_SYMBOL "gamic_get_game_exports"
@@ -72,22 +72,6 @@ extern "C"
     } GamicSpeechResult;
 
     // ---- Queries / events -------------------------------------------------------------------------
-    typedef struct GamicRayHit
-    {
-        GamicEntity entity;
-        GamicVec3 point;
-        GamicVec3 normal;
-        float distance;
-    } GamicRayHit;
-
-    typedef struct GamicContact
-    {
-        GamicEntity a;
-        GamicEntity b;
-        GamicVec3 point;
-        GamicVec3 normal; // from a to b
-    } GamicContact;
-
     // Mouse/touch pointer in virtual-resolution pixels (same space as draw_rect/draw_text).
     // Sampled once per tick like actions; scenarios and the debug server can drive it.
     typedef struct GamicPointer
@@ -284,11 +268,6 @@ extern "C"
         uint32_t (*query)(const GamicComponentId* types, uint32_t count, GamicEntity* out, uint32_t cap);
         bool (*load_scene)(const char* path); // destroys all entities, then loads (adds to world)
         GamicEntity (*spawn_prefab)(const char* path, const char* name);
-
-        // physics
-        bool (*raycast)(GamicVec3 origin, GamicVec3 direction, float max_distance, GamicRayHit* hit);
-        uint32_t (*contacts)(GamicContact* out, uint32_t cap); // contacts begun during the previous tick
-        void (*apply_impulse)(GamicEntity entity, GamicVec3 impulse);
 
         // audio
         void (*play_sound)(GamicSound sound, float volume);

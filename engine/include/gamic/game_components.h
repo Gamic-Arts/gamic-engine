@@ -1,5 +1,5 @@
 // game_components.h — the built-in components the engine simulates and renders (Transform, MeshRenderer,
-// RigidBody, ...), as plain C structs. Part of game_api.h (include that); their reflection is in game.h.
+// Animator, ...), as plain C structs. Part of game_api.h (include that); their reflection is in game.h.
 #pragma once
 
 #include <gamic/game_types.h>
@@ -134,48 +134,6 @@ extern "C"
         GamicColor ambient;
         float shadow_extent; // half-size (world units) of the shadow-casting area around the camera target
     } GamicDirectionalLight;
-
-    typedef enum GamicMotionType
-    {
-        GAMIC_MOTION_STATIC = 0,
-        GAMIC_MOTION_DYNAMIC = 1,
-        GAMIC_MOTION_KINEMATIC = 2
-    } GamicMotionType;
-    typedef enum GamicShapeType
-    {
-        GAMIC_SHAPE_BOX = 0,
-        GAMIC_SHAPE_SPHERE = 1,
-        GAMIC_SHAPE_CAPSULE = 2
-    } GamicShapeType;
-
-    // Physics body (Jolt). Shape is in local space and is NOT scaled by Transform.scale.
-    // Editing Transform or linear/angular_velocity from game code teleports / sets velocity.
-    typedef struct GamicRigidBody
-    {
-        uint32_t motion;        // GamicMotionType
-        uint32_t shape;         // GamicShapeType
-        GamicVec3 half_extents; // box
-        float radius;           // sphere, capsule
-        float half_height;      // capsule cylinder half height
-        float mass;             // dynamic only; <= 0 => computed from density 1000
-        float friction;
-        float restitution;
-        GamicVec3 linear_velocity;
-        GamicVec3 angular_velocity;
-        bool is_sensor; // reports contacts but does not collide
-    } GamicRigidBody;
-
-    // Kinematic capsule character (Jolt CharacterVirtual). Game sets velocity.x/z each tick (and
-    // velocity.y to jump); the engine applies gravity, collides, and writes back position/on_ground.
-    typedef struct GamicCharacterController
-    {
-        float radius;
-        float half_height;
-        float max_slope_deg;
-        float gravity_scale;
-        GamicVec3 velocity;
-        bool on_ground; // output
-    } GamicCharacterController;
 
     // Plays a skeletal animation clip of the entity's MeshRenderer mesh (a skinned glTF). The engine
     // advances `time` every tick (deterministic); rendering poses the mesh from clip + time.

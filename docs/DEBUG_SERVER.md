@@ -10,13 +10,13 @@ tools/gamicctl.py input move_up down && tools/gamicctl.py step 60 && tools/gamic
 tools/gamicctl.py get player
 tools/gamicctl.py set player Transform '{"position": [0, 6, 0]}'
 tools/gamicctl.py screenshot out/now.png
-tools/gamicctl.py raw '{"cmd": "raycast", "origin": [0, 10, 0], "direction": [0, -1, 0]}'
+tools/gamicctl.py raw '{"cmd": "load_scene", "path": "scenes/testbed_menu.json"}'
 tools/gamicctl.py help
 ```
 
 | cmd | args | result |
 |---|---|---|
-| status | | game, tick, paused, entities, bodies, faulted, audio {device, plays, voices} |
+| status | | game, tick, paused, entities, faulted, audio {device, plays, voices} |
 | pause / resume / step | `n` | `step` runs n ticks immediately (works while paused) |
 | dump | | `{tick, game, state, entities}`, the same shape scenario `expect` paths use |
 | entities | `component?` | keys, ids, component names |
@@ -27,8 +27,6 @@ tools/gamicctl.py help
 | input | `action`, `down` | held until released (ORed with keyboard) |
 | screenshot | `path`, `window?` | PNG of the next game frame; `window: true` captures what the window shows (incl. inspector) |
 | pointer | `x`, `y`, `down?` | move/press the UI pointer (virtual pixels) |
-| raycast | `origin`, `direction`, `max_distance` | hit entity/point/normal/distance |
-| physics_debug | `enabled` | collider wireframes (visible in screenshots) |
 | inspector | `visible`, `select` | windowed only |
 | load_scene / reset / reload / quit | | |
 

@@ -104,11 +104,6 @@ bool App::render_frame(float alpha, const std::string& screenshot_path)
                     Vec3{frame.view.at(1, 0), frame.view.at(1, 1), frame.view.at(1, 2)}, frame.time);
     sync_music(alpha);
     render_game(alpha, frame.time);
-    if (physics_debug_)
-    {
-        physics_->debug_draw(world_,
-                             [&](Vec3 a, Vec3 b, GamicColor color) { renderer_.debug_line(a, b, color); });
-    }
     if (window_)
     {
         draw_selection_box();
@@ -442,12 +437,10 @@ InspectorContext App::inspector_context()
     context.tick = tick_;
     context.paused = &paused_;
     context.step_once = &step_once_;
-    context.physics_debug = &physics_debug_;
     context.fps = fps_;
     const auto& stats = renderer_.last_stats();
     context.stats = std::to_string(stats.meshes) + " meshes, " + std::to_string(stats.sprites) +
-                    " sprites, " + std::to_string(stats.draw_calls) + " draws, " +
-                    std::to_string(physics_->body_count()) + " bodies";
+                    " sprites, " + std::to_string(stats.draw_calls) + " draws";
     context.command = [this](const std::string& text)
     {
         queue_game_command(text);

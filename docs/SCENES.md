@@ -47,10 +47,7 @@ Unknown components/fields and bad values fail with a message that lists the vali
 | SpriteAnimator | cell [16,16] (frame px), origin [0,0] (frame 0 top-left px), stride [0,0] (⇒ cell; a strip with 1 px gaps: cell + 1), columns 1, frames [...] (sheet frame indices, up to 16), count 1 (frames used), fps 8, loop true, playing true, time 0. Engine-managed: frame. Sets the Sprite's uv rect every tick; switch clips from code with `sprite_play(anim, {1, 0, 2, 0}, 8)` |
 | Camera | fov_y_deg 60, near_plane 0.1, far_plane 500, ortho_height 0 (>0 ⇒ ortho), fog_density 0, active true |
 | DirectionalLight | direction, color, intensity 1, ambient, shadow_extent 25 |
-| RigidBody | motion static\|dynamic\|kinematic, shape box\|sphere\|capsule, half_extents, radius, half_height, mass (0 ⇒ density), friction 0.5, restitution 0, linear/angular_velocity, is_sensor |
-| CharacterController | radius 0.4, half_height 0.5, max_slope_deg 50, gravity_scale 1, velocity, on_ground (output) |
 | LimbIK | joint ["", ...] (up to 4 end joints: a hand, a foot), target / hint [[x,y,z], ...] (model space), weight [0..1, ...]: two-bone IK after the clip |
 | Animator | clip "" (glTF clip name), time 0, speed 1, loop true, playing true, fade 0 (seconds to crossfade into a newly set clip; 0 cuts), library "" (a skinned glTF whose clips play on this rig, matched by joint name: one clip set for many characters). Engine-managed: fading, fading_time, blend, last (engine advances time; MeshRenderer must be a skinned glTF) |
 
-Physics shapes are not scaled by `Transform.scale` — set `half_extents`/`radius` explicitly.
 Game components (e.g. testbed's `Walker` and `Counter`) work exactly the same way.

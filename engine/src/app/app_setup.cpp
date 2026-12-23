@@ -29,13 +29,10 @@ namespace {
 constexpr int kDefaultDebugPort = 7777;
 
 const GamicTypeDesc* const kBuiltinTypes[] = {
-    &type_desc<GamicTransform>(),       &type_desc<GamicSprite>(),
-    &type_desc<GamicSpriteAnimator>(),  &type_desc<GamicMeshRenderer>(),
-    &type_desc<GamicCamera>(),          &type_desc<GamicDirectionalLight>(),
-    &type_desc<GamicRigidBody>(),       &type_desc<GamicCharacterController>(),
-    &type_desc<GamicAnimator>(),        &type_desc<GamicAttachment>(),
-    &type_desc<GamicLimbIK>(),          &type_desc<GamicPostProcess>(),
-    &type_desc<GamicParticleEmitter>(), &type_desc<GamicTrail>(),
+    &type_desc<GamicTransform>(),    &type_desc<GamicSprite>(),          &type_desc<GamicSpriteAnimator>(),
+    &type_desc<GamicMeshRenderer>(), &type_desc<GamicCamera>(),          &type_desc<GamicDirectionalLight>(),
+    &type_desc<GamicAnimator>(),     &type_desc<GamicAttachment>(),      &type_desc<GamicLimbIK>(),
+    &type_desc<GamicPostProcess>(),  &type_desc<GamicParticleEmitter>(), &type_desc<GamicTrail>(),
 };
 
 #ifdef GAMIC_SHIPPING
@@ -111,7 +108,6 @@ bool App::setup(std::string* error)
 #else
     assets_dir_ = args_.assets_dir.empty() ? GAMIC_DEFAULT_ASSET_DIR : args_.assets_dir;
 #endif
-    physics_debug_ = args_.physics_debug;
     GAMIC_INFO("engine", "assets: %s", assets_dir_.c_str());
     if (!load_display_config(error))
     {
@@ -206,12 +202,11 @@ bool App::init_renderer(std::string* error)
     return true;
 }
 
-// Assets, the world's serializer, physics, audio, fonts and the UI.
+// Assets, the world's serializer, audio, fonts and the UI.
 void App::init_subsystems()
 {
     assets_ = std::make_unique<Assets>(renderer_, assets_dir_);
     serializer_ = std::make_unique<Serializer>(world_, *assets_, assets_dir_);
-    physics_ = std::make_unique<PhysicsWorld>();
     audio_.init(!args_.headless && args_.audio);
     music_.attach(&audio_);
     fonts_.attach(&renderer_, assets_->reserve_texture("internal:font-atlas"));
@@ -317,10 +312,6 @@ void App::teardown()
     inspector_.shutdown();
     music_.clear();
     world_.clear();
-    if (physics_)
-    {
-        physics_->reset();
-    }
     audio_.shutdown();
     ui_.shutdown();
     renderer_.shutdown();

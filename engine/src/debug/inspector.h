@@ -30,7 +30,6 @@ struct InspectorContext
     uint64_t tick = 0;
     bool* paused = nullptr;
     bool* step_once = nullptr;
-    bool* physics_debug = nullptr;
     float fps = 0;
     std::string stats;
     std::function<void()> reset;

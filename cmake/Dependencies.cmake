@@ -191,25 +191,3 @@ target_compile_options(gamic_imgui PRIVATE -w)
 if(APPLE) # its optional surface helper includes Cocoa
     set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_wgpu.cpp PROPERTIES COMPILE_OPTIONS "-xobjective-c++")
 endif()
-
-# Jolt Physics. Single-threaded job system + cross-platform determinism for replayable runs.
-CPMAddPackage(
-    NAME JoltPhysics
-    URL https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v5.6.0.tar.gz
-    SOURCE_SUBDIR Build
-    OPTIONS
-        "TARGET_UNIT_TESTS OFF"
-        "TARGET_HELLO_WORLD OFF"
-        "TARGET_PERFORMANCE_TEST OFF"
-        "TARGET_SAMPLES OFF"
-        "TARGET_VIEWER OFF"
-        "ENABLE_ALL_WARNINGS OFF"
-        "INTERPROCEDURAL_OPTIMIZATION OFF"
-        "CROSS_PLATFORM_DETERMINISTIC ON"
-        "DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF"
-        "PROFILER_IN_DEBUG_AND_RELEASE OFF"
-        "ENABLE_INSTALL OFF"
-        "JPH_USE_DX12 OFF"   # Jolt's GPU compute (hair) isn't used: no shader compilers needed
-        "JPH_USE_VK OFF"
-        "JPH_USE_MTL OFF"
-)

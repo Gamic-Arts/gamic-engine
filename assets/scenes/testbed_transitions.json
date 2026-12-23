@@ -55,13 +55,6 @@
         "MeshRenderer": {
           "mesh": "builtin:cube",
           "color": "#5b7a55"
-        },
-        "RigidBody": {
-          "half_extents": [
-            15,
-            0.5,
-            15
-          ]
         }
       }
     },
@@ -162,9 +155,9 @@
       "components": {
         "Transform": {
           "position": [
-            5.6,
-            2.1,
-            -1.4
+            6.1,
+            0.5,
+            -1.5
           ]
         }
       }
@@ -183,13 +176,6 @@
             12,
             2,
             0.5
-          ]
-        },
-        "RigidBody": {
-          "half_extents": [
-            6,
-            1,
-            0.25
           ]
         }
       }
@@ -227,16 +213,6 @@
           "color": "#3ce0ff",
           "emissive": 0.6,
           "cast_shadows": false
-        },
-        "RigidBody": {
-          "motion": "static",
-          "shape": "box",
-          "half_extents": [
-            0.75,
-            0.3,
-            0.75
-          ],
-          "is_sensor": true
         },
         "Counter": {}
       }

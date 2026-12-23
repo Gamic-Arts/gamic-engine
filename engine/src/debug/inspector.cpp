@@ -214,7 +214,6 @@ void Inspector::build_controls(InspectorContext& context)
     {
         context.reload();
     }
-    ImGui::Checkbox("Physics debug (F3)", context.physics_debug);
 }
 
 void Inspector::load_commands(const std::string& path)

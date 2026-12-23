@@ -2,7 +2,6 @@
   "name": "wall",
   "components": {
     "Transform": {},
-    "MeshRenderer": { "mesh": "builtin:cube", "color": "#8a8f9c" },
-    "RigidBody": { "motion": "static", "shape": "box" }
+    "MeshRenderer": { "mesh": "builtin:cube", "color": "#8a8f9c" }
   }
 }

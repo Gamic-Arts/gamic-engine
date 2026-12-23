@@ -13,7 +13,7 @@ two sample games used by its tests, **testbed** (3D) and **orbs** (2D), and the 
 - WebGPU renderer (Dawn): shadows, glTF meshes, GPU-skinned skeletal animation, sprites, debug lines.
   WGSL shaders hot-reload; the same renderer targets Metal, Vulkan, D3D12 and the browser.
 - Immediate-mode in-game UI (`gamic/ui.h`) that's scriptable in scenarios
-- Jolt Physics, miniaudio, a Dear ImGui inspector, and input recording that turns a play session
+- miniaudio, a Dear ImGui inspector, and input recording that turns a play session
   into a test
 - Asset pipeline (`tools/asset_pipeline.py`): validation plus an agent-readable `assets/manifest.json`
 
@@ -94,5 +94,5 @@ Docs: [CLAUDE.md](CLAUDE.md) (commands, verification loop, rules) ·
 [ARCHITECTURE](docs/ARCHITECTURE.md) · [SCENES](docs/SCENES.md) · [SCENARIOS](docs/SCENARIOS.md) ·
 [DEBUG_SERVER](docs/DEBUG_SERVER.md) · [ROADMAP](docs/ROADMAP.md) · [PORTING](docs/PORTING.md)
 
-Window hotkeys: **F1** inspector · **F2** fly camera · **F3** physics debug · **F5** reload game ·
+Window hotkeys: **F1** inspector · **F2** fly camera · **F5** reload game ·
 **F6** reset · **F12** screenshot · **P** pause · **.** step · **Esc** quit.

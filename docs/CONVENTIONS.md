@@ -16,7 +16,7 @@ same tests from `gamic_add_game_tests` with the engine's rules. They need LLVM: 
 Braces go on their own lines, for functions, types, control statements and lambdas:
 
 ```cpp
-void Physics::step(float dt)
+void Effects::step(float dt)
 {
     if (paused_)
     {
@@ -67,8 +67,8 @@ Case (checked):
 
 | What | Style | Example |
 |---|---|---|
-| Types, type aliases, template parameters | `PascalCase` | `PhysicsWorld`, `Track` |
-| Functions, methods, variables, parameters, members, namespaces | `snake_case` | `apply_impulse`, `body_count` |
+| Types, type aliases, template parameters | `PascalCase` | `Effects`, `Track` |
+| Functions, methods, variables, parameters, members, namespaces | `snake_case` | `play_sound`, `entity_count` |
 | Private and protected members | `snake_case_` | `tracks_` |
 | Constants (`constexpr`, `static const`), `enum class` values | `kPascalCase` | `kMaxBounce` |
 | Macros | `UPPER_CASE` | `GAMIC_COMPONENT` |

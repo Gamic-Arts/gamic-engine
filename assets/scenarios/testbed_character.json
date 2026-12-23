@@ -1,5 +1,5 @@
 {
-  "description": "Character controller: walk right across the sensor pad (contact counted), jump, land; raycast probes the floor.",
+  "description": "A character moved by game code: walk right across the pad (step counted), jump, land; the probe is the height of its feet.",
   "game": "testbed",
   "frames": 180,
   "input": [
@@ -10,15 +10,15 @@
   ],
   "screenshots": [ { "frame": 95, "path": "out/testbed_character/airborne.png", "golden": "tests/golden/testbed_character/airborne.png" } ],
   "expect": [
-    { "path": "/entities/walker/CharacterController/on_ground", "op": "==", "value": true, "frame": 30 },
+    { "path": "/entities/walker/Walker/on_ground", "op": "==", "value": true, "frame": 30 },
     { "path": "/state/probe_distance", "op": "<", "value": 0.1, "frame": 30 },
     { "path": "/entities/walker/Transform/position/0", "op": ">", "value": 3.8, "frame": 61 },
     { "path": "/state/sensor_hits", "op": ">=", "value": 1, "frame": 61 },
     { "path": "/entities/sensor_pad/Counter/hits", "op": ">=", "value": 1 },
     { "path": "/entities/walker/Transform/position/1", "op": ">", "value": 1.8, "frame": 95 },
-    { "path": "/entities/walker/CharacterController/on_ground", "op": "==", "value": false, "frame": 95 },
+    { "path": "/entities/walker/Walker/on_ground", "op": "==", "value": false, "frame": 95 },
     { "path": "/state/probe_distance", "op": ">", "value": 0.5, "frame": 95 },
     { "path": "/state/jumps", "op": "==", "value": 1 },
-    { "path": "/entities/walker/CharacterController/on_ground", "op": "==", "value": true }
+    { "path": "/entities/walker/Walker/on_ground", "op": "==", "value": true }
   ]
 }

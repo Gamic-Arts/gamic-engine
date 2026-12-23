@@ -65,7 +65,7 @@ public:
     // The entity a JSON reference names: a name, a dump key ("crate#7"), an id or a bare index; 0 if none.
     GamicEntity resolve_entity_ref(const nlohmann::json& ref) const;
 
-    // Applies {"Transform": {...}, "RigidBody": {}} to the entity, adding missing components. Each component
+    // Applies {"Transform": {...}, "Sprite": {}} to the entity, adding missing components. Each component
     // is checked whole before it is written, so a bad field leaves it unchanged.
     bool apply_components(GamicEntity entity, const nlohmann::json& components, std::string* error);
 

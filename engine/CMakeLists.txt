@@ -39,7 +39,6 @@ add_library(gamic_engine STATIC
     src/input/input_events.cpp
     src/input/gamepad.cpp
     src/net/websocket.cpp
-    src/physics/physics.cpp
     src/platform/platform.cpp
     src/platform/services.cpp
     src/render/fonts.cpp
@@ -66,7 +65,7 @@ add_library(gamic_engine STATIC
 )
 target_include_directories(gamic_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(gamic_engine PUBLIC
-    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio gamic_imgui Jolt SDL3::SDL3-static dawn::webgpu_dawn freetype RmlUi::RmlUi)
+    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio gamic_imgui SDL3::SDL3-static dawn::webgpu_dawn freetype RmlUi::RmlUi)
 target_compile_definitions(gamic_engine PRIVATE
     GAMIC_DEFAULT_ASSET_DIR="${GAMIC_ASSET_DIR}"
     GAMIC_DEFAULT_GAME="${GAMIC_DEFAULT_GAME}"

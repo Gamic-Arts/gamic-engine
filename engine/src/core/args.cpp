@@ -70,10 +70,6 @@ bool parse_switch(const char* option, Args& out)
         out.headless = true;
         out.no_gpu = true;
     }
-    else if (matches("--debug-physics"))
-    {
-        out.physics_debug = true;
-    }
     else if (matches("--no-audio"))
     {
         out.audio = false;
@@ -225,7 +221,6 @@ General:
   --assets <dir>            Assets directory.                 default: <project>/assets
   --port <n>                Debug server port (0 = off).      default: 7777 (windowed/serve)
   --record <file.json>      Windowed: save your play session as a replayable scenario.
-  --debug-physics           Draw collider wireframes (F3 toggles).
   --no-audio                Disable sound output.
   --size <w>x<h>            Virtual resolution.               default 1280x720 (or display.json)
   --no-hot-reload           Do not watch the game library for changes.
@@ -235,7 +230,7 @@ General:
 
 Exit codes: 0 ok, 1 scenario expectation failed, 2 setup/usage error, 3 game crashed.
 
-Window hotkeys: F1 inspector, F2 fly camera (RMB look, WASD/QE move), F3 physics debug,
+Window hotkeys: F1 inspector, F2 fly camera (RMB look, WASD/QE move),
                 F5 reload game, F6 reset state, F12 screenshot, P pause, . step one tick,
                 Esc quit (when the game binds no action to Escape).
 )";

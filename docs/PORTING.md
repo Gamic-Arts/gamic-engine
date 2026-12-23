@@ -66,7 +66,7 @@ plans for each port are in [ROADMAP.md](ROADMAP.md).
 | Tweens, delayed calls | timers in state (seconds; -1 = not running) and a function of them in render |
 | Bitmap/TTF text | `View::text(font, ...)`; RmlUi for laid-out screens |
 | Sprite sheets, animations | `Sprite` + `SpriteAnimator` (`sprite_play`); in screen space, `View::image` with a uv rect |
-| Arcade physics (top-down AABB) | game-side box collision; Jolt for real physics |
+| Arcade physics (top-down AABB) | game-side box collision (the engine has no physics) |
 | Camera follow / shake / fade | camera entity transform; full-screen rects in `render` |
 | Pixel art (`pixelArt`, integer zoom, bitmap fonts) | `display.json` `{"fit": "integer", "resolution": [w, h], "pixel_text": true}` |
 | Pixel-art icons in menus (SwiftUI `Image` with `.interpolation(.none)`) | RCSS `@spritesheet` + `decorator: image(cell)`, `display.json` `"pixel_ui": true` |

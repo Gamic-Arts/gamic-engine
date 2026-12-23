@@ -262,7 +262,7 @@ first pixel-art game on the engine, so it drives the engine's 2D work. Process: 
 - **Engine:** pixel-perfect display, crisp pixel-font text, a sprite-sheet animator, screen-space
   sprite-sheet frames (`View::image`), texture sizes, scenario `contains`/`excludes`.
 - **Game-side:** dialogue + markup, story queue and flags, soulvading, the battle, box collision against
-  area walls (Jolt is overkill for top-down), camera fade/flash/shake, y-sorting (one line: `Sprite.order`
+  area walls (game-side), camera fade/flash/shake, y-sorting (one line: `Sprite.order`
   from the feet), wisps/ash (screen-space so the Spectrum leaves them in colour). The original's tweens
   became timers in state: they animate screen-space drawing, which an engine tween system on component
   fields would not reach, so that system still waits for a game that tweens entities (Robin Rogue).
@@ -323,7 +323,7 @@ by code (`tools/art/draw`), so neither needs a converter.
   trauma camera, strip player, bursts) can move into the engine as one header; not before, so Robin
   Rogue isn't destabilised mid-port.
 - **Game-side first:** the tilemap (one mesh per chunk via `g.create_mesh`, materials sampled by world
-  position, edge shading), tile collision (swept AABB, one-way platforms; not Jolt, as in Soulvade), the
+  position, edge shading), tile collision (swept AABB, one-way platforms; as in Soulvade), the
   code-drawn Monster Hunter HUD. Each moves into the engine only if a second game needs it.
 - **Content:** the art tools (Node) move to the game repo and keep writing atlases + manifest; JSON
   content loads into fixed arrays at init.
@@ -374,8 +374,6 @@ game code every tick.
 - Attachment to skeleton joints (`Animator`) as a follow-up: parent = entity + joint index.
 
 **Open questions:**
-- Physics: Jolt bodies live in world space. Dynamic bodies under a parent probably detach (or are
-  disallowed); kinematic/static children follow the parent's world transform.
 - Interpolation: interpolate local transforms, then compose, so children don't jitter.
 - Dumps/inspector: show local values, plus a computed world position for scenario `expect`.
 
@@ -384,21 +382,17 @@ position at specific frames; `determinism.*` still passes.
 
 ## Threading beyond the single-threaded simulation
 
-**Today:** everything runs on one thread — `update`, Jolt (`JobSystemSingleThreaded` in
-`engine/src/physics/physics.cpp`), render submission, asset loading. That is the price of the
-byte-identical determinism tests, and it is fine at current scale.
+**Today:** everything runs on one thread — `update`, render submission, asset loading.
+That is the price of the byte-identical determinism tests, and it is fine at current scale.
 
 **Options, cheapest first:**
-1. **Multithreaded Jolt.** Jolt documents its simulation as deterministic regardless of thread
-   count when the API calls happen in the same order. Swap in `JobSystemThreadPool`, keep the
-   ECS<->Jolt sync single-threaded and ordered, and let `determinism.*` prove it.
-2. **Async asset loading.** Decode PNG/glTF/WAV on worker threads; handles stay valid and resolve
+1. **Async asset loading.** Decode PNG/glTF/WAV on worker threads; handles stay valid and resolve
    to a placeholder until ready. Headless scenarios should wait for loads so results stay
    deterministic.
-3. **Render thread.** After each tick, copy what rendering needs (interpolated transforms, mesh,
+2. **Render thread.** After each tick, copy what rendering needs (interpolated transforms, mesh,
    sprite, UI and debug-draw lists) into a frame snapshot that a render thread consumes. The
    simulation never waits on the GPU.
-4. **Parallel game systems.** Only if a game needs it; it would require an API for jobs with
+3. **Parallel game systems.** Only if a game needs it; it would require an API for jobs with
    declared component reads/writes. Deterministic ordering is the hard part.
 
 **Constraints to keep:** fixed 60 Hz tick, ordered iteration, `render` never mutates simulation

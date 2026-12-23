@@ -143,7 +143,6 @@ bool App::load_state(const std::string& path, std::string* error)
     }
     init_game(j.value("seed", seed_));
     world_.clear();
-    physics_->reset();
     effects_.reset();
     if (!serializer_->load_scene({{"entities", j["entities"]}}, error))
     {

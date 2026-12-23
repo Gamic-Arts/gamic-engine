@@ -9,7 +9,6 @@ gamic (executable)                                   libgame_<name>.dylib (hot r
 ├─ Serializer: JSON <-> fields/components/scenes/dumps        components[] (reflected structs)
 ├─ Assets: path <-> handle (textures, meshes, sounds)         init / on_reload / update / render
 ├─ Renderer (WebGPU/Dawn): shadow + main pass -> offscreen target -> window / PNG
-├─ PhysicsWorld (Jolt): RigidBody + CharacterController <-> bodies
 ├─ Audio (miniaudio) · DebugServer (TCP JSON lines) · Inspector (ImGui)
 └─ GameModule: dlopen copy, reload on change, crash guard
 ```
@@ -55,11 +54,10 @@ on unload) and uses them for:
 
 ```
 snapshot transforms (for interpolation) -> actions.step(raw input) -> record
--> game.update -> physics.step (ECS->Jolt sync, characters, simulate, Jolt->ECS, contacts)
+-> game.update -> animators -> particles and trails
 ```
 Fixed 60 Hz. Rendering interpolates Transform between the last two ticks (`alpha`). Determinism:
-fixed dt, seeded `Rng` in state, ordered iteration everywhere (entity index order; `std::map` in
-physics), Jolt single-threaded with `CROSS_PLATFORM_DETERMINISTIC`. Covered by ctest
+fixed dt, seeded `Rng` in state, ordered iteration everywhere (entity index order). Covered by ctest
 `determinism.*` (byte-identical dumps across runs).
 
 ## Rendering
@@ -156,12 +154,10 @@ agents can see what's available without opening binaries.
 
 ## Physics
 
-`RigidBody` + `Transform` ⇒ Jolt body (static/dynamic/kinematic; box/sphere/capsule; sensors).
-Shape-parameter changes recreate the body; edits to Transform or velocities from game code are
-detected (compared with the last values written back) and applied as teleports/velocity sets.
-`CharacterController` ⇒ `CharacterVirtual` with an inner body so sensors/contacts see it; the engine
-applies gravity, the game sets horizontal velocity and jump velocity. `contacts()` returns
-contacts that began during the previous tick (user data = entity ids).
+There is none: games move their own characters and test their own collisions (boxes, circles, tiles), as
+every Gamic game so far does. Jolt was built in until API version 37 and was removed because no game used
+it. A game that needs rigid bodies can link a physics library into its own dylib; keep in mind that such a
+library's state isn't reflected, so it has to be rebuilt from components after a hot reload.
 
 ## UI transitions and scrolling
 

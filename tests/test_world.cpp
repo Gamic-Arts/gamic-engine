@@ -73,7 +73,7 @@ struct Fixture
     Fixture()
     {
         for (const GamicTypeDesc* desc :
-             {&type_desc<GamicTransform>(), &type_desc<GamicRigidBody>(), &type_desc<GamicMeshRenderer>()})
+             {&type_desc<GamicTransform>(), &type_desc<GamicSprite>(), &type_desc<GamicMeshRenderer>()})
         {
             world.register_type(type_from_desc(*desc, true), nullptr, nullptr);
         }
@@ -163,7 +163,7 @@ TEST_CASE("serializer: field formats round-trip and errors are actionable")
     std::string err;
     REQUIRE(fixture.ser.apply_components(entity, json::parse(R"({
         "Transform": {"position": [1, 2, 3], "rotation": {"euler": [0, 90, 0]}, "scale": 2},
-        "RigidBody": {"motion": "dynamic", "shape": "sphere", "radius": 0.25},
+        "Sprite": {"size": [2, 3], "order": 4},
         "MeshRenderer": {"texture": "a.png", "color": "#ff8000"},
         "Tag": {"label": "hello", "kind": "gamma", "target": "target", "offsets": [[1,0,0],[0,1,0]]}
     })"),
@@ -178,7 +178,7 @@ TEST_CASE("serializer: field formats round-trip and errors are actionable")
     CHECK(tag->offsets[1].y == 1.0f);
 
     json j = fixture.ser.entity_to_json(entity);
-    CHECK(j["RigidBody"]["motion"] == "dynamic");
+    CHECK(j["Sprite"]["order"] == 4);
     CHECK(j["Tag"]["target"] == "target");
     CHECK(j["MeshRenderer"]["texture"] == "x.png");
     CHECK(j["MeshRenderer"]["color"][1].get<float>() == doctest::Approx(128.0 / 255));
@@ -189,9 +189,8 @@ TEST_CASE("serializer: field formats round-trip and errors are actionable")
     CHECK(err.find("position") != std::string::npos); // lists valid fields
     CHECK_FALSE(fixture.ser.apply_components(entity, json::parse(R"({"Transfrom": {}})"), &err));
     CHECK(err.find("known:") != std::string::npos);
-    CHECK_FALSE(
-        fixture.ser.apply_components(entity, json::parse(R"({"RigidBody": {"motion": "flying"}})"), &err));
-    CHECK(err.find("static|dynamic|kinematic") != std::string::npos);
+    CHECK_FALSE(fixture.ser.apply_components(entity, json::parse(R"({"Tag": {"kind": "delta"}})"), &err));
+    CHECK(err.find("alpha|beta|gamma") != std::string::npos);
     CHECK_FALSE(fixture.ser.apply_components(
         entity, json::parse(R"({"MeshRenderer": {"texture": "missing.png"}})"), &err));
     CHECK_FALSE(fixture.ser.apply_components(

@@ -2,7 +2,6 @@
   "name": "ball",
   "components": {
     "Transform": {},
-    "MeshRenderer": { "mesh": "builtin:sphere", "color": "#e0503c" },
-    "RigidBody": { "motion": "dynamic", "shape": "sphere", "radius": 0.5, "mass": 4, "restitution": 0.6, "friction": 0.4 }
+    "MeshRenderer": { "mesh": "builtin:sphere", "color": "#e0503c" }
   }
 }

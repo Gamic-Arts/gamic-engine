@@ -4,13 +4,13 @@
 Examples:
   tools/gamicctl.py status
   tools/gamicctl.py step 60
-  tools/gamicctl.py entities RigidBody
+  tools/gamicctl.py entities Camera
   tools/gamicctl.py get player
   tools/gamicctl.py set player Transform '{"position": [0, 3, 0]}'
   tools/gamicctl.py state
   tools/gamicctl.py input jump down        # hold;  `input jump up` to release
   tools/gamicctl.py screenshot out/now.png
-  tools/gamicctl.py raw '{"cmd": "raycast", "origin": [0, 5, 0], "direction": [0, -1, 0]}'
+  tools/gamicctl.py raw '{"cmd": "load_scene", "path": "scenes/testbed_menu.json"}'
 Options: --port N (default $GAMIC_PORT or 7777). Exit code 1 if the engine answers ok=false.
 """
 import json

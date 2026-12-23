@@ -297,7 +297,6 @@ void App::init_game(uint64_t seed)
     tick_ = 0;
     log_set_tick(0);
     world_.clear();
-    physics_->reset();
     music_.clear();
     audio_.bgm_play("", nullptr, 0, 0, 0, 0, 0); // background music stops (its blob is about to go)
     blobs_.clear();
@@ -371,7 +370,6 @@ bool App::tick()
     ui_.end_tick();
     update_animators(static_cast<float>(timestep_.step));
     effects_.step(world_, timestep_.step, static_cast<double>(tick_ + 1) * timestep_.step);
-    physics_->step(world_, static_cast<float>(timestep_.step));
     log_set_tick(++tick_);
     return true;
 }

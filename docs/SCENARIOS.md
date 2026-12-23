@@ -26,7 +26,7 @@ registered as a ctest (`scenario.<name>`).
   "expect": [
     { "path": "/state/score", "op": ">=", "value": 1 },
     { "path": "/entities/player/Transform/position/1", "op": ">", "value": 1.8, "frame": 35 },
-    { "path": "/entities/player/CharacterController/on_ground", "op": "==", "value": true }
+    { "path": "/entities/player/Walker/on_ground", "op": "==", "value": true }
   ]
 }
 ```
@@ -52,7 +52,7 @@ registered as a ctest (`scenario.<name>`).
 
 The dump (also from `{"cmd":"dump"}`) is `{"tick", "game", "state": {...game state...},
 "entities": {"<name or name#index>": {"id", "name", "<Component>": {...}}}}`, so paths look like
-`/state/score` and `/entities/crate_5/RigidBody/linear_velocity/1`. Open a `dump_state` file to see
+`/state/score` and `/entities/walker/Walker/velocity/1`. Open a `dump_state` file to see
 every available path. When the game uses music or blobs, the dump also has `/music/{playing,time,duration}`
 and `/blobs/<name>` (size in bytes).
 

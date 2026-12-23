@@ -15,7 +15,7 @@ namespace {
 const char* const kHelp = R"(commands (send one JSON object per line):
   {"cmd":"help"} | {"cmd":"status"} | {"cmd":"pause"} | {"cmd":"resume"} | {"cmd":"step","n":10}
   {"cmd":"dump"}                                   full state (same shape as scenario dumps)
-  {"cmd":"entities","component":"RigidBody"}       list entities (optional component filter)
+  {"cmd":"entities","component":"Camera"}       list entities (optional component filter)
   {"cmd":"get","entity":"player"}                  one entity's components
   {"cmd":"set","entity":"player","component":"Transform","values":{"position":[0,2,0]}}
   {"cmd":"state"} | {"cmd":"set_state","values":{"score":3}}
@@ -30,23 +30,12 @@ const char* const kHelp = R"(commands (send one JSON object per line):
   {"cmd":"mic","level":0.8}                        the simulated microphone's loudness (mic_level)
   {"cmd":"step_until","path":"/state/phase","op":"==","value":"shop","max":36000}   run until a dump condition holds
   {"cmd":"screenshot","path":"out/shot.png"}       game image; add "window":true for what the window shows (incl. inspector)
-  {"cmd":"raycast","origin":[0,5,0],"direction":[0,-1,0],"max_distance":100}
-  {"cmd":"physics_debug","enabled":true}           collider wireframes (also in screenshots)
   {"cmd":"inspector","visible":true,"select":"player"}  windowed only
   {"cmd":"load_scene","path":"scenes/testbed.json"} | {"cmd":"reset","seed":1} | {"cmd":"reload"} | {"cmd":"quit"})";
 
 json err(const std::string& message)
 {
     return {{"ok", false}, {"error", message}};
-}
-
-Vec3 vec3_of(const json& value, Vec3 fallback)
-{
-    if (!value.is_array() || value.size() != 3)
-    {
-        return fallback;
-    }
-    return {value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
 }
 
 } // namespace
@@ -98,7 +87,6 @@ struct DebugCommands
                 {"tick", app.tick_},
                 {"paused", app.paused_},
                 {"entities", app.world_.entity_count()},
-                {"bodies", app.physics_->body_count()},
                 {"faulted", app.game_.faulted()},
                 {"fault", app.game_.fault_message()},
                 {"renderer", app.renderer_.has_gpu() ? "gpu" : "null"},
@@ -455,30 +443,9 @@ struct DebugCommands
         return {};
     }
 
-    static json raycast(App& app, const CommandRequest& request)
-    {
-        const json& body = request.body;
-        GamicRayHit hit{};
-        const bool found = app.physics_->raycast(vec3_of(body.value("origin", json()), {0, 10, 0}),
-                                                 vec3_of(body.value("direction", json()), {0, -1, 0}),
-                                                 body.value("max_distance", 1000.0f), &hit);
-        json reply = {{"ok", true}, {"hit", found}};
-        if (found)
-        {
-            reply["result"] = {{"entity", app.world_.alive(hit.entity)
-                                              ? json(app.serializer_->entity_key(hit.entity))
-                                              : json(hit.entity)},
-                               {"point", {hit.point.x, hit.point.y, hit.point.z}},
-                               {"normal", {hit.normal.x, hit.normal.y, hit.normal.z}},
-                               {"distance", hit.distance}};
-        }
-        return reply;
-    }
-
     static json load_scene(App& app, const CommandRequest& request)
     {
         app.world_.clear();
-        app.physics_->reset();
         std::string error;
         if (!app.serializer_->load_scene_file(request.body.value("path", ""), &error))
         {
@@ -515,12 +482,6 @@ struct DebugCommands
             app.inspector_.select(app.serializer_->resolve_entity_ref(request.body["select"]));
         }
         return {{"ok", true}, {"visible", app.inspector_.visible()}};
-    }
-
-    static json physics_debug(App& app, const CommandRequest& request)
-    {
-        app.physics_debug_ = request.body.value("enabled", !app.physics_debug_);
-        return {{"ok", true}, {"enabled", app.physics_debug_}};
     }
 
     static json quit(App& app, const CommandRequest&)
@@ -562,12 +523,10 @@ const NamedCommand kCommands[] = {
     {"mic", DebugCommands::mic},
     {"pointer", DebugCommands::pointer},
     {"screenshot", DebugCommands::screenshot},
-    {"raycast", DebugCommands::raycast},
     {"load_scene", DebugCommands::load_scene},
     {"reset", DebugCommands::reset},
     {"reload", DebugCommands::reload},
     {"inspector", DebugCommands::inspector},
-    {"physics_debug", DebugCommands::physics_debug},
     {"quit", DebugCommands::quit},
 };
 

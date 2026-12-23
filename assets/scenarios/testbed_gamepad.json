@@ -45,7 +45,7 @@
       "frame": 80
     },
     {
-      "path": "/entities/walker/CharacterController/velocity/0",
+      "path": "/entities/walker/Walker/velocity/0",
       "op": "==",
       "value": 0
     }

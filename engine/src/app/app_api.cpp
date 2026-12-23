@@ -125,7 +125,6 @@ bool api_load_scene(const char* path)
         return false;
     }
     g_app->world().clear();
-    g_app->physics().reset();
     std::string err;
     if (!g_app->serializer().load_scene_file(path, &err))
     {
@@ -149,25 +148,6 @@ GamicEntity api_spawn_prefab(const char* path, const char* name)
         GAMIC_ERROR("scene", "spawn_prefab(%s): %s", path, err.c_str());
     }
     return entity;
-}
-
-bool api_raycast(GamicVec3 origin, GamicVec3 dir, float max_distance, GamicRayHit* hit)
-{
-    return g_app->physics().raycast(origin, dir, max_distance, hit);
-}
-uint32_t api_contacts(GamicContact* out, uint32_t cap)
-{
-    const auto& contacts = g_app->physics().contacts();
-    auto count = static_cast<uint32_t>(contacts.size());
-    if (out)
-    {
-        std::memcpy(out, contacts.data(), std::min(count, cap) * sizeof(GamicContact));
-    }
-    return count;
-}
-void api_apply_impulse(GamicEntity entity, GamicVec3 impulse)
-{
-    g_app->physics().apply_impulse(entity, impulse);
 }
 
 void api_play_sound(GamicSound sound, float volume)
@@ -639,7 +619,7 @@ uint32_t api_get_input_events(GamicInputEvent* out, uint32_t cap)
     return static_cast<uint32_t>(events.size());
 }
 
-// Entities, components, scenes, physics, input, assets and blobs.
+// Entities, components, scenes, input, assets and blobs.
 void fill_world_api(GamicEngineAPI& api)
 {
     api.api_version = GAMIC_ENGINE_API_VERSION;
@@ -672,9 +652,6 @@ void fill_world_api(GamicEngineAPI& api)
     api.query = api_query;
     api.load_scene = api_load_scene;
     api.spawn_prefab = api_spawn_prefab;
-    api.raycast = api_raycast;
-    api.contacts = api_contacts;
-    api.apply_impulse = api_apply_impulse;
     api.animation_duration = api_animation_duration;
     api.pointer = api_get_pointer;
     api.blob_alloc = api_blob_alloc;

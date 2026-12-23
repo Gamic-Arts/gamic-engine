@@ -274,12 +274,11 @@ bool App::load_game(std::string* error)
 // The inspector (windowed dev builds) and the debug server.
 bool App::start_debug(std::string* error)
 {
-#ifndef GAMIC_SHIPPING
     if (window_ && renderer_.has_gpu())
     {
-        inspector_.init(window_, renderer_.device(), renderer_.swapchain_format());
+        inspector_.init(window_, renderer_.device(),
+                        renderer_.swapchain_format()); // (shipping: does nothing)
     }
-#endif
     if (window_)
     {
         SDL_SetWindowTitle(window_, game_.exports()->name);

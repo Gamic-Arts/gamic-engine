@@ -1,0 +1,10 @@
+# What libmain.so exports: SDL's Java activity loads it (JNI_OnLoad), calls its native methods (Java_*) and starts
+# the game (SDL_main). Everything else is internal, so --gc-sections drops the code nothing reaches.
+{
+  global:
+    JNI_OnLoad;
+    Java_*;
+    SDL_main;
+  local:
+    *;
+};

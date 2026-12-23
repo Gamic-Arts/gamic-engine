@@ -31,7 +31,6 @@ add_library(gamic_engine STATIC
     src/core/log.cpp
     src/core/i18n.cpp
     src/debug/debug_server.cpp
-    src/debug/inspector.cpp
     src/fx/effects.cpp
     src/host/game_module.cpp
     src/input/input.cpp
@@ -65,12 +64,19 @@ add_library(gamic_engine STATIC
 )
 target_include_directories(gamic_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(gamic_engine PUBLIC
-    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio gamic_imgui SDL3::SDL3-static dawn::webgpu_dawn freetype RmlUi::RmlUi)
+    gamic_game_api gamic_json gamic_stb gamic_cgltf gamic_miniaudio SDL3::SDL3-static dawn::webgpu_dawn freetype RmlUi::RmlUi)
 target_compile_definitions(gamic_engine PRIVATE
     GAMIC_DEFAULT_ASSET_DIR="${GAMIC_ASSET_DIR}"
     GAMIC_DEFAULT_GAME="${GAMIC_DEFAULT_GAME}"
     GAMIC_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 gamic_set_warnings(gamic_engine)
+# The ImGui inspector: dev builds only
+if(GAMIC_SHIPPING)
+    target_sources(gamic_engine PRIVATE src/debug/inspector_none.cpp)
+else()
+    target_sources(gamic_engine PRIVATE src/debug/inspector.cpp)
+    target_link_libraries(gamic_engine PUBLIC gamic_imgui)
+endif()
 # Third-party implementation units: don't hold them to our warning flags.
 set_source_files_properties(src/render/third_party_impl.cpp src/audio/miniaudio_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 if(APPLE)

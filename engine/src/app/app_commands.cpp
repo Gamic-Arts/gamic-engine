@@ -476,12 +476,16 @@ struct DebugCommands
         {
             return err("inspector is only available in windowed mode");
         }
+#ifdef GAMIC_SHIPPING
+        return err("a shipping build has no inspector: run the game in a dev build (cmake --preset dev)");
+#else
         app.inspector_.set_visible(request.body.value("visible", !app.inspector_.visible()));
         if (request.body.contains("select"))
         {
             app.inspector_.select(app.serializer_->resolve_entity_ref(request.body["select"]));
         }
         return {{"ok", true}, {"visible", app.inspector_.visible()}};
+#endif
     }
 
     static json quit(App& app, const CommandRequest&)

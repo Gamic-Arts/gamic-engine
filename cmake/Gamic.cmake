@@ -48,6 +48,11 @@ function(gamic_add_shipping_app name)
     target_link_libraries(${app} PRIVATE gamic_engine)
     set_target_properties(${app} PROPERTIES OUTPUT_NAME ${name} CXX_EXTENSIONS OFF RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
     gamic_set_warnings(${app})
+    # Functions nothing reaches are left out of the app (the web's linker does this by itself; Android's needs to
+    # know what the app exports: GamicAndroid.cmake).
+    if(APPLE)
+        target_link_options(${app} PRIVATE "LINKER:-dead_strip")
+    endif()
     if(NOT GAMIC_APP_NAME)
         set(GAMIC_APP_NAME ${name})
     endif()

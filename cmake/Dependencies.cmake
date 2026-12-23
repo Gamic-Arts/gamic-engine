@@ -1,6 +1,8 @@
 # All third-party code is pinned here. Bump versions in one place.
 # Downloads are cached in CPM_SOURCE_CACHE (set by CMakePresets.json) so fresh build dirs are fast.
 
+# SDL: the window, input, gamepads and file dialogs. The parts the engine has its own versions of (sound, drawing,
+# device haptics) or never uses are left out.
 CPMAddPackage(
     NAME SDL3
     URL https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.18.tar.gz
@@ -11,6 +13,12 @@ CPMAddPackage(
         "SDL_TESTS OFF"
         "SDL_EXAMPLES OFF"
         "SDL_INSTALL OFF"
+        "SDL_AUDIO OFF"
+        "SDL_CAMERA OFF"
+        "SDL_GPU OFF"
+        "SDL_HAPTIC OFF"
+        "SDL_RENDER OFF"
+        "SDL_SENSOR OFF"
 )
 
 # Header-only deps are DOWNLOAD_ONLY: we wrap them in our own INTERFACE targets, which avoids
@@ -169,25 +177,27 @@ CPMAddPackage(
         "RMLUI_INSTALL_LICENSES_AND_BUILD_INFO OFF"
 )
 
-# Dear ImGui (inspector) with the SDL3 platform + WebGPU renderer backends.
-CPMAddPackage(
-    NAME imgui
-    URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.0.tar.gz
-    DOWNLOAD_ONLY YES
-)
-add_library(gamic_imgui STATIC
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/imgui_demo.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_wgpu.cpp
-)
-target_include_directories(gamic_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_compile_definitions(gamic_imgui PUBLIC IMGUI_IMPL_WEBGPU_BACKEND_DAWN)
-target_link_libraries(gamic_imgui PUBLIC SDL3::SDL3-static dawn::webgpu_dawn)
-target_compile_options(gamic_imgui PRIVATE -w)
-if(APPLE) # its optional surface helper includes Cocoa
-    set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_wgpu.cpp PROPERTIES COMPILE_OPTIONS "-xobjective-c++")
+# Dear ImGui (inspector, dev builds only) with the SDL3 platform + WebGPU renderer backends.
+if(NOT GAMIC_SHIPPING)
+    CPMAddPackage(
+        NAME imgui
+        URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.0.tar.gz
+        DOWNLOAD_ONLY YES
+    )
+    add_library(gamic_imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/imgui_demo.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_wgpu.cpp
+    )
+    target_include_directories(gamic_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+    target_compile_definitions(gamic_imgui PUBLIC IMGUI_IMPL_WEBGPU_BACKEND_DAWN)
+    target_link_libraries(gamic_imgui PUBLIC SDL3::SDL3-static dawn::webgpu_dawn)
+    target_compile_options(gamic_imgui PRIVATE -w)
+    if(APPLE) # its optional surface helper includes Cocoa
+        set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_wgpu.cpp PROPERTIES COMPILE_OPTIONS "-xobjective-c++")
+    endif()
 endif()

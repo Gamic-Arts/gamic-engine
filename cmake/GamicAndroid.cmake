@@ -46,6 +46,10 @@ function(gamic_android_app name app)
     set_target_properties(${app} PROPERTIES OUTPUT_NAME main LIBRARY_OUTPUT_DIRECTORY ${_dir}/unstripped)
     target_link_options(${app} PRIVATE "-Wl,--whole-archive" "$<TARGET_FILE:SDL3::SDL3-static>" "-Wl,--no-whole-archive"
                         "-Wl,--no-undefined" "-u" "SDL_main")
+    # Only what Java calls is exported, so the linker can leave out the functions nothing reaches.
+    set(_exports ${GAMIC_ROOT}/cmake/android/exports.map)
+    target_link_options(${app} PRIVATE "-Wl,--gc-sections" "-Wl,--version-script=${_exports}")
+    set_property(TARGET ${app} APPEND PROPERTY LINK_DEPENDS ${_exports})
     target_link_libraries(${app} PRIVATE android log)
 
     # Manifest

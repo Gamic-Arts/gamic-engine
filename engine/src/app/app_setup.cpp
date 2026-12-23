@@ -113,6 +113,12 @@ bool App::setup(std::string* error)
     {
         return false;
     }
+    if (args_.headless)
+    {
+        // Ctrl-C and `kill` end the process: SDL would turn them into a quit event, which only windowed runs
+        // read
+        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+    }
     // The GPU API needs the video subsystem even when no window is created (headless).
     if (!SDL_Init((args_.no_gpu ? 0 : SDL_INIT_VIDEO) | (args_.headless ? 0 : SDL_INIT_GAMEPAD)))
     {

@@ -26,3 +26,6 @@ add_test(NAME starter.scenario WORKING_DIRECTORY ${starter}
 add_test(NAME starter.validate COMMAND gamic --assets ${starter}/assets --validate --game starter)
 add_test(NAME starter.assets WORKING_DIRECTORY ${starter}
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/asset_pipeline.py verify)
+
+# `gamic --serve` stops when asked to, so tools that start one don't leave it running.
+add_test(NAME serve.stops COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/serve_stops.py $<TARGET_FILE:gamic>)

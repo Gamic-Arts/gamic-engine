@@ -5,15 +5,15 @@
   "frames": 40,
   "input": [
     {"frame": 5, "click": "#name"},
-    {"frame": 10, "text": "Maid42"},
+    {"frame": 10, "text": "Hero42"},
     {"frame": 14, "key": "Backspace"},
     {"frame": 16, "text": "7"}
   ],
   "screenshots": [{"frame": 30, "path": "out/testbed_typing/form.png", "golden": "tests/golden/testbed_typing/form.png"}],
   "expect": [
-    {"frame": 12, "path": "/state/typed", "op": "==", "value": "Maid42"},
-    {"frame": 15, "path": "/state/typed", "op": "==", "value": "Maid4"},
-    {"path": "/state/typed", "op": "==", "value": "Maid47"},
-    {"path": "/ui/elements/echo/text", "op": "==", "value": "Hello Maid47"}
+    {"frame": 12, "path": "/state/typed", "op": "==", "value": "Hero42"},
+    {"frame": 15, "path": "/state/typed", "op": "==", "value": "Hero4"},
+    {"path": "/state/typed", "op": "==", "value": "Hero47"},
+    {"path": "/ui/elements/echo/text", "op": "==", "value": "Hello Hero47"}
   ]
 }

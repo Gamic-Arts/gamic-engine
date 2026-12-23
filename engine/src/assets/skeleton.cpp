@@ -254,7 +254,7 @@ void solve_chain(const Skeleton& skeleton, std::vector<Joint>& pose, std::vector
                        root_pos + axis * distance - joint_position(global, middle)));
 }
 
-// Two-bone IK (MaidWF's CharClip.TwoBone) for each chain, blended by its weight. Rotations change in the
+// Two-bone IK for each chain, blended by its weight. Rotations change in the
 // pose's local frames; globals are recomputed.
 void apply_ik(const Skeleton& skeleton, std::vector<Joint>& pose, std::vector<Mat4>& global, const PoseIk& ik)
 {

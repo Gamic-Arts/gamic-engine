@@ -15,6 +15,19 @@
 
 namespace gamic {
 
+bool path_inside(const std::filesystem::path& path, const std::filesystem::path& root)
+{
+    std::error_code error;
+    const std::filesystem::path base = std::filesystem::weakly_canonical(root, error);
+    const std::filesystem::path full = std::filesystem::weakly_canonical(base / path, error);
+    if (error || base.empty())
+    {
+        return false;
+    }
+    const std::filesystem::path relative = full.lexically_relative(base);
+    return !relative.empty() && relative != "." && *relative.begin() != "..";
+}
+
 DebugServer::~DebugServer()
 {
     stop();
@@ -48,10 +61,12 @@ bool DebugServer::start(int port, std::string* error)
         return false;
     }
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    socklen_t size = sizeof(addr);
+    getsockname(fd, reinterpret_cast<sockaddr*>(&addr), &size);
     listen_fd_ = fd;
-    port_ = port;
+    port_ = ntohs(addr.sin_port);
     GAMIC_INFO("debug", "debug server listening on 127.0.0.1:%d (tools/gamicctl.py, docs/DEBUG_SERVER.md)",
-               port);
+               port_);
     return true;
 }
 
@@ -85,7 +100,7 @@ std::vector<DebugServer::Request> DebugServer::poll()
     accept_clients();
     for (size_t i = 0; i < clients_.size();)
     {
-        const bool closed = !receive(clients_[i]);
+        const bool closed = clients_[i].rejected || !receive(clients_[i]);
         const size_t before = requests.size();
         take_lines(clients_[i], requests);
         // a client that sent its last request and hung up still gets its answers before it's dropped
@@ -150,7 +165,13 @@ void DebugServer::take_lines(Client& client, std::vector<Request>& requests)
         nlohmann::json request = nlohmann::json::parse(line, nullptr, false);
         if (request.is_discarded() || !request.is_object())
         {
-            reply(client.fd, {{"ok", false}, {"error", "request must be a JSON object on one line"}});
+            // Not one of our clients: drop everything else it sent. A web page's request has its method and
+            // headers first, and a body that could look like a command.
+            reply(client.fd,
+                  {{"ok", false}, {"error", "request must be a JSON object on one line; connection closed"}});
+            client.rejected = true;
+            pending.clear();
+            return;
         }
         else
         {
@@ -169,7 +190,7 @@ void DebugServer::reply(int client, const nlohmann::json& response)
 #ifdef MSG_NOSIGNAL
         ssize_t written = send(client, text.data() + sent, text.size() - sent, MSG_NOSIGNAL);
 #else
-        ssize_t n = send(client, s.data() + off, s.size() - off, 0);
+        ssize_t written = send(client, text.data() + sent, text.size() - sent, 0);
 #endif
         if (written > 0)
         {

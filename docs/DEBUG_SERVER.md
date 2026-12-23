@@ -3,6 +3,11 @@
 Every windowed run (and `gamic --serve`) listens on `127.0.0.1:7777` (`--port N`, `--port 0` off).
 The protocol is one JSON object per line in each direction.
 
+It accepts connections from this computer only. A line that isn't a JSON object ends the connection, so a web page
+can't slip commands in through a browser request, and `screenshot` / `save_state` only write inside the folder the
+engine was started in. Other programs you run can still connect: turn it off with `--port 0` if that matters.
+Shipped apps don't have it.
+
 ```bash
 ./build/dev/bin/gamic --serve --game testbed          # headless + paused; or just run the game windowed
 tools/gamicctl.py status

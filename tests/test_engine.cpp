@@ -4,6 +4,7 @@
 
 #include "core/args.h"
 #include "core/timestep.h"
+#include "debug/debug_server.h"
 #include "input/input.h"
 #include "render/renderer.h"
 #include "scenario/scenario.h"
@@ -13,7 +14,15 @@
 #include <SDL3/SDL_scancode.h>
 #include <nlohmann/json.hpp>
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <chrono>
 #include <cstring>
+#include <filesystem>
+#include <thread>
 
 using nlohmann::json;
 
@@ -372,16 +381,86 @@ TEST_CASE("scenario display override")
 
 TEST_CASE("expect contains / excludes")
 {
-    const json state = {{"state", {{"flags", "met_bro,has_spectrum"}, {"list", {1, 2, 3}}}}};
+    const json state = {{"state", {{"flags", "met_guard,has_key"}, {"list", {1, 2, 3}}}}};
     auto x = [](const char* path, const char* comparison, json v)
     {
         return gamic::ScenarioExpect{path, comparison, std::move(v), -1};
     };
-    CHECK(gamic::evaluate_expectations({x("/state/flags", "contains", "has_spectrum"),
+    CHECK(gamic::evaluate_expectations({x("/state/flags", "contains", "has_key"),
                                         x("/state/flags", "excludes", "gate_open"),
                                         x("/state/list", "contains", 2), x("/state/list", "excludes", 7)},
                                        state)
               .empty());
     CHECK(gamic::evaluate_expectations({x("/state/flags", "contains", "gate_open")}, state).size() == 1);
     CHECK(gamic::evaluate_expectations({x("/state/list", "contains", "2")}, state).size() == 1);
+}
+
+namespace {
+// A connection to a debug server on this computer, as a client would open it.
+int connect_to(int port)
+{
+    const int client = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(static_cast<uint16_t>(port));
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    REQUIRE(connect(client, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
+    return client;
+}
+
+// Polls for up to a second, until a request arrives. Returns every request that did.
+std::vector<gamic::DebugServer::Request> poll_for_requests(gamic::DebugServer& server, int max_polls)
+{
+    std::vector<gamic::DebugServer::Request> all;
+    for (int i = 0; i < max_polls && all.empty(); ++i)
+    {
+        all = server.poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return all;
+}
+} // namespace
+
+TEST_CASE("debug server: a command arrives, a web page's request doesn't")
+{
+    gamic::DebugServer server;
+    std::string error;
+    REQUIRE(server.start(0, &error));
+
+    // what a browser sends for fetch("http://127.0.0.1:7777", {method: "POST", body: '{"cmd": ...}'})
+    const int page = connect_to(server.port());
+    const std::string http = "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://example.com\r\n\r\n"
+                             "{\"cmd\":\"save_state\",\"path\":\"x.json\"}\n";
+    REQUIRE(send(page, http.data(), http.size(), 0) == static_cast<ssize_t>(http.size()));
+    CHECK(poll_for_requests(server, 20).empty());
+    char answer[512] = {};
+    CHECK(recv(page, answer, sizeof answer - 1, 0) > 0);
+    CHECK(std::string(answer).find("connection closed") != std::string::npos);
+    CHECK(recv(page, answer, sizeof answer, 0) <= 0); // closed
+    close(page);
+
+    const int tool = connect_to(server.port());
+    const std::string command = "{\"cmd\":\"status\"}\n";
+    REQUIRE(send(tool, command.data(), command.size(), 0) == static_cast<ssize_t>(command.size()));
+    const auto requests = poll_for_requests(server, 100);
+    REQUIRE(requests.size() == 1);
+    CHECK(requests[0].body["cmd"] == "status");
+    close(tool);
+}
+
+TEST_CASE("debug commands write inside the project only")
+{
+    const auto root = std::filesystem::temp_directory_path() / "gamic_path_test";
+    std::filesystem::create_directories(root / "out");
+    std::error_code ignored;
+    std::filesystem::create_directory_symlink(root.parent_path(), root / "link", ignored);
+    CHECK(gamic::path_inside("out/shot.png", root));
+    CHECK(gamic::path_inside("out/new/folder/shot.png", root));
+    CHECK(gamic::path_inside(root / "out" / "shot.png", root));
+    CHECK_FALSE(gamic::path_inside("../shot.png", root));
+    CHECK_FALSE(gamic::path_inside("out/../../shot.png", root));
+    CHECK_FALSE(gamic::path_inside("/tmp/shot.png", root));
+    CHECK_FALSE(gamic::path_inside("link/shot.png", root));
+    CHECK_FALSE(gamic::path_inside("", root));
+    std::filesystem::remove_all(root);
 }

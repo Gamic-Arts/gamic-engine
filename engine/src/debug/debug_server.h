@@ -1,21 +1,30 @@
 // Local debug command server: newline-delimited JSON over TCP on 127.0.0.1.
 // Request:  {"cmd": "get", "entity": "player"}\n      Response: {"ok": true, ...}\n
-// Used by tools/gamicctl.py and the MCP bridge (tools/gamic_mcp.py). See docs/DEBUG_SERVER.md.
+// A web page can make a browser send a request here, so anything that isn't a JSON line (an HTTP request
+// starts with its method) ends the connection before the rest of it is read, and commands only write files
+// inside the project (path_inside). Any program run by the same user can still connect. Used by
+// tools/gamicctl.py and the MCP bridge (tools/gamic_mcp.py). See docs/DEBUG_SERVER.md.
 #pragma once
 
 #include <nlohmann/json.hpp>
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
 namespace gamic {
+
+// Whether path (relative to root, or absolute) is a place inside root once links and ".." are resolved.
+// Commands check it before writing a file.
+bool path_inside(const std::filesystem::path& path, const std::filesystem::path& root);
 
 class DebugServer
 {
 public:
     ~DebugServer();
 
-    // Listens on 127.0.0.1:port (local connections only). Returns false with the reason in *error.
+    // Listens on 127.0.0.1:port (local connections only; port 0 picks a free one, see port()). Returns false
+    // with the reason in *error.
     bool start(int port, std::string* error);
 
     // Closes every connection and stops listening.
@@ -29,7 +38,7 @@ public:
         nlohmann::json body;
     };
     // Accepts new clients and returns the complete request lines received since the last call, without
-    // blocking. A line that isn't a JSON object is answered with an error directly.
+    // blocking. A line that isn't a JSON object is answered with an error and ends that connection.
     std::vector<Request> poll();
 
     // Sends one response line to a client.
@@ -40,6 +49,7 @@ private:
     {
         int fd;
         std::string buffer;
+        bool rejected = false; // sent something that isn't a command: read no more, close at the next poll
     };
     void accept_clients();
     // Reads what a client sent into its buffer. Returns false when the client has disconnected.

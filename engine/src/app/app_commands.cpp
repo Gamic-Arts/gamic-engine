@@ -6,6 +6,7 @@
 #include <gamic/game.h>
 
 #include <algorithm>
+#include <filesystem>
 
 namespace gamic {
 using nlohmann::json;
@@ -26,7 +27,7 @@ const char* const kHelp = R"(commands (send one JSON object per line):
   {"cmd":"save_state","path":"out/states/s.json","blobs":["name"]} | {"cmd":"load_state","path":"..."}   the whole game to a file and back
   {"cmd":"observe","max":60}                       entities in view (screen px, distance) and visible UI elements (id, text, rect)
   {"cmd":"game","text":"help"}                     a game command (the game reads g.commands() next tick)
-  {"cmd":"speech","alternatives":["moe moe kyun"]} as if the microphone heard it ("final":false = interim)
+  {"cmd":"speech","alternatives":["open the door"]} as if the microphone heard it ("final":false = interim)
   {"cmd":"mic","level":0.8}                        the simulated microphone's loudness (mic_level)
   {"cmd":"step_until","path":"/state/phase","op":"==","value":"shop","max":36000}   run until a dump condition holds
   {"cmd":"screenshot","path":"out/shot.png"}       game image; add "window":true for what the window shows (incl. inspector)
@@ -36,6 +37,20 @@ const char* const kHelp = R"(commands (send one JSON object per line):
 json err(const std::string& message)
 {
     return {{"ok", false}, {"error", message}};
+}
+
+// Where a command may write: inside the project, which is the folder the engine was started in. Returns an
+// error message, empty when path is fine.
+std::string write_error(const std::string& path)
+{
+    std::error_code error;
+    const std::filesystem::path root = std::filesystem::current_path(error);
+    if (!error && path_inside(path, root))
+    {
+        return "";
+    }
+    return "cannot write " + path + ": commands only write inside the folder the engine runs in (" +
+           root.string() + "); use a relative path such as out/name";
 }
 
 } // namespace
@@ -175,6 +190,10 @@ struct DebugCommands
     {
         const json& body = request.body;
         const std::string path = body.value("path", "out/states/state.json");
+        if (const std::string problem = write_error(path); !problem.empty())
+        {
+            return err(problem);
+        }
         std::vector<std::string> only;
         if (body.contains("blobs") && body["blobs"].is_array())
         {
@@ -422,6 +441,10 @@ struct DebugCommands
     {
         const std::string path =
             request.body.value("path", "out/screenshots/debug_" + std::to_string(app.tick_) + ".png");
+        if (const std::string problem = write_error(path); !problem.empty())
+        {
+            return err(problem);
+        }
         if (!app.renderer_.has_gpu())
         {
             return err("no GPU (null renderer): screenshots unavailable");

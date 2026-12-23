@@ -16,7 +16,7 @@ On by default; `set(GAMIC_WITH_RMLUI OFF)` before `add_subdirectory(gamic)` buil
 <rml>
 <head><link type="text/rcss" href="menu.rcss"/></head>
 <body data-model="game">
-  <h1>LIVE WIRE</h1>
+  <h1>MY GAME</h1>
   <p id="best" data-if="best_score > 0">Best {{ best_score }}</p>
   <input type="range" min="0" max="10" data-value="volume"/>
   <button id="play" data-event-click="action('play')">Play</button>

@@ -78,7 +78,7 @@ engine/src/{core,input,scenario}/  logging/args/timestep, action input, scenario
 games/testbed/src/testbed.cpp      3D test game  games/orbs/src/orbs.cpp   2D sample
 cmake/Gamic.cmake      gamic_add_game / gamic_add_game_tests for game repos
 assets/                config/ scenes/ prefabs/ scenarios/ textures/ models/ sounds/ materials/ shaders/ fonts/
-tools/                 gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py, woff_to_ttf.py
+tools/                 new_game.py (starts a game project), gamicctl.py, gamic_mcp.py, asset_pipeline.py, gen_placeholder_art.py, woff_to_ttf.py
 docs/                  ARCHITECTURE, SCENES, SCENARIOS, MATERIALS, UI, DEBUG_SERVER, ROADMAP (planned engine work),
                        PORTING (how to port a game; when a feature goes into the engine)
 ```

@@ -1,8 +1,8 @@
 # Porting a game to Gamic
 
 How to move an existing game (Phaser, three.js, SpriteKit, Unity, ...) onto Gamic. Ports are how the
-engine grows: each one finds the engine's gaps, and filling them well is half the work. The live
-plans for each port are in [ROADMAP.md](ROADMAP.md).
+engine grows: each one finds the engine's gaps, and filling them well is half the work. Keep
+the port's plan in the game's own repo.
 
 ## The rules
 
@@ -29,13 +29,12 @@ plans for each port are in [ROADMAP.md](ROADMAP.md).
 ## Setting up the game repo
 
 - A sibling folder named `<game>-gamic` or `gamic-<game>`, with this repo as the `gamic/` submodule,
-  `CMakeLists.txt` (`gamic_add_game`, `gamic_add_game_tests`), a copy of this repo's
-  `CMakePresets.json`, and its own `assets/`, `tests/golden/`, `CLAUDE.md` and `README.md`.
-  `gamic-soulvade`, `maidwf-gamic` and `live-wire` are working examples.
+  then `python3 gamic/tools/new_game.py <game>` for the build files, a first scene and a first scenario
+  (README "Making a game").
 - While engine work is in flight, build the game against your engine checkout instead of the
   submodule: `set(GAMIC_ENGINE_DIR ${CMAKE_SOURCE_DIR}/gamic CACHE PATH ...)` + `add_subdirectory(${GAMIC_ENGINE_DIR}
-  gamic)` in the game's CMakeLists and a `dev-engine` preset with `"GAMIC_ENGINE_DIR": "${sourceDir}/../gamic-engine"`
-  (`gamic-soulvade` does this). Once the engine change is committed and pushed, move the submodule to it.
+  gamic)` in the game's CMakeLists and a `dev-engine` preset with `"GAMIC_ENGINE_DIR": "${sourceDir}/../gamic-engine"`.
+  Once the engine change is committed and pushed, move the submodule to it.
 - Copy the original's assets as they are. Keep its content tools (art generators, exporters) and
   point their output at `assets/`; where a tool writes the old engine's level format, have it write
   Gamic scene JSON instead, so `--validate` and the inspector work on it.
@@ -45,7 +44,7 @@ plans for each port are in [ROADMAP.md](ROADMAP.md).
 1. **Read the whole original first** and list every engine feature it uses (rendering, text, audio,
    input, physics, animation, tweens, cameras, effects, platform services). Mark each as: Gamic has
    it / engine gap / game-side.
-2. **Write the plan as a section in ROADMAP.md:** goal, decisions, numbered steps with a *Done when*
+2. **Write the plan in the game repo** (`docs/PORT.md`): goal, decisions, numbered steps with a *Done when*
    each, risks. Keep it current as steps land (✅ Done: what landed, with scenario names).
 3. **Engine gaps first** when they block the next game step, each with its testbed scenario.
 4. **Port in playable slices** (e.g. walk around, then talk, then fight), each with scenarios that
@@ -54,7 +53,7 @@ plans for each port are in [ROADMAP.md](ROADMAP.md).
 5. **Determinism:** the original's timers, tweens and random calls become state (`Rng` in state,
    timers in ticks). Wall-clock and unseeded randomness have no place in `update`.
 6. **Parity check:** screenshots of the same moments from both versions, side by side; the same
-   flows end in the same state. Then note what's left in the roadmap section.
+   flows end in the same state. Then note what's left in the plan.
 
 ## Common translations
 

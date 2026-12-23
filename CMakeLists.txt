@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(gamic LANGUAGES C CXX)
+project(gamic VERSION 0.1.0 LANGUAGES C CXX)
 
 # Gamic works standalone (this repo: engine + sample games + engine tests) or as a subdirectory
 # of a game repo (git submodule): add_subdirectory(gamic), then gamic_add_game(...). See README.

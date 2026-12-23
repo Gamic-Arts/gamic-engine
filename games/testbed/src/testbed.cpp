@@ -1,6 +1,6 @@
 // "testbed" — minimal 3D game that exercises engine features for the engine's own tests:
 // a walking character (game code), skinned animation, particles, the UI layer,
-// sound, blobs and the music clock. Not a real game; see the arena repo for one. Scene:
+// sound, blobs and the music clock. Not a real game. Scene:
 // assets/scenes/testbed.json.
 #include <gamic/gamic.h>
 

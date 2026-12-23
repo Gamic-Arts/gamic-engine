@@ -228,7 +228,7 @@ endfunction()
 # Registers ctests for a project's assets: every assets/scenarios/*.json as scenario.<name>,
 # validate.<game> per game, determinism.<scenario> (two runs, byte-identical dumps),
 # assets.pipeline (asset validation + manifest freshness), and lint.format / lint.tidy: the
-# project's C++ against the engine's code conventions (docs/CONVENTIONS.md; needs LLVM: brew install llvm).
+# project's C++ against the engine's code conventions (docs/CONVENTIONS.md; skipped without LLVM: brew install llvm).
 # Call after enable_testing().
 function(gamic_add_game_tests)
     if(GAMIC_SHIPPING)
@@ -259,5 +259,6 @@ function(gamic_add_game_tests)
         add_test(NAME lint.${check}
                  COMMAND ${Python3_EXECUTABLE} ${GAMIC_ROOT}/tools/lint.py ${check} --root ${project_root}
                          --build ${CMAKE_BINARY_DIR} --paths .)
+        set_tests_properties(lint.${check} PROPERTIES SKIP_RETURN_CODE 77)   # no LLVM installed
     endforeach()
 endfunction()

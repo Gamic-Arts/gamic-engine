@@ -1,8 +1,12 @@
 # Gamic Engine
 
-A C++20 game engine built for fast iteration with LLM coding agents. Games live in their own repos
-and use the engine as a git submodule (see **Making a game** below). This repo holds the engine,
-two sample games used by its tests, **testbed** (3D) and **orbs** (2D), and the agent tooling.
+A C++20 game engine that AI coding agents can play, test and fix games on. An agent (or you) can drive a running
+game from the command line, look at screenshots, check the result, and replay the whole thing exactly.
+
+![A scripted session: commands read the screen, steer the player to the orbs and check the score](docs/images/session.gif)
+
+> **Status: 0.1, early.** The API will change between versions, so games pin a commit. Development needs a Mac with
+> Apple silicon; games ship to macOS, iOS, Android and the browser.
 
 - Hot-reloadable C++ gameplay. State and ECS components are reflected and migrate automatically
   when their layout changes.
@@ -22,8 +26,12 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 ./build/dev/bin/gamic            # testbed;  --game orbs for the 2D sample
 ```
 
-Requires macOS on Apple silicon (Metal), CMake ≥ 3.24, Ninja, Python 3. Dawn (WebGPU) is downloaded
-as a pinned prebuilt release on first configure. Optional: `brew install ccache`.
+Needs macOS on Apple silicon, Xcode's command line tools, and `brew install cmake ninja python`. The first configure
+downloads the pinned dependencies (Dawn as a prebuilt release). Optional: `brew install llvm` for the code style
+tests (skipped without it) and `brew install ccache` for faster rebuilds.
+
+This repo holds the engine and two sample games its tests use: **testbed** (3D, exercises every feature) and
+**orbs** (2D). Games live in their own repos and use the engine as a git submodule.
 
 **Xcode:** `cmake --preset xcode && open build/xcode/gamic.xcodeproj`. Run the `gamic` scheme (it starts
 in the repo root with `--game testbed`; edit the scheme's arguments for orbs, scenarios or `--serve`).
@@ -32,21 +40,19 @@ Under the debugger, LLDB stops on the crash guard's signals first; press Continu
 
 ## Making a game
 
-A game repo adds this repo as a submodule and owns its `assets/`:
-
 ```bash
-git submodule add <gamic repo url> gamic
+mkdir mygame && cd mygame && git init
+git submodule add https://github.com/Gamic-Arts/gamic-engine.git gamic
+python3 gamic/tools/new_game.py mygame
+
+cmake --preset dev && cmake --build --preset dev
+./build/dev/bin/gamic            # move the square with WASD or the arrow keys
+ctest --preset dev               # its scenario, scene and asset checks
 ```
 
-```cmake
-cmake_minimum_required(VERSION 3.24)
-project(mygame LANGUAGES C CXX)
-set(GAMIC_DEFAULT_GAME mygame CACHE STRING "")   # assets default to ${CMAKE_SOURCE_DIR}/assets
-add_subdirectory(gamic)
-gamic_add_game(mygame src/mygame.cpp)            # -> build/<preset>/bin/libgame_mygame.dylib
-enable_testing()
-gamic_add_game_tests(GAMES mygame DETERMINISM some_scenario)   # also lint.* (docs/CONVENTIONS.md)
-```
+`new_game.py` writes a small working game: the build files, `src/mygame.cpp`, an input map, a scene, a scenario (a
+test that plays the game) and a `CLAUDE.md` that points agents at the engine's docs. While the game runs, change
+`src/mygame.cpp` and rebuild: the running game picks it up and keeps its state.
 
 Game code is one reflected struct whose methods are the callbacks:
 
@@ -64,8 +70,8 @@ GAMIC_STATE(MyGame, score)
 GAMIC_GAME(MyGame, "mygame")
 ```
 
-Run tools from the game repo root (`gamic/tools/gamicctl.py`, `gamic/tools/asset_pipeline.py`);
-they treat the current directory as the project. The `arena` repo is the reference example.
+Run tools from the game's folder (`gamic/tools/gamicctl.py`, `gamic/tools/asset_pipeline.py`): they treat the current
+directory as the project.
 
 ## Optional parts
 
@@ -86,13 +92,14 @@ build has everything on, for the tests.
 `GAMIC_SHIPPING=ON` turns each `gamic_add_game` into a standalone app: the game is linked into the
 executable (no dylib, hot reload, debug server, inspector or tests) and the project's `assets/` plus
 the engine's shaders are bundled with it. Same game code, same CMakeLists; the target is still
-`game_<name>`. Presets (copy them into a game repo's `CMakePresets.json`):
+`game_<name>`. Presets (`new_game.py` copies them into the game):
 
 | Preset | Output | Notes |
 |---|---|---|
 | `ship-mac` | `build/ship-mac/bin/<game>.app` | Release; still runs `--scenario` for checks |
 | `ios-sim` | `build/ios-sim/bin/<game>.app` | Ninja, ad-hoc signed; `xcrun simctl install booted <app>` |
 | `ios` | `build/ios/<game>.xcodeproj` | devices: `GAMIC_IOS_TEAM=<team id> cmake --preset ios`, then build/run in Xcode |
+| `android` | `build/android/bin/<game>.apk` | arm64; set `ANDROID_NDK_HOME` (and `ANDROID_HOME` if the SDK isn't next to the NDK); JDK 17 |
 | `web` | `build/web/bin/<game>.html` (+ `.js`, `.wasm`, `.data`) | `source ~/emsdk/emsdk_env.sh` first; serve the folder over HTTP (`python3 -m http.server -d build/web/bin`); needs a WebGPU browser |
 
 Per game, before `gamic_add_game`: `set(GAMIC_APP_NAME "My Game")`, `set(GAMIC_BUNDLE_ID com.me.mygame)`,
@@ -110,3 +117,8 @@ Docs: [CLAUDE.md](CLAUDE.md) (commands, verification loop, rules) ·
 
 Window hotkeys: **F1** inspector · **F2** fly camera · **F5** reload game ·
 **F6** reset · **F12** screenshot · **P** pause · **.** step · **Esc** quit.
+
+## Licence
+
+[MIT](LICENSE). The libraries it uses keep their own licences: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which also says what a shipped game has to include.

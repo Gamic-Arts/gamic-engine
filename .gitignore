@@ -3,3 +3,5 @@ out/
 .cache/
 .DS_Store
 *.swp
+.claude/launch.json
+.claude/settings.local.json

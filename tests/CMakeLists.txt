@@ -12,3 +12,17 @@ find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_test(NAME net.websocket
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ws_scenario.py $<TARGET_FILE:gamic> ${PROJECT_SOURCE_DIR}/assets/scenarios/net/testbed_websocket.json 7781
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
+# The project tools/new_game.py makes: its game builds against this engine and its own scenario, scene and asset
+# checks pass.
+set(starter ${CMAKE_CURRENT_BINARY_DIR}/starter)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tools/new_game.py)
+file(REMOVE_RECURSE ${starter})
+execute_process(COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/new_game.py starter --into ${starter}
+                OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+gamic_add_game(starter ${starter}/src/starter.cpp)
+add_test(NAME starter.scenario WORKING_DIRECTORY ${starter}
+    COMMAND gamic --assets ${starter}/assets --scenario ${starter}/assets/scenarios/starter_smoke.json)
+add_test(NAME starter.validate COMMAND gamic --assets ${starter}/assets --validate --game starter)
+add_test(NAME starter.assets WORKING_DIRECTORY ${starter}
+    COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/asset_pipeline.py verify)
